@@ -98,3 +98,8 @@
 - Rules page `src/rules/index.html` (player-facing, added 2026-12-03 at
   the host's request): plain words, cricket terms, no answers. Keep it in
   step whenever a rule changes.
+- Phase 3: an over's stage (question, answers, card) is derived from
+  state, never stored or set by a command. Every host action goes
+  command → `decide` (checks seq, scene, turn, rules) → one event →
+  `reduce`; undo is replaying the log minus its last event. Use
+  `tallies(state, { shownOnly: true })` for anything the game shows.
