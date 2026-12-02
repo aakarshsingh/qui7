@@ -1,0 +1,22 @@
+{
+  "name": "qui7",
+  "version": "0.0.0",
+  "private": true,
+  "description": "QUI7 FOR A REASON: a local live quiz driver with an admin page and a screen-shared game page.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "check": "npm run typecheck && npm test && npm run e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}
