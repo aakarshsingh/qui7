@@ -1,0 +1,100 @@
+# Conventions
+
+- **Tone:** Be extremely concise. Lead with answers, not reasoning.
+  Full natural sentences, no AI-style framing. Work in small chunks:
+  the architect reviews one piece at a time.
+
+## Project Topography
+
+- Standalone repo for the QUI7 FOR A REASON quiz driver: a local
+  server plus two browser pages, **admin** (host only) and **game**
+  (screen-shared on Zoom). Remote: `github.com/aakarshsingh/qui7`.
+- Started 2026-12-03 from approved requirements v2.4
+  (`.state/requirements.md`). No code yet; structure is set in design.
+- `data/` holds everything private: question sets with answers, the
+  roster, saved game state and backups. It is gitignored except
+  `data/sample/`, which holds plainly marked test data only.
+- `.state/design/mockup.html` is the final mockup (v20), a visual
+  reference only. Published copy: claude.ai artifact "QUI7 dashboard
+  mockups".
+- Questions are researched and framed in the sibling workspace
+  `C:\CODE\quiz-creator\quizzes\qui7\` (its `PLAN.md` tracks step 3)
+  and arrive here as question-set JSON in `data/tests/`, validated
+  with `npm run validate`. This repo never holds research notes.
+  The rulebook there (`01-format.md` §0) is the source of game rules.
+
+## Naming Conventions
+
+- Use the game's cricket vocabulary in code, data and UI copy, so
+  screens, tests and data agree:
+  - **Test** = one night (not "edition"); **series** = optional set
+    of Tests.
+  - **over** = one question (Over 3 of 7); **Tea** = the break after
+    over 4; **Powerplay** = the doubled over, picked blind by the leaders at Tea.
+  - **the XI** = ranks 1–11; **the tail** = ranks 8–11; **Wides** =
+    answers not on the list; **runs** = score; **Thala** = a rank-7
+    hit; **strategic timeout** = the 77 s clock (Play / Bad light).
+  - **Timed out** = no answer (silence or dropped off), −2; **Rain
+    stops play** = the pause screen; **Playing conditions** = the rules
+    card; **setting the order of play** = the flap board at the start
+    (never "the draw": in a Test that's a result); results read "TEAM
+    win by N runs"; level after the Super Ball = a **Tied Test**.
+  - **unit** = one team or solo player in a Test (1 to 5).
+- Team and solo names on screen are exactly 7 letters.
+
+## Patterns & Idioms
+
+- The server is the single source of truth. Pages send commands and
+  draw what the server says. Every command carries the state number
+  it was pressed from; stale or double presses are ignored.
+- Admin-only data (answer key, unrevealed ranks, aliases, the themes
+  behind locked overs) never reaches the game feed. A test guards it.
+- Scoring and game-state rules are pure functions with unit tests,
+  written before any UI.
+- State is saved after every event, so a reload resumes the same
+  scene.
+- Mockups are inspiration, not a pixel spec. Animations aim at cricket
+  and the old manual scoreboard (hung plates, split-flap, mechanical
+  counters, bulb lamps) and are tuned from testing.
+- Propose structural choices as a short trade-off table and wait for
+  approval. No scope additions without asking.
+- Host decisions in the requirements and the rulebook override
+  defaults; when they conflict, ask.
+
+## Tooling & Commands
+
+- Runtime: Node 24.16, npm 12.2, git 2.54, Chrome on Windows 11.
+- Language: TypeScript, strict mode. Tests from the first phase.
+- Stack (approved 2026-12-03): Preact + @preact/signals, Vite, Node
+  `http` + `ws` + `sirv` bound to 127.0.0.1, lowdb for the roster,
+  series and history, zod schemas, @fontsource fonts.
+- Tests: Vitest (unit + integration), Playwright on the installed
+  Chrome (end to end). Full check: `npm run check`.
+- Architecture: `.state/architecture_decisions.md` (event log + pure
+  reducer; adminView full, gameView redacted).
+- Fully offline once installed: no CDNs or network calls; fonts
+  (Libre Baskerville, Literata) bundled.
+
+## Field Notes
+
+- Never commit question sets, answers, the roster or saved games; the
+  repo has a public remote. Check `git check-ignore` when adding a
+  new data path.
+- Look: game in MCC claret with red lamps and gold hits; admin in
+  Lord's green. Colours only, no MCC name, crest or logo, and no real
+  person's likeness.
+- Admin opens locked and asks "Is this window being shared?" before
+  unlocking; keep that safeguard in every admin build.
+- A Test is capped at 5 units (4 is the sweet spot). The roster and
+  the optional series can span more players.
+- Phase 0 (2026-12-03): TypeScript 7.0.2, Vitest 5.1.2, Playwright
+  1.65.2 on the installed Chrome (`channel: 'chrome'`, no browser
+  download). `npm run check` = typecheck + unit/integration + e2e.
+  Playwright writes `test-results/`, not yet gitignored: never stage it.
+- Phase 1: import local modules without the `.ts` extension (tsconfig
+  forbids it; tsx, Vitest and Vite resolve extensionless). npm 12 skips
+  esbuild's install script; tsx works regardless. Validator messages
+  name the over and field but never print an answer.
+- Rules page `src/rules/index.html` (player-facing, added 2026-12-03 at
+  the host's request): plain words, cricket terms, no answers. Keep it in
+  step whenever a rule changes.

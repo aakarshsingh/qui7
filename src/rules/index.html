@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How QUI7 works</title>
+<style>
+  /* Game look: claret ground, cream text, red lamps, gold hits. Fonts are bundled
+     from Phase 5; until then the page falls back to Georgia. No network calls. */
+  :root {
+    --field: #3b1119; --field2: #2a0b11; --panel: #2e0d14; --line: #6b2230;
+    --plate: #1e080d; --plate-edge: #50202a;
+    --cream: #f6ecd6; --cream-dim: #cdb9a4; --cream-faint: #8f7470;
+    --gold: #efb72e; --gold-dim: #9c7422; --red: #b3202f; --ink: #2a0b11;
+    --plate-font: 'Libre Baskerville', Georgia, serif;
+    --text-font: 'Literata', Georgia, serif;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--field2); }
+  body {
+    margin: 0; color: var(--cream); font: 21px/1.55 var(--text-font);
+    background: radial-gradient(ellipse at 50% 0%, rgba(255,230,200,.06), transparent 60%),
+                linear-gradient(var(--field), var(--field2)) fixed;
+  }
+  main { max-width: 1120px; margin: 0 auto; padding: 48px 32px 64px; }
+  .rule { height: 4px; border: 0; margin: 0; background: repeating-linear-gradient(90deg, var(--red) 0 14px, var(--gold) 14px 28px); }
+
+  header { text-align: center; padding-bottom: 28px; }
+  .kicker { font: 700 15px/1 var(--plate-font); letter-spacing: .28em; text-transform: uppercase; color: var(--gold); }
+  h1 { font: 700 64px/1.05 var(--plate-font); letter-spacing: .04em; margin: 14px 0 12px; }
+  h1 .seven { color: var(--gold); }
+  .lede { font-size: 25px; color: var(--cream-dim); max-width: 780px; margin: 0 auto; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); gap: 22px; margin-top: 32px; }
+  section {
+    background: var(--panel); border: 1px solid var(--gold-dim); border-radius: 6px;
+    padding: 24px 28px 22px; position: relative;
+  }
+  section.wide { grid-column: 1 / -1; }
+  h2 { font: 700 27px/1.2 var(--plate-font); margin: 0 0 12px; display: flex; gap: 14px; align-items: baseline; }
+  h2 .no {
+    flex: none; width: 40px; height: 40px; display: inline-grid; place-items: center;
+    font-size: 20px; color: var(--ink); background: linear-gradient(#f6cb52, #dca524); border-radius: 4px;
+  }
+  p { margin: 0 0 12px; }
+  p:last-child, ul:last-child { margin-bottom: 0; }
+  ul { margin: 0 0 12px; padding-left: 1.1em; }
+  li { margin-bottom: 6px; }
+  b, strong { color: var(--gold); font-weight: 700; }
+  .term { font-family: var(--plate-font); color: var(--gold); white-space: nowrap; }
+  .aside { color: var(--cream-dim); font-size: 19px; }
+
+  /* The runs card: the XI as a scorecard */
+  .card { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 40px; margin: 8px 0 16px; }
+  .card h3 { font: 700 16px/1 var(--plate-font); letter-spacing: .2em; text-transform: uppercase; color: var(--cream-dim); margin: 0 0 8px; }
+  .row {
+    display: grid; grid-template-columns: 52px 1fr 92px; align-items: center;
+    margin-bottom: 6px; font-family: var(--plate-font);
+  }
+  .row .rk { color: var(--cream-faint); font-size: 20px; }
+  .row .bar { height: 34px; background: var(--plate); border: 1px solid var(--plate-edge); border-radius: 3px; }
+  .row .rn { text-align: right; font-size: 24px; font-weight: 700; }
+  .row.top .rn { color: var(--gold); }
+  .row.top.seven .bar { background: linear-gradient(#f6cb52, #dca524); border-color: #f8d77a; }
+  .row.tail .rn { color: #ef7b85; }
+  .row.tail .bar { background: linear-gradient(#5a1520, #3d0d15); }
+  .others { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+
+  .steps { counter-reset: step; list-style: none; padding: 0; }
+  .steps li { counter-increment: step; position: relative; padding-left: 44px; margin-bottom: 10px; }
+  .steps li::before {
+    content: counter(step); position: absolute; left: 0; top: 2px; width: 30px; height: 30px;
+    display: grid; place-items: center; font: 700 16px var(--plate-font);
+    border: 1px solid var(--gold-dim); border-radius: 50%; color: var(--gold);
+  }
+
+  .example {
+    margin-top: 14px; padding: 14px 18px; background: var(--plate);
+    border-left: 4px solid var(--gold); border-radius: 0 4px 4px 0; font-size: 19px;
+  }
+  .example .q { font-family: var(--plate-font); color: var(--gold); }
+
+  footer { margin-top: 36px; text-align: center; color: var(--cream-dim); font-size: 18px; }
+  footer i { font-style: normal; color: var(--cream); letter-spacing: .06em; }
+
+  @media (max-width: 640px) {
+    body { font-size: 18px; }
+    main { padding: 28px 16px 40px; }
+    h1 { font-size: 40px; }
+    .lede { font-size: 20px; }
+    .grid { grid-template-columns: 1fr; }
+    .card { grid-template-columns: 1fr; }
+    section { padding: 20px; }
+  }
+</style>
+</head>
+<body>
+<hr class="rule">
+<main>
+  <header>
+    <div class="kicker">Playing conditions</div>
+    <h1>QUI<span class="seven">7</span> FOR A REASON</h1>
+    <p class="lede">A quiz in cricket clothing. Name things from a hidden top-11 list. Aim high, stay out of the tail, and keep your nerve.</p>
+  </header>
+  <hr class="rule">
+
+  <div class="grid">
+
+    <section class="wide">
+      <h2><span class="no">1</span>The idea in one minute</h2>
+      <p>Every question is a <b>real ranked list</b>, like the most populous cities or the biggest films of a year. Its top 11 are hidden on a scorecard called <span class="term">the XI</span>.</p>
+      <p>Your team calls <b>one answer</b>. If it's on the XI, you score <b>runs</b>: the higher it ranks, up to No. 7, the more runs. But ranks 8 to 11 are <span class="term">the tail</span>, and they <b>cost</b> runs. An answer that isn't on the list at all is a <span class="term">Wide</span>.</p>
+      <p>So the game isn't only "what's on the list?" It's "how high is it, and is it safely above the tail?"</p>
+      <div class="example">
+        <span class="q">Pick the XI:</span> the most populous states of India.<br>
+        Saying the No. 1 is safe but scores little. A state you think is around No. 7 scores big, unless it's really No. 9.
+      </div>
+    </section>
+
+    <section class="wide">
+      <h2><span class="no">2</span>The runs</h2>
+      <div class="card">
+        <div>
+          <h3>The top order · you score</h3>
+          <div class="row top"><span class="rk">1</span><span class="bar"></span><span class="rn">+1</span></div>
+          <div class="row top"><span class="rk">2</span><span class="bar"></span><span class="rn">+2</span></div>
+          <div class="row top"><span class="rk">3</span><span class="bar"></span><span class="rn">+3</span></div>
+          <div class="row top"><span class="rk">4</span><span class="bar"></span><span class="rn">+5</span></div>
+          <div class="row top"><span class="rk">5</span><span class="bar"></span><span class="rn">+6</span></div>
+          <div class="row top"><span class="rk">6</span><span class="bar"></span><span class="rn">+8</span></div>
+          <div class="row top seven"><span class="rk">7</span><span class="bar"></span><span class="rn">+10</span></div>
+        </div>
+        <div>
+          <h3>The tail · you lose</h3>
+          <div class="row tail"><span class="rk">8</span><span class="bar"></span><span class="rn">−5</span></div>
+          <div class="row tail"><span class="rk">9</span><span class="bar"></span><span class="rn">−5</span></div>
+          <div class="row tail"><span class="rk">10</span><span class="bar"></span><span class="rn">−3</span></div>
+          <div class="row tail"><span class="rk">11</span><span class="bar"></span><span class="rn">−3</span></div>
+          <div class="others">
+            <div class="row tail"><span class="rk"></span><span class="aside">Wide: not on the XI</span><span class="rn">−2</span></div>
+            <div class="row tail"><span class="rk"></span><span class="aside">Timed out: no answer</span><span class="rn">−2</span></div>
+          </div>
+        </div>
+      </div>
+      <p>Every tail rank costs more than a Wide, so a wild guess near the bottom is a real risk. Staying silent, or dropping off the call, counts as <span class="term">Timed out</span>: −2, same as a Wide.</p>
+    </section>
+
+    <section>
+      <h2><span class="no">3</span>How a Test runs</h2>
+      <p>One night is a <span class="term">Test</span> of <b>7 overs</b>. Each over is one question, from a different theme.</p>
+      <ul>
+        <li>At the start the host <b>sets the order of play</b>. Overs 1 to 4 are shown. Overs 5 to 7 stay <b>locked</b>: you see their three themes, but not which is which.</li>
+        <li><span class="term">Tea</span> comes after over 4.</li>
+        <li>1 to 5 teams or solo players take part. Every name is exactly <b>7 letters</b>.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2><span class="no">4</span>How an over runs</h2>
+      <ol class="steps">
+        <li>The host reads the question and the <b>small print</b>: what counts, and how ties are ranked. The data's source is on screen.</li>
+        <li>The <span class="term">strategic timeout</span>: <b>77 seconds</b> for every team to think at once.</li>
+        <li>Teams answer <b>one at a time</b>, in batting order. A bat shows who's in. Answers already called are on screen, so don't repeat one.</li>
+        <li>The host locks each answer onto the screen. Once locked, it stands.</li>
+      </ol>
+      <p class="aside">The batting order moves round by one each over. A toss decides who bats first in over 1.</p>
+    </section>
+
+    <section>
+      <h2><span class="no">5</span>The reveal</h2>
+      <ol class="steps">
+        <li><b>Light up:</b> the rows holding your answers glow red, still hidden and with no names. You'll see how many are on the board, and how many are in the tail.</li>
+        <li>Ranks <b>1 to 3</b> turn over, then <b>4 to 7</b>, then <b>the tail</b>, each with its real figure. A hit turns gold and the runs go straight onto the scoreboard.</li>
+        <li>Last come the <b>Wides</b>, at −2 each.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2><span class="no">6</span>Thalas</h2>
+      <p>Hit <b>No. 7</b> exactly and that's a <span class="term">Thala</span>: +10 runs and a yellow <b>No. 7 jersey</b> next to your name.</p>
+      <p>Thalas don't add extra runs, but they <b>break ties</b>, so they matter at Tea and at the end.</p>
+    </section>
+
+    <section>
+      <h2><span class="no">7</span>DRS: your one safety net</h2>
+      <p>Each team gets <b>one DRS per Test</b>. Call it <b>with</b> your answer when you're unsure.</p>
+      <ul>
+        <li>If that answer lands in the tail or is a Wide, it scores <b>0</b> instead of losing runs.</li>
+        <li>If it scores runs, you keep them, but the DRS is still used up.</li>
+      </ul>
+      <p class="aside">It's insurance, not a challenge: you can't call it after the reveal.</p>
+    </section>
+
+    <section>
+      <h2><span class="no">8</span>Tea and the Powerplay</h2>
+      <p>At Tea the leaders pick the <span class="term">Powerplay</span>: over 5, 6 or 7, <b>blind</b>. They know the three themes left, but not which number hides which.</p>
+      <p>Once the pick is confirmed, all three themes are revealed. In the Powerplay over <b>every team's runs count double</b>, good and bad: from +20 for a Thala down to −10 in the tail.</p>
+      <p class="aside">Level at the top at Tea? Most Thalas leads. Still level, a toss.</p>
+    </section>
+
+    <section class="wide">
+      <h2><span class="no">9</span>Winning</h2>
+      <p>After over 7, the most runs wins: "<span class="term">GULLIES win by 12 runs</span>".</p>
+      <ul>
+        <li>Level on runs? <b>Most Thalas</b> wins.</li>
+        <li>Still level? The <span class="term">Super Ball</span>: one more list, one answer each, most runs wins.</li>
+        <li>Still level after that? It's a <span class="term">Tied Test</span>, shared by the teams still level.</li>
+      </ul>
+      <p class="aside">Some Tests count towards a series. A series table then adds up each player's runs across Tests, then Tests won.</p>
+    </section>
+
+  </div>
+
+  <footer>
+    <hr class="rule" style="margin-bottom:18px">
+    The host's word on answers and spellings is final. Obvious misspellings count.<br>
+    Inspired by <i>TENS10N</i>, Ian Leighfield's YouTube quiz.
+  </footer>
+</main>
+</body>
+</html>
