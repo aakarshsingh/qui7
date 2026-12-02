@@ -50,21 +50,44 @@
   .term { font-family: var(--plate-font); color: var(--gold); white-space: nowrap; }
   .aside { color: var(--cream-dim); font-size: 19px; }
 
-  /* The runs card: the XI as a scorecard */
-  .card { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 40px; margin: 8px 0 16px; }
-  .card h3 { font: 700 16px/1 var(--plate-font); letter-spacing: .2em; text-transform: uppercase; color: var(--cream-dim); margin: 0 0 8px; }
-  .row {
-    display: grid; grid-template-columns: 52px 1fr 92px; align-items: center;
-    margin-bottom: 6px; font-family: var(--plate-font);
+  /* The runs, illustrated: the XI as a scoreboard after an example over */
+  .board { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 26px; align-items: start; margin: 6px 0 16px; }
+  .sc { background: var(--field2); border: 1px solid var(--gold-dim); border-radius: 6px; padding: 16px 18px 18px; }
+  .cap { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px;
+    font: 700 14px/1 var(--plate-font); letter-spacing: .24em; text-transform: uppercase; color: var(--gold); }
+  .cap span { color: var(--cream-faint); letter-spacing: .14em; }
+  .sr { display: grid; grid-template-columns: 40px 1fr 64px; gap: 10px; align-items: center; height: 42px; margin-bottom: 5px; font-family: var(--plate-font); }
+  .sr .rk { color: var(--cream-faint); font-size: 19px; text-align: right; }
+  .sr .pl {
+    height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 14px;
+    background: var(--plate); border: 1px solid var(--plate-edge); border-radius: 3px;
+    font-size: 17px; letter-spacing: .1em; white-space: nowrap; overflow: hidden;
   }
-  .row .rk { color: var(--cream-faint); font-size: 20px; }
-  .row .bar { height: 34px; background: var(--plate); border: 1px solid var(--plate-edge); border-radius: 3px; }
-  .row .rn { text-align: right; font-size: 24px; font-weight: 700; }
-  .row.top .rn { color: var(--gold); }
-  .row.top.seven .bar { background: linear-gradient(#f6cb52, #dca524); border-color: #f8d77a; }
-  .row.tail .rn { color: #ef7b85; }
-  .row.tail .bar { background: linear-gradient(#5a1520, #3d0d15); }
-  .others { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+  .sr .pl small { font-size: 13px; letter-spacing: .06em; opacity: .85; }
+  .sr .rn { text-align: right; font-size: 23px; font-weight: 700; }
+  .sr.up .rn { color: var(--gold); }
+  .sr.down .rn { color: #ef7b85; }
+  .sr.down .pl { background: linear-gradient(#4a111b, #360b13); }
+  .sr.hit .pl { background: linear-gradient(#f6cb52, #dca524); border-color: #f8d77a; color: var(--ink); }
+  .sr.stung .pl { background: linear-gradient(#b3202f, #8e1622); border-color: #c9434f; color: var(--cream); }
+  .sr.saved .pl { background: linear-gradient(#4a111b, #360b13); border: 1px dashed var(--gold); color: var(--cream); }
+  .jersey { width: 26px; height: 26px; flex: none; }
+  .tailline { display: flex; align-items: center; gap: 12px; margin: 12px 0 10px 50px;
+    font: 700 13px/1 var(--plate-font); letter-spacing: .3em; text-transform: uppercase; color: var(--gold); }
+  .tailline::before, .tailline::after { content: ""; flex: 1; height: 3px;
+    background: repeating-linear-gradient(90deg, var(--red) 0 12px, var(--gold) 12px 24px); }
+  .sr.wides { margin-top: 12px; padding-top: 12px; height: 56px; border-top: 1px dashed var(--line); }
+  .sr.wides .rk { font-size: 14px; letter-spacing: .1em; }
+
+  .how h3 { font: 700 15px/1 var(--plate-font); letter-spacing: .22em; text-transform: uppercase; color: var(--cream-dim); margin: 6px 0 14px; }
+  .how .line { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .how .line:last-of-type { border-bottom: 0; }
+  .how .who { font: 700 18px var(--plate-font); letter-spacing: .1em; }
+  .how .why { grid-column: 1; font-size: 17px; color: var(--cream-dim); }
+  .how .pts { grid-row: 1 / span 2; grid-column: 2; align-self: center; font: 700 26px var(--plate-font); }
+  .how .pts.up { color: var(--gold); }
+  .how .pts.down { color: #ef7b85; }
+  .how .note { margin-top: 14px; font-size: 17px; color: var(--cream-dim); }
 
   .steps { counter-reset: step; list-style: none; padding: 0; }
   .steps li { counter-increment: step; position: relative; padding-left: 44px; margin-bottom: 10px; }
@@ -89,7 +112,14 @@
     h1 { font-size: 40px; }
     .lede { font-size: 20px; }
     .grid { grid-template-columns: 1fr; }
-    .card { grid-template-columns: 1fr; }
+    .board { grid-template-columns: 1fr; }
+    .sc { padding: 12px; }
+    .sr { grid-template-columns: 28px 1fr 50px; gap: 8px; }
+    .sr .pl { padding: 0 10px; font-size: 15px; }
+    .sr .rn { font-size: 20px; }
+    .tailline { margin-left: 36px; }
+    .sr.wides .rk { font-size: 10px; letter-spacing: 0; }
+    .sr .pl small { font-size: 11px; }
     section { padding: 20px; }
   }
 </style>
@@ -119,30 +149,35 @@
 
     <section class="wide">
       <h2><span class="no">2</span>The runs</h2>
-      <div class="card">
-        <div>
-          <h3>The top order · you score</h3>
-          <div class="row top"><span class="rk">1</span><span class="bar"></span><span class="rn">+1</span></div>
-          <div class="row top"><span class="rk">2</span><span class="bar"></span><span class="rn">+2</span></div>
-          <div class="row top"><span class="rk">3</span><span class="bar"></span><span class="rn">+3</span></div>
-          <div class="row top"><span class="rk">4</span><span class="bar"></span><span class="rn">+5</span></div>
-          <div class="row top"><span class="rk">5</span><span class="bar"></span><span class="rn">+6</span></div>
-          <div class="row top"><span class="rk">6</span><span class="bar"></span><span class="rn">+8</span></div>
-          <div class="row top seven"><span class="rk">7</span><span class="bar"></span><span class="rn">+10</span></div>
+      <p>Every row on the XI is worth runs. Rows 1 to 7 <b>score</b>, and the further down you dare, the more you get. Rows 8 to 11 are the tail, and they <b>cost</b>. Here's the scoreboard after an example over with five teams:</p>
+      <div class="board">
+        <div class="sc" role="img" aria-label="Example scoreboard: rows 1 to 7 score 1, 2, 3, 5, 6, 8 and 10 runs; rows 8 to 11, the tail, cost 5, 5, 3 and 3; a Wide costs 2.">
+          <div class="cap">Scorecard · the XI <span>Runs</span></div>
+          <div class="sr up"><span class="rk">1</span><span class="pl"></span><span class="rn">+1</span></div>
+          <div class="sr up"><span class="rk">2</span><span class="pl"></span><span class="rn">+2</span></div>
+          <div class="sr up"><span class="rk">3</span><span class="pl"></span><span class="rn">+3</span></div>
+          <div class="sr up hit"><span class="rk">4</span><span class="pl">GULLIES</span><span class="rn">+5</span></div>
+          <div class="sr up"><span class="rk">5</span><span class="pl"></span><span class="rn">+6</span></div>
+          <div class="sr up"><span class="rk">6</span><span class="pl"></span><span class="rn">+8</span></div>
+          <div class="sr up hit"><span class="rk">7</span><span class="pl">YORKERS <svg class="jersey" viewBox="0 0 32 32" aria-hidden="true"><path d="M11 4 4 8l2 7 4-1v14h12V14l4 1 2-7-7-4c-1 2-3 3-5 3s-4-1-5-3Z" fill="#f6cb52" stroke="#2a0b11" stroke-width="1.5" stroke-linejoin="round"/><text x="16" y="24" text-anchor="middle" font-family="Georgia, serif" font-size="11" font-weight="700" fill="#2a0b11">7</text></svg></span><span class="rn">+10</span></div>
+          <div class="tailline">The tail</div>
+          <div class="sr down"><span class="rk">8</span><span class="pl"></span><span class="rn">−5</span></div>
+          <div class="sr down stung"><span class="rk">9</span><span class="pl">BOUNCER</span><span class="rn">−5</span></div>
+          <div class="sr down saved"><span class="rk">10</span><span class="pl">FLIPPER <small>DRS · scores 0</small></span><span class="rn">−3</span></div>
+          <div class="sr down"><span class="rk">11</span><span class="pl"></span><span class="rn">−3</span></div>
+          <div class="sr down wides"><span class="rk">Wides</span><span class="pl">SWEEPER <small>not on the list</small></span><span class="rn">−2</span></div>
         </div>
-        <div>
-          <h3>The tail · you lose</h3>
-          <div class="row tail"><span class="rk">8</span><span class="bar"></span><span class="rn">−5</span></div>
-          <div class="row tail"><span class="rk">9</span><span class="bar"></span><span class="rn">−5</span></div>
-          <div class="row tail"><span class="rk">10</span><span class="bar"></span><span class="rn">−3</span></div>
-          <div class="row tail"><span class="rk">11</span><span class="bar"></span><span class="rn">−3</span></div>
-          <div class="others">
-            <div class="row tail"><span class="rk"></span><span class="aside">Wide: not on the XI</span><span class="rn">−2</span></div>
-            <div class="row tail"><span class="rk"></span><span class="aside">Timed out: no answer</span><span class="rn">−2</span></div>
-          </div>
+        <div class="how">
+          <h3>How that over scored</h3>
+          <div class="line"><span class="who">YORKERS</span><span class="why">Hit No. 7: a Thala, and the jersey</span><span class="pts up">+10</span></div>
+          <div class="line"><span class="who">GULLIES</span><span class="why">Hit No. 4</span><span class="pts up">+5</span></div>
+          <div class="line"><span class="who">FLIPPER</span><span class="why">No. 10 is in the tail, but DRS made it 0</span><span class="pts">0</span></div>
+          <div class="line"><span class="who">SWEEPER</span><span class="why">Not on the list: a Wide</span><span class="pts down">−2</span></div>
+          <div class="line"><span class="who">BOUNCER</span><span class="why">Landed at No. 9, in the tail</span><span class="pts down">−5</span></div>
+          <p class="note">Staying silent, or dropping off the call, is <span class="term">Timed out</span>: −2, the same as a Wide.</p>
         </div>
       </div>
-      <p>Every tail rank costs more than a Wide, so a wild guess near the bottom is a real risk. Staying silent, or dropping off the call, counts as <span class="term">Timed out</span>: −2, same as a Wide.</p>
+      <p>Every tail rank costs more than a Wide, so a wild guess near the bottom is a real risk.</p>
     </section>
 
     <section>
