@@ -103,3 +103,7 @@
   command → `decide` (checks seq, scene, turn, rules) → one event →
   `reduce`; undo is replaying the log minus its last event. Use
   `tallies(state, { shownOnly: true })` for anything the game shows.
+- Phase 4: the busy window is `busyMs` in `src/server/session.ts`, built
+  from `src/shared/motion.ts`; a new animation that blocks presses needs
+  an entry in both. Pages never send a question set: `loadSet` carries
+  a listed id and the server reads the file.
