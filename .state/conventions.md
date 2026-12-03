@@ -107,3 +107,10 @@
   from `src/shared/motion.ts`; a new animation that blocks presses needs
   an entry in both. Pages never send a question set: `loadSet` carries
   a listed id and the server reads the file.
+- Phase 5: `useMorph` (`src/ui/morph.ts`) needs styles in place before
+  the first render and boxes that hug their text (no `right:` on a
+  left-aligned piece). Size each piece's type on the piece itself, since
+  it scales by its own font-size. Mark pieces whose line breaks change
+  `data-morph-fade`. Game screens are drawn at their design size and
+  scaled to the window. Look at a morph frame by frame by pausing
+  `document.getAnimations()`, not by eye.
