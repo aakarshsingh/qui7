@@ -114,3 +114,12 @@
   `data-morph-fade`. Game screens are drawn at their design size and
   scaled to the window. Look at a morph frame by frame by pausing
   `document.getAnimations()`, not by eye.
+- Phase 6: the game page's layout CSS lives in `src/game/index.html`'s
+  head (styles before the first render); scenes are absolute pieces on a
+  1280×720 screen scaled to the window. The first view after a socket
+  (re)connect is drawn still; only later views animate. Under `npm run
+  dev` the page talks to port 7777, and that server must list Vite's
+  origins in `extraOrigins` (`npm run demo:over` does; `serve` doesn't).
+- E2E pattern: build pages into a temp dir with Vite's `build()`, start
+  the server on port 0 with a temp data dir, and press admin commands
+  through `server.session.command`. The 77 s timeout runs in real time.
