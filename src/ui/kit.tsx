@@ -1,0 +1,615 @@
+/// <reference types="vite/client" />
+/**
+ * The scoreboard kit: every piece with a Replay button, for the Phase 5
+ * check. Made-up names only.
+ */
+import '../styles/tokens.css';
+import '../styles/game.css';
+import '../styles/admin.css';
+import '../styles/motion.css';
+import type { ComponentChildren, Ref, RefObject } from 'preact';
+import { render } from 'preact';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { CARD_BEAT_MS, FLAP_SETTLE_MS, FLIP_MS, HANG_IN_MS, ROW_INTERVAL_MS } from '../shared/motion';
+import { RUNS_TAIL, RUNS_TOP, STRATEGIC_TIMEOUT_S } from '../shared/vocab';
+import { Counter } from './Counter';
+import { BadLightIcon, BallIcon, BatIcon, JerseyIcon, LockIcon, PlayIcon } from './icons';
+import { Lamp, type LampState } from './Lamp';
+import { useMorph } from './morph';
+import { FlipPlate, Plate } from './Plate';
+import { SplitFlap } from './SplitFlap';
+
+const UNITS = ['GULLIES', 'YORKERS', 'BOUNCER', 'SWEEPER'];
+const THEMES = ['Sports', 'Pop Culture', 'Geography', 'Words & Language', 'Food & Drink', 'History & Politics', 'Brands & Business'];
+const runsFor = (rank: number) => (rank <= 7 ? RUNS_TOP[rank - 1]! : RUNS_TAIL[rank - 8]!);
+const fmt = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+
+/** Remounts its children on Replay, so mount animations run again. */
+function Section({ title, note, children, replay = true }: { title: string; note: string; children: ComponentChildren; replay?: boolean }) {
+  const [run, setRun] = useState(0);
+  return (
+    <section class="kit-section frame">
+      <header>
+        <h2>{title}</h2>
+        {replay ? (
+          <button class="kit-btn" onClick={() => setRun((r) => r + 1)}>
+            Replay
+          </button>
+        ) : null}
+      </header>
+      <p class="kit-note">{note}</p>
+      <div key={run}>{children}</div>
+    </section>
+  );
+}
+
+/** Game screens are drawn at 1280×720 and scaled to the page, as a shared window would be. */
+const STAGE_W = 1280;
+const STAGE_H = 720;
+
+function useFit(ref: RefObject<HTMLElement | null>): number {
+  const [scale, setScale] = useState(1);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => setScale(Math.min(1, el.clientWidth / STAGE_W));
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  return scale;
+}
+
+function Screen({ class: cls, screenRef, children }: { class: string; screenRef?: Ref<HTMLDivElement>; children: ComponentChildren }) {
+  const fit = useRef<HTMLDivElement>(null);
+  const scale = useFit(fit);
+  return (
+    <div class="screen-fit" ref={fit} style={{ height: `${STAGE_H * scale}px` }}>
+      <div class={`game screen ${cls}`} ref={screenRef} style={{ transform: `scale(${scale})` }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- 1. hung plates
+
+function HungPlates() {
+  return (
+    <div class="kit-rows">
+      {Array.from({ length: 11 }, (_, i) => (
+        <div class="kit-row" key={i}>
+          <span class="kit-rank">{i + 1}</span>
+          <Plate tone={i >= 7 ? 'tail' : 'plain'} animate delayMs={i * ROW_INTERVAL_MS * 0.4} />
+          <span class={`kit-runs ${i >= 7 ? 'down' : 'up'}`}>{fmt(runsFor(i + 1))}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- 2. split-flap
+
+function FlapBoard() {
+  const order = [...THEMES.slice(0, 4), ...THEMES.slice(4)];
+  return (
+    <div class="kit-flapboard">
+      {order.map((theme, i) => (
+        <>
+          {i === 4 ? <div class="kit-tea">Tea</div> : null}
+          <div class="kit-flaprow" key={theme}>
+            <span class="kit-rank">{i + 1}</span>
+            <SplitFlap text={theme} locked={i >= 4} cells={18} animate delayMs={i * 180} settleMs={FLAP_SETTLE_MS} />
+          </div>
+        </>
+      ))}
+      <p class="kit-credit">
+        Inspired by <i>TENS10N</i>, Ian Leighfield's YouTube quiz
+      </p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- 3. counter
+
+function Counters() {
+  const [value, setValue] = useState(12);
+  return (
+    <div class="kit-counter">
+      <span class="kit-big">
+        <Counter value={value} animate />
+      </span>
+      <div class="kit-btns">
+        {[1, 5, 10, 20, -2, -5, -10].map((d) => (
+          <button class="kit-btn" key={d} onClick={() => setValue((v) => v + d)}>
+            {fmt(d)}
+          </button>
+        ))}
+        <button class="kit-btn" onClick={() => setValue(0)}>
+          Reset to 0
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- 4. lamps
+
+function Lamps() {
+  const [step, setStep] = useState<'off' | 'lit' | 'revealed'>('off');
+  const held = [2, 5, 9];
+  const stateOf = (rank: number): LampState =>
+    step === 'off' || !held.includes(rank) ? 'off' : step === 'revealed' && rank <= 7 ? 'hit' : 'on';
+  return (
+    <div>
+      <div class="kit-btns">
+        <button class="kit-btn" onClick={() => setStep('lit')}>
+          Light up
+        </button>
+        <button class="kit-btn" onClick={() => setStep('revealed')}>
+          Reveal
+        </button>
+        <button class="kit-btn" onClick={() => setStep('off')}>
+          Reset
+        </button>
+      </div>
+      <div class="kit-rows">
+        {Array.from({ length: 11 }, (_, i) => (
+          <div class="kit-row" key={i}>
+            <span class="kit-rank">{i + 1}</span>
+            <Lamp state={stateOf(i + 1)} animate delayMs={step === 'lit' ? held.indexOf(i + 1) * 260 : 0}>
+              {step === 'revealed' && held.includes(i + 1) ? `Answer at No. ${i + 1}` : ''}
+            </Lamp>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- 5. Powerplay plates
+
+const PP_THEME: Record<number, string> = { 5: THEMES[4]!, 6: THEMES[5]!, 7: THEMES[6]! };
+/** The side column lists the three themes shuffled, never in slot order. */
+const STILL_TO_PLAY = [THEMES[5]!, THEMES[6]!, THEMES[4]!];
+/** One plate turns, then the next. */
+const PP_STAGGER_MS = FLIP_MS + 300;
+
+function Powerplay() {
+  const [pick, setPick] = useState<number | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  return (
+    <div>
+      <Screen class="kit-pp">
+        <div class={`kit-pp-still ${confirmed ? 'gone' : ''}`}>
+          <span class="kit-pp-k">Still to play</span>
+          {STILL_TO_PLAY.map((t) => (
+            <span key={t} class="plate locked">
+              {t}
+            </span>
+          ))}
+        </div>
+          <div class="kit-pp-title">
+            <span class="kit-pp-k">Powerplay</span>
+            <span class="kit-pp-who">YORKERS</span>
+            <span class="kit-pp-sub">{confirmed && pick ? `Over ${pick} counts double` : 'take the Powerplay'}</span>
+          </div>
+          <div class="kit-pp-row">
+            {[5, 6, 7].map((n, i) => {
+              const mine = pick === n;
+              return (
+                <div key={n} class={`pp-slot kit-pp-slot ${mine ? 'pick' : pick !== null && !confirmed ? 'dim' : ''}`} onClick={() => !confirmed && setPick(n)}>
+                  <FlipPlate
+                    class="pp"
+                    flipped={confirmed}
+                    delayMs={i * PP_STAGGER_MS}
+                    frontTone={mine ? 'hit' : 'plain'}
+                    backTone={mine ? 'hit' : 'plain'}
+                    front={
+                      <>
+                        <span class="pp-n">{n}</span>
+                        {mine ? <span class="pp-x">Powerplay</span> : null}
+                        <LockIcon />
+                      </>
+                    }
+                    back={
+                      <>
+                        <span class="pp-n small">{n}</span>
+                        <span class="pp-t">{PP_THEME[n]}</span>
+                        {mine ? <span class="pp-x">×2</span> : null}
+                      </>
+                    }
+                  />
+                </div>
+              );
+            })}
+          </div>
+      </Screen>
+      <div class="kit-btns kit-pp-btns">
+        <button class="kit-btn" disabled={pick === null || confirmed} onClick={() => setConfirmed(true)}>
+          Confirm the Powerplay
+        </button>
+        <button
+          class="kit-btn"
+          onClick={() => {
+            setPick(null);
+            setConfirmed(false);
+          }}
+        >
+          Reset
+        </button>
+      </div>
+      <p class="kit-note">Click a plate: it turns over gold and the others step back. Confirm: the side column clears and the three turn one by one.</p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- 6. icons
+
+function Icons() {
+  const icons: [string, ComponentChildren][] = [
+    ['Lock', <LockIcon />],
+    ['Bat', <BatIcon />],
+    ['No. 7 jersey', <JerseyIcon />],
+    ['Play', <PlayIcon />],
+    ['Bad light', <BadLightIcon />],
+    ['Ball (now)', <BallIcon class="now" />],
+  ];
+  return (
+    <div class="kit-icons">
+      {[16, 24, 48].map((size) => (
+        <div class="kit-icon-row" style={{ fontSize: `${size}px` }} key={size}>
+          <span class="kit-note">{size}px</span>
+          {icons.map(([name, icon]) => (
+            <span title={name} key={name}>
+              {icon}
+            </span>
+          ))}
+        </div>
+      ))}
+      <div class="kit-icon-ctx">
+        <span class="kit-note">In place</span>
+        <Plate>
+          <b>YORKERS</b>
+          <JerseyIcon title="Thala" />
+          <JerseyIcon title="Thala" />
+          <span class="kit-ctx-runs">42</span>
+        </Plate>
+        <Plate tone="hit">
+          <span>7</span>
+          <span>Hollowpet</span>
+          <JerseyIcon title="Thala" />
+          <span class="kit-ctx-runs">+10</span>
+        </Plate>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- 7. colours and type
+
+function Swatches() {
+  const game = ['--g-field', '--g-panel', '--g-plate', '--red', '--gold', '--g-cream'];
+  const admin = ['--a-field', '--a-panel', '--a-plate', '--red', '--gold', '--a-cream'];
+  const row = (vars: string[]) => (
+    <div class="kit-swatches">
+      {vars.map((v) => (
+        <span key={v} class="kit-swatch" style={{ background: `var(${v})` }} title={v} />
+      ))}
+    </div>
+  );
+  return (
+    <div class="kit-type">
+      <div class="game kit-pane">
+        <h3>Game · claret</h3>
+        {row(game)}
+        <hr class="ribbon" />
+        <p class="kit-plate-type">GULLIES 42 · Over 3 of 7</p>
+        <p class="kit-text-type">
+          <b class="kit-xi">Pick the XI</b> The made-up towns of Sampleshire with the most people, by the last count.
+        </p>
+      </div>
+      <div class="admin kit-pane">
+        <h3>Admin · green</h3>
+        {row(admin)}
+        <div class="bar">
+          <span>Over 3 · BOUNCER in</span>
+          <button class="next">Lock BOUNCER's answer</button>
+          <button class="secondary">Undo</button>
+        </div>
+        <p class="kit-text-type">Literata for questions, small print and answers.</p>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- 8. morph: the over's three stages
+
+type Stage = 'question' | 'answers' | 'card';
+
+/** The order of play as balls, one per over: four, Tea, three (locked until the Powerplay). */
+function Balls({ now }: { now: number }) {
+  const tone = (n: number) => (n < now ? 'done' : n === now ? 'now' : n > 4 ? 'locked' : '');
+  const set = (overs: number[]) => (
+    <span class="set">
+      {overs.map((n) => (
+        <BallIcon key={n} class={tone(n)} />
+      ))}
+    </span>
+  );
+  return (
+    <span class="balls" role="img" aria-label={`Over ${now} of 7. Four overs, then Tea, then three.`}>
+      {set([1, 2, 3, 4])}
+      <span class="tea">Tea</span>
+      {set([5, 6, 7])}
+    </span>
+  );
+}
+
+
+/** The kit runs the 77-second timeout ten times faster, so Replay stays short. */
+const DEMO_SPEED = 10;
+const TICK_MS = 100;
+/** Time's up: the flash over the screen, and when the scatter starts under it. */
+const FLASH_MS = 800;
+const FLASH_PEAK_MS = 200;
+
+function OverMorph() {
+  const [stage, setStage] = useState<Stage>('question');
+  const [locked, setLocked] = useState(0);
+  const [left, setLeft] = useState(STRATEGIC_TIMEOUT_S);
+  const [running, setRunning] = useState(false);
+  const [flash, setFlash] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+  useMorph(root, stage, true);
+
+  // Replay: question (paused) → Play → the line runs down → answers → plates lock one by one → beat → card.
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const clear = () => {
+    timers.current.forEach((t) => {
+      clearTimeout(t);
+      clearInterval(t);
+    });
+    timers.current = [];
+  };
+  const reset = (to: Stage) => {
+    clear();
+    setStage(to);
+    setLocked(0);
+    setLeft(STRATEGIC_TIMEOUT_S);
+    setRunning(false);
+  };
+  const replay = () => {
+    reset('question');
+    const later = (ms: number, f: () => void) => timers.current.push(setTimeout(f, ms));
+    const drainMs = (STRATEGIC_TIMEOUT_S * 1000) / DEMO_SPEED;
+    later(1000, () => {
+      setRunning(true);
+      const start = performance.now();
+      const tick = setInterval(() => setLeft(Math.max(0, STRATEGIC_TIMEOUT_S - ((performance.now() - start) * DEMO_SPEED) / 1000)), TICK_MS);
+      timers.current.push(tick);
+    });
+    // Time's up: the screen flashes, and the scatter starts as the flash fades.
+    later(1000 + drainMs, () => {
+      clear();
+      setLeft(0);
+      setRunning(false);
+      setFlash((n) => n + 1);
+      const at = (ms: number, f: () => void) => timers.current.push(setTimeout(f, ms));
+      at(FLASH_PEAK_MS, () => setStage('answers'));
+      UNITS.forEach((_, i) => at(FLASH_PEAK_MS + 900 + i * (HANG_IN_MS + 700), () => setLocked(i + 1)));
+      at(FLASH_PEAK_MS + 900 + UNITS.length * (HANG_IN_MS + 700) + CARD_BEAT_MS, () => setStage('card'));
+    });
+  };
+  useEffect(() => clear, []);
+  const secs = Math.ceil(left);
+
+  const words = ['Gappur', 'Nowhere', 'Idlepur', 'Hollowpet'];
+  return (
+    <div>
+      <div class="kit-btns">
+        <button class="kit-btn" onClick={replay}>
+          Replay the over
+        </button>
+        {(['question', 'answers', 'card'] as const).map((s) => (
+          <button class={`kit-btn ${stage === s ? 'on' : ''}`} key={s} onClick={() => reset(s)}>
+            {s === 'question' ? '1 · Question' : s === 'answers' ? '2 · Answers' : '3 · Card'}
+          </button>
+        ))}
+      </div>
+      <Screen class={`morph-stage ${stage}`} screenRef={root}>
+        <div class="m-head">
+          <span class="plate now m-theme" data-morph="theme">
+            Geography
+          </span>
+          <span class="m-over" data-morph="over">
+            <span>Over 3 of 7</span>
+            <Balls now={3} />
+          </span>
+        </div>
+        <div class="m-text" data-morph="text" data-morph-fade>
+          <div class="m-q">
+            <b class="kit-xi">Pick the XI</b> The made-up towns of Sampleshire with the most people.
+          </div>
+          <div class="m-small">Towns only, not villages. Ties go alphabetically.</div>
+          {stage === 'question' ? (
+            <div class={`timeout ${secs <= 7 ? 'last' : ''}`} role="timer" aria-label={`${secs} seconds left`}>
+              <span class="timeout-mark">{running ? null : <PlayIcon title="Paused until Play" />}</span>
+              <span class="timeout-bar">
+                <span class="timeout-fill" style={{ clipPath: `inset(0 ${(100 * (1 - left / STRATEGIC_TIMEOUT_S)).toFixed(2)}% 0 0)`, '--tick': `${TICK_MS}ms` }} />
+              </span>
+              <span class="timeout-n">{secs}</span>
+            </div>
+          ) : null}
+        </div>
+        {stage === 'card' ? (
+          <div class="m-card frame" data-morph="card">
+            {Array.from({ length: 11 }, (_, i) => (
+              <div class="kit-row" key={i}>
+                <span class="kit-rank">{i + 1}</span>
+                <Plate tone={i >= 7 ? 'tail' : 'plain'} animate delayMs={500 + i * 70} />
+                <span class={`kit-runs ${i >= 7 ? 'down' : 'up'}`}>{fmt(runsFor(i + 1))}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {stage !== 'question' ? (
+          <div class="m-units">
+            {UNITS.map((u, i) => (
+              <div class="plate m-unit hang" key={u} data-morph={`unit-${u}`} style={{ '--delay': `${300 + i * HANG_IN_MS}ms` }}>
+                {stage === 'answers' && locked === i ? <BatIcon /> : null}
+                <b>{u}</b>
+                <span class="m-said">{locked > i || stage === 'card' ? words[i] : ''}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        <div class="m-source" data-morph="source">
+          Source: Sampleshire Records Office (made up for the kit)
+        </div>
+        {flash > 0 ? <div class="flash on" key={flash} style={{ '--dur': `${FLASH_MS}ms` }} aria-hidden="true" /> : null}
+      </Screen>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- page
+
+function Kit() {
+  return (
+    <main class="game kit">
+      <hr class="ribbon" />
+      <h1>QUI7 scoreboard kit</h1>
+      <p class="kit-note">Phase 5 check. Every piece has Replay. Names and data are made up.</p>
+      <Section title="1 · Hung plates" note="Each row drops onto its hook, swings a little and settles. No bounce, no glow.">
+        <HungPlates />
+      </Section>
+      <Section title="2 · Split-flap: setting the order of play" note="1 to 4 settle on their themes; 5 to 7 tick plain letters and settle on the lock.">
+        <FlapBoard />
+      </Section>
+      <Section title="3 · Runs counter" note="Rolls one run at a time, up or down, digit drums like a manual board." replay={false}>
+        <Counters />
+      </Section>
+      <Section title="4 · Lamps and hits" note="Light up warms rows 2, 5 and 9 red like bulbs, with no names. Reveal turns the hits gold." replay={false}>
+        <Lamps />
+      </Section>
+      <Section title="5 · Powerplay plates" note="At Tea the leaders pick 5, 6 or 7 blind; the pick turns gold, then all three turn over." replay={false}>
+        <Powerplay />
+      </Section>
+      <Section title="6 · Icons" note="Lock, bat, No. 7 jersey, play, bad light at 16, 24 and 48 px." replay={false}>
+        <Icons />
+      </Section>
+      <Section title="7 · Colours and type" note="Claret game, green admin; Libre Baskerville plates, Literata text." replay={false}>
+        <Swatches />
+      </Section>
+      <Section title="8 · The over in three stages" note="Replay the over: the question at centre stage, then the teams hang in and lock, then the card morphs in." replay={false}>
+        <OverMorph />
+      </Section>
+    </main>
+  );
+}
+
+// Kit-only layout, kept here so the shared styles stay clean. Added before the page renders.
+const css = `
+body { margin: 0; background: var(--g-field2); }
+.kit { padding: 24px 40px 80px; min-height: 100vh; }
+.kit h1 { font: 700 36px var(--plate-font); margin: 18px 0 4px; }
+.kit-section { margin: 22px 0; padding: 18px 22px; }
+.kit-section header { display: flex; align-items: center; justify-content: space-between; }
+.kit-section h2 { font: 700 22px var(--plate-font); margin: 0; }
+.kit-note { color: var(--cream-dim); font-size: 16px; margin: 6px 0 14px; }
+.kit-btn { font: 15px var(--plate-font); color: var(--cream); background: var(--plate); border: 1px solid var(--gold-dim); border-radius: 4px; padding: 7px 14px; cursor: pointer; }
+.kit-btn.on { border-color: var(--gold); color: var(--gold); }
+.kit-btn:disabled { opacity: .4; cursor: default; }
+.kit-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+.kit-rows { display: grid; gap: 6px; max-width: 640px; }
+.kit-row { display: grid; grid-template-columns: 36px 1fr 64px; gap: 10px; align-items: center; }
+.kit-rank { font: 18px var(--plate-font); color: var(--cream-faint); text-align: right; }
+.kit-runs { font: 700 22px var(--plate-font); text-align: right; }
+.kit-runs.up { color: var(--gold); } .kit-runs.down { color: var(--tail-ink); }
+.kit-flapboard { font-size: 26px; display: grid; gap: 8px; }
+.kit-flaprow { display: flex; align-items: center; gap: 14px; }
+.kit-tea { display: flex; align-items: center; gap: 14px; font: 700 14px var(--plate-font); letter-spacing: .3em; text-transform: uppercase; color: var(--gold); padding-left: 50px; }
+.kit-tea::after { content: ""; flex: 1; height: 3px; background: var(--ribbon); }
+.kit-credit { font-size: 17px; color: var(--cream-dim); margin-top: 16px; }
+.kit-credit i { font-style: normal; color: var(--cream); letter-spacing: .08em; }
+.kit-big { font-size: 96px; color: var(--gold); display: block; margin-bottom: 14px; }
+/* the Powerplay screen at Tea, after the mockup's captain's call */
+.kit-pp > * { position: absolute; }
+.kit-pp-k { font: 13px var(--plate-font); letter-spacing: .3em; text-transform: uppercase; color: var(--gold); }
+.kit-pp-title { top: 80px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.kit-pp-who { font: 700 56px var(--plate-font); letter-spacing: .16em; }
+.kit-pp-sub { color: var(--cream-dim); font-size: 19px; }
+.kit-pp-still { top: 290px; left: 32px; width: 236px; display: flex; flex-direction: column; gap: 10px; transition: opacity .5s; }
+.kit-pp-still.gone { opacity: 0; }
+.kit-pp-still .plate { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; min-height: 40px; }
+.kit-pp-row { top: 290px; left: 0; right: 0; display: flex; justify-content: center; gap: 32px; }
+.kit-pp-slot { cursor: pointer; }
+.kit-pp-btns { margin-top: 14px; }
+.kit-icons { display: grid; gap: 12px; color: var(--cream); }
+.kit-icon-row { display: flex; gap: .8em; align-items: center; }
+.kit-icon-row .kit-note { width: 60px; font-size: 14px; margin: 0; }
+.kit-icon-ctx { display: flex; gap: 16px; align-items: center; margin-top: 8px; }
+.kit-icon-ctx .kit-note { width: 60px; font-size: 14px; margin: 0; }
+.kit-icon-ctx .plate { width: 340px; }
+.kit-ctx-runs { margin-left: auto; font-weight: 700; }
+.kit-type { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.kit-pane { padding: 18px; border-radius: 6px; border: 1px solid var(--gold-dim); }
+.kit-pane h3 { font: 700 18px var(--plate-font); margin: 0 0 10px; }
+.kit-swatches { display: flex; gap: 8px; margin-bottom: 12px; }
+.kit-swatch { width: 48px; height: 32px; border-radius: 3px; border: 1px solid rgba(255,255,255,.2); }
+.kit-plate-type { font: 700 28px var(--plate-font); letter-spacing: .06em; margin: 14px 0 6px; }
+.kit-text-type { font-size: 22px; margin: 8px 0; }
+.kit-xi { font-family: var(--plate-font); color: var(--gold); margin-right: .4em; }
+
+/* morph demo: a 16:9 stage, scaled to the page */
+.screen-fit { width: 100%; max-width: 1280px; overflow: hidden; }
+.screen { position: relative; width: 1280px; height: 720px; transform-origin: 0 0; border-radius: 6px; overflow: hidden; border: 1px solid var(--gold-dim); box-sizing: border-box; }
+.morph-stage > * { position: absolute; }
+/* the theme, the over and its balls: in the top-left corner in every stage, never moving */
+.m-head { top: 3.5%; left: 2.5%; display: flex; gap: 18px; align-items: center; }
+/* sizes in em, so a piece scales evenly when its type size changes */
+.m-theme { font-size: 23px; min-height: 1.85em; padding: 0 .6em; text-transform: uppercase; letter-spacing: .14em; }
+.m-over { display: flex; align-items: center; gap: .8em; font: 700 18px var(--plate-font); color: var(--cream-dim); letter-spacing: .1em; }
+/* the question and its small print move as one block, so a long question pushes the small print down */
+.m-text { display: flex; flex-direction: column; font-size: 30px; gap: .3em; }
+.m-q { font-weight: 500; line-height: 1.3; }
+.m-small { font-size: .57em; color: var(--cream-dim); font-style: italic; }
+.m-source { color: var(--cream-faint); font-size: 15px; }
+/* the team plates: one size in stages 2 and 3, so they only slide */
+.m-units { box-sizing: border-box; display: grid; gap: 12px; width: 34%; }
+.m-unit { font-size: 24px; min-height: 66px; justify-content: flex-start; }
+.m-said { margin-left: auto; font-size: 21px; color: var(--cream-dim); font-family: var(--text-font); font-style: italic; letter-spacing: 0; }
+.m-card { box-sizing: border-box; padding: 12px 16px; display: grid; grid-auto-rows: 1fr; gap: 5px; }
+.m-card .plate { min-height: 0; height: 100%; font-size: 20px; }
+.m-card .kit-runs { font-size: 20px; }
+.m-card .kit-rank { font-size: 18px; }
+
+/* stage 1: the question holds centre stage, the timeout line under it */
+.question .m-text { top: 30%; left: 12%; right: 12%; text-align: center; font-size: 50px; gap: .5em; }
+.question .m-q { line-height: 1.25; }
+.question .m-small { font-size: .46em; }
+/* the timeout runs under the question, as a red-and-gold line */
+.question .timeout { width: 64%; align-self: center; margin-top: .5em; }
+.question .m-source { bottom: 4%; left: 0; right: 0; width: fit-content; margin: 0 auto; }
+
+/* stages 2 and 3 share the question and the foot: they settle once, in stage 2 */
+/* boxes hug their text (no right edge), so a piece's centre is its text's centre and it glides true */
+.answers .m-text, .card .m-text { top: 13%; left: 2.5%; max-width: 95%; }
+.answers .m-source, .card .m-source { bottom: 2.2%; left: 2.5%; }
+
+/* stage 2: the teams hang in, in a column at the centre */
+.answers .m-units { top: 27%; left: 33%; }
+
+/* stage 3: the plates slide right and become the scoreboard; the scorecard drops in on the left.
+   No order strip: the theme shows once and the balls give the progress. */
+.card .m-units { top: 27%; right: 2.5%; }
+.card .m-card { top: 27%; left: 2.5%; width: 59%; bottom: 7%; }
+`;
+const style = document.createElement('style');
+style.textContent = css;
+document.head.append(style);
+
+// Styles first, then the page: the morph's first snapshot must see the styled layout.
+render(<Kit />, document.getElementById('app')!);
