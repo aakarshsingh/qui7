@@ -2,11 +2,108 @@
  * Setting up a Test: choose the question set, pick 1 to 5 entries from the
  * roster (warning about any player who has already played that set), and
  * the series switch, off unless the host turns it on and names the series.
+ * A question set can also be uploaded from a file (the way to get sets onto
+ * a hosted server); the server checks it and the list updates by itself.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { alreadyPlayed, type AdminView, type StoreView } from '../../shared/views';
 import { MAX_UNITS, MIN_UNITS } from '../../shared/vocab';
 import type { Press } from '../ControlBar';
+
+/** Where admin keeps the admin key (src/admin/main.tsx), sent with an upload. */
+const KEY_STORE = 'qui7-admin-key';
+/** The upload endpoint and its key header (src/server/http.ts). */
+const UPLOAD_PATH = '/api/sets';
+const KEY_HEADER = 'x-qui7-admin-key';
+
+/** A file name as a set name: letters, digits, dashes and underscores. */
+export function setNameOf(fileName: string): string {
+  const name = fileName
+    .replace(/\.json$/i, '')
+    .replace(/[^A-Za-z0-9_-]+/g, '-')
+    .replace(/^[-_]+|-+$/g, '')
+    .slice(0, 64);
+  return name || 'set';
+}
+
+/** Plain words for an upload's outcome; the server's problem lines never hold answers. */
+function uploadNote(status: number, body: { id?: string; problems?: string[] } | null): { ok: boolean; text: string } {
+  if (status === 200 && body?.id) return { ok: true, text: `Saved as ${body.id}.` };
+  if (status === 400) return { ok: false, text: `Not saved: ${(body?.problems ?? ['not a valid question set']).slice(0, 3).join('; ')}` };
+  if (status === 401) return { ok: false, text: 'Not saved: the server refused the admin key. Lock admin and enter it again.' };
+  if (status === 413) return { ok: false, text: 'Not saved: the file is over 1 MB.' };
+  return { ok: false, text: `Not saved: the server answered ${status}.` };
+}
+
+function Upload() {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const send = async (file: File) => {
+    setBusy(true);
+    setNote(null);
+    try {
+      let set: unknown;
+      try {
+        set = JSON.parse(await file.text());
+      } catch {
+        setNote({ ok: false, text: `Not saved: ${file.name} is not valid JSON.` });
+        return;
+      }
+      let key: string | null = null;
+      try {
+        key = localStorage.getItem(KEY_STORE);
+      } catch {
+        // No storage: send without a key; the server says if it needs one.
+      }
+      const res = await fetch(UPLOAD_PATH, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(key ? { [KEY_HEADER]: key } : {}) },
+        body: JSON.stringify({ name: setNameOf(file.name), set }),
+      });
+      const body = await res.json().catch(() => null);
+      setNote(uploadNote(res.status, body));
+    } catch {
+      setNote({ ok: false, text: 'Not saved: could not reach the server.' });
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = '';
+    }
+  };
+
+  return (
+    <div class="row">
+      <input
+        ref={input}
+        type="file"
+        accept=".json,application/json"
+        aria-label="Question set file"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const file = e.currentTarget.files?.[0];
+          if (file) void send(file);
+        }}
+      />
+      <button class="secondary" disabled={busy} onClick={() => input.current?.click()}>
+        {busy ? 'Uploading…' : 'Upload a question set'}
+      </button>
+      {note ? (
+        note.ok ? (
+          <span class="preview" role="status">
+            {note.text}
+          </span>
+        ) : (
+          <div class="repeat" role="alert">
+            {note.text}
+          </div>
+        )
+      ) : (
+        <span class="sub">A .json file; it is checked before it is saved.</span>
+      )}
+    </div>
+  );
+}
 
 function QuestionSets({ view, store, press }: { view: AdminView; store: StoreView; press: Press }) {
   return (
@@ -27,6 +124,7 @@ function QuestionSets({ view, store, press }: { view: AdminView; store: StoreVie
           <span class={`meta ${set.ok ? '' : 'bad'}`}>{set.ok ? set.notes[0] : `Not valid: ${set.notes.slice(0, 2).join('; ')}`}</span>
         </label>
       ))}
+      <Upload />
     </div>
   );
 }

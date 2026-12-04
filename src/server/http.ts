@@ -7,14 +7,19 @@
  * When the server has an admin key (LAN mode or hosted), an admin socket must
  * carry it (`&key=…`): without it the server sends nothing and closes with
  * 4401. Every view message carries the server's time, `now`.
+ * POST /api/sets uploads a question set (JSON `{ name, set }`, up to 1 MB),
+ * with the admin key in the `x-qui7-admin-key` header when the server has one.
+ * It is checked by the shared schema and saved to the data folder; a refusal
+ * names the over and field, never an answer. Admin pages get the new list.
  */
-import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import sirv from 'sirv';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { GameState } from '../shared/game/reducer';
 import { adminView, gameView, type AdminView, type GameView } from '../shared/views';
 import { keyMatches } from './access';
 import type { Role, Session } from './session';
+import { saveSet } from './sets';
 
 /** Server → page. */
 export type ServerMessage =
@@ -34,6 +39,12 @@ const MAX_MESSAGE_BYTES = 64 * 1024;
 /** Close code for an admin socket without the right key; the page asks for it rather than retrying. */
 export const KEY_REFUSED = 4401;
 
+/** Where admin uploads a question set, and the header carrying the admin key. */
+export const UPLOAD_PATH = '/api/sets';
+export const KEY_HEADER = 'x-qui7-admin-key';
+/** Biggest question set upload; a whole set is far bigger than a command. */
+export const MAX_UPLOAD_BYTES = 1024 * 1024;
+
 export interface HttpOptions {
   session: Session;
   /** Folder holding admin/, game/ and rules/ pages (built output, or src/ for the static rules page). */
@@ -42,6 +53,8 @@ export interface HttpOptions {
   extraOrigins?: string[];
   /** Needed on admin sockets when set (LAN mode or hosted); null or absent on the laptop alone. */
   adminKey?: string | null;
+  /** Where uploaded question sets are saved (the data folder's tests/); no uploads without it. */
+  uploadDir?: string | null;
 }
 
 function roleOf(req: IncomingMessage): Role | null {
@@ -70,9 +83,19 @@ function originAllowed(req: IncomingMessage, extra: readonly string[], keyed: bo
   }
 }
 
-export function createHttp({ session, staticRoot, extraOrigins = [], adminKey = null }: HttpOptions): { server: Server; dropSockets: () => void } {
+export function createHttp({
+  session,
+  staticRoot,
+  extraOrigins = [],
+  adminKey = null,
+  uploadDir = null,
+}: HttpOptions): { server: Server; dropSockets: () => void } {
   const pages = sirv(staticRoot, { dev: true, etag: true, extensions: ['html'] });
   const server = createServer((req, res) => {
+    if (new URL(req.url ?? '/', 'http://localhost').pathname === UPLOAD_PATH) {
+      uploadSet(req, res);
+      return;
+    }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405).end();
       return;
@@ -90,6 +113,52 @@ export function createHttp({ session, staticRoot, extraOrigins = [], adminKey = 
     role === 'admin'
       ? { type: 'view', role, view: adminView(state, session.storeView()), now: Date.now() }
       : { type: 'view', role, view: gameView(state, session.seriesRows()), now: Date.now() };
+
+  const reply = (res: ServerResponse, status: number, body: Record<string, unknown>) =>
+    res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body));
+
+  /** POST /api/sets: checks the site, the key, the type and the size, then the set itself. */
+  function uploadSet(req: IncomingMessage, res: ServerResponse) {
+    if (req.method !== 'POST') {
+      res.writeHead(405, { allow: 'POST' }).end();
+      return;
+    }
+    if (!originAllowed(req, extraOrigins, adminKey !== null)) return reply(res, 403, { ok: false, reason: 'another site' });
+    const given = req.headers[KEY_HEADER];
+    if (adminKey !== null && !keyMatches(adminKey, typeof given === 'string' ? given : null)) {
+      return reply(res, 401, { ok: false, reason: 'key refused' });
+    }
+    if (!uploadDir) return reply(res, 404, { ok: false, reason: 'this server takes no uploads' });
+    if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) {
+      return reply(res, 415, { ok: false, reason: 'send the set as application/json' });
+    }
+    if (Number(req.headers['content-length'] ?? 0) > MAX_UPLOAD_BYTES) {
+      res.setHeader('connection', 'close');
+      return reply(res, 413, { ok: false, reason: 'the set is over 1 MB' });
+    }
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size <= MAX_UPLOAD_BYTES) chunks.push(chunk);
+      else if (size > 4 * MAX_UPLOAD_BYTES) req.destroy();
+    });
+    req.on('error', () => res.destroy());
+    req.on('end', () => {
+      if (size > MAX_UPLOAD_BYTES) return reply(res, 413, { ok: false, reason: 'the set is over 1 MB' });
+      let body: { name?: unknown; set?: unknown };
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      } catch {
+        return reply(res, 400, { ok: false, problems: ['not valid JSON'] });
+      }
+      const outcome = saveSet(uploadDir, body?.name, body?.set);
+      if (!outcome.ok) return reply(res, 400, { ok: false, problems: outcome.problems });
+      reply(res, 200, { ok: true, id: outcome.id });
+      const fresh = JSON.stringify(viewFor('admin', session.state));
+      for (const [ws, role] of sockets) if (role === 'admin') ws.send(fresh);
+    });
+  }
 
   session.onChange((state, { storeOnly }) => {
     const messages = new Map<Role, string>();

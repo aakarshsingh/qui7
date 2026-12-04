@@ -166,3 +166,16 @@
   `innerWidth` grows with it: check widths against the device's 390 px, not
   `innerWidth`. A key-row tap fills the entry only for touch or pen (a mouse
   click does nothing). Timeouts count with `serverNow()`, never `Date.now()`.
+- Phase 12: question sets reach a hosted server through `POST /api/sets`
+  (JSON `{ name, set }`, key in `x-qui7-admin-key`, up to 1 MB). It checks the
+  method, then origin, key, content type, size, JSON and schema, and saves
+  through `saveSet` to the data folder's `tests/`. `tsx` is a runtime
+  dependency (`npm start`). Edit TypeScript with backslashes (regex, `\n`)
+  through the Edit tool, not Python heredocs, which mangle the escapes.
+- Phase 12B: Railway is configured as code in `.railway/railway.ts` (the
+  `railway/iac` SDK; `railway.json` is no longer read). The volume is mounted at
+  `/data` (`QUI7_DATA_DIR`), the admin key is `preserve()` (set only in Railway),
+  and `checkSuites: true` makes Railway wait for the GitHub Actions run. The
+  agent never runs `railway config apply`. TypeScript skips dot-folders unless a
+  file pattern names them: `.railway/*.ts` in `tsconfig.json`. CI
+  (`.github/workflows/ci.yml`) is `npm ci` + `npm run check` on Ubuntu's Chrome.

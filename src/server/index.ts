@@ -63,6 +63,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     staticRoot: options.staticRoot ?? DEFAULTS.staticRoot,
     extraOrigins: options.extraOrigins,
     adminKey: options.adminKey ?? null,
+    uploadDir: join(dataDir, 'tests'),
   });
 
   try {

@@ -15,5 +15,5 @@
     "jsxImportSource": "preact",
     "types": ["node"]
   },
-  "include": ["src", "scripts", "tests", "*.config.ts"]
+  "include": ["src", "scripts", "tests", "*.config.ts", ".railway/*.ts"]
 }
