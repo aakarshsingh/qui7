@@ -4,9 +4,12 @@
  * is up (Play, Bad light, end it); then the batting order with each locked
  * call and what it scores, the entry for the unit in, and Fix for a lock-in;
  * then the reveal steps, which Next walks through. Below, the runs: what the
- * game shows, and the true total.
+ * game shows, and the true total. The clock counts on the server's time.
+ * On a phone the turn comes first and the key below it; a tap on a key row
+ * fills the entry, like a drag.
  */
 import { useEffect, useState } from 'preact/hooks';
+import { serverNow } from '../../client/socket';
 import { callsOf, TIMEOUT_MS, type LockedCall } from '../../shared/game/reducer';
 import { canCallDrs, runsFor } from '../../shared/scoring';
 import type { AdminView } from '../../shared/views';
@@ -34,7 +37,8 @@ function Clock({ view, press }: { view: AdminView; press: Press }) {
     const id = setInterval(() => tick((n) => n + 1), 200);
     return () => clearInterval(id);
   }, [t.status, t.runningSince]);
-  const left = t.status === 'running' ? t.remainingMs - (Date.now() - (t.runningSince ?? Date.now())) : t.remainingMs;
+  const now = serverNow();
+  const left = t.status === 'running' ? t.remainingMs - (now - (t.runningSince ?? now)) : t.remainingMs;
   const seconds = Math.max(0, Math.ceil(left / 1000));
   const can = (c: AdminView['allowed'][number]) => view.allowed.includes(c);
   const state = t.status === 'running' ? 'Running' : t.remainingMs < TIMEOUT_MS ? 'Bad light: paused' : 'Paused until you press Play';
@@ -148,6 +152,9 @@ export function OverScreen({ view, press }: { view: AdminView; press: Press }) {
   const stage = sb ? 'superBall' : view.overStage!;
 
   const [fixing, setFixing] = useState<{ unit: string; was: string } | null>(null);
+  /** The last key row tapped; `n` counts taps, so the same row twice fills twice. */
+  const [tapped, setTapped] = useState<{ rank: number; n: number } | null>(null);
+  const tap = (rank: number) => setTapped((t) => ({ rank, n: (t?.n ?? 0) + 1 }));
   const canFix = !sb && view.allowed.includes('fixLock');
   // A fix closes once it lands; it can't stay open past the point Fix is allowed.
   useEffect(() => {
@@ -167,7 +174,14 @@ export function OverScreen({ view, press }: { view: AdminView; press: Press }) {
 
   return (
     <main class="admin-main play">
-      <AnswerKey title={title} list={list} calls={calls} powerplay={powerplay} revealed={sb ? (sb.revealed ? XI : 0) : over!.revealed} />
+      <AnswerKey
+        title={title}
+        list={list}
+        calls={calls}
+        powerplay={powerplay}
+        revealed={sb ? (sb.revealed ? XI : 0) : over!.revealed}
+        onTap={tap}
+      />
       <div class="side">
         <section class="panel turn" aria-label="The turn" data-stage={stage}>
           <h2>
@@ -197,6 +211,7 @@ export function OverScreen({ view, press }: { view: AdminView; press: Press }) {
               drsAllowed={drsFor(fixing.unit, true)}
               press={press}
               allowed={view.allowed}
+              tapped={tapped}
               fix={{
                 text: fixCall.text,
                 rank: fixCall.result.kind === 'rank' ? fixCall.result.rank : null,
@@ -213,6 +228,7 @@ export function OverScreen({ view, press }: { view: AdminView; press: Press }) {
               drsAllowed={drsFor(unitIn, false)}
               press={press}
               allowed={view.allowed}
+              tapped={tapped}
             />
           ) : null}
           {flow ? (

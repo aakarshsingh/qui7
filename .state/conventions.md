@@ -158,3 +158,11 @@
   set, so keyless local mode still refuses a rebound hostname. `src/client/*`
   imports only types from `src/server/*` (a value import pulls Node into the
   bundle). View messages carry `now`; pages count from `serverNow()`.
+- Phase 11: phone admin is one `@media (max-width: 640px)` block at the end of
+  `src/admin/index.html`; wider screens must stay pixel-identical. The control
+  bar's `.tools` and `.drive` groups are `display: contents` there and only
+  split on a phone (Next, Undo and Rain pinned at the bottom). On a mobile
+  viewport an over-wide element widens the layout and zooms the page out, so
+  `innerWidth` grows with it: check widths against the device's 390 px, not
+  `innerWidth`. A key-row tap fills the entry only for touch or pen (a mouse
+  click does nothing). Timeouts count with `serverNow()`, never `Date.now()`.

@@ -2,7 +2,8 @@
  * The answer key, for the host only: the question, ranks 1–11 with their
  * figures, aliases, runs on offer (doubled in the Powerplay) and who called
  * each one, then the near misses, which count as Wides. Rows already turned on
- * the game are marked. Any row can be dragged into the answer entry.
+ * the game are marked. Any row can be dragged into the answer entry, or on a
+ * touch screen tapped into it. A mouse click does nothing, as before.
  */
 import type { LockedCall } from '../shared/game/reducer';
 import { resultOf } from '../shared/game/reducer';
@@ -12,6 +13,9 @@ import { TOP_ORDER, XI } from '../shared/vocab';
 
 /** What a drag from the key carries: the rank. */
 export const RANK_TYPE = 'application/x-qui7-rank';
+
+/** How the last press on a key row began; only a touch or pen tap fills the entry. */
+let lastPointer = 'mouse';
 
 /** Runs as the host reads them: +3, −5, 0. */
 export const signed = (runs: number) => (runs > 0 ? `+${runs}` : runs < 0 ? `−${-runs}` : '0');
@@ -24,7 +28,19 @@ export interface KeyList {
   nearMisses: readonly ListEntry[];
 }
 
-function Row({ entry, callers, powerplay, shown }: { entry: ListEntry; callers: [string, LockedCall][]; powerplay: boolean; shown: boolean }) {
+function Row({
+  entry,
+  callers,
+  powerplay,
+  shown,
+  onTap,
+}: {
+  entry: ListEntry;
+  callers: [string, LockedCall][];
+  powerplay: boolean;
+  shown: boolean;
+  onTap?: (rank: number) => void;
+}) {
   const near = entry.rank > XI;
   const tail = !near && entry.rank > TOP_ORDER;
   const offer = runsFor({ result: resultOf(entry.rank), drs: false }, { powerplay });
@@ -37,6 +53,10 @@ function Row({ entry, callers, powerplay, shown }: { entry: ListEntry; callers: 
       data-rank={entry.rank}
       draggable
       title="Drag into the answer box"
+      onPointerDown={(e) => (lastPointer = e.pointerType)}
+      onClick={() => {
+        if (lastPointer !== 'mouse') onTap?.(entry.rank);
+      }}
       onDragStart={(e) => {
         e.dataTransfer?.setData(RANK_TYPE, String(entry.rank));
         e.dataTransfer?.setData('text/plain', entry.answer);
@@ -73,6 +93,7 @@ export function AnswerKey({
   calls,
   powerplay,
   revealed,
+  onTap,
 }: {
   /** The theme and where it sits, e.g. "SAMPLE Geography · Over 3 of 7". */
   title: string;
@@ -81,6 +102,8 @@ export function AnswerKey({
   powerplay: boolean;
   /** Ranks 1 to this are turned on the game. */
   revealed: number;
+  /** A key row tapped on a touch screen. */
+  onTap?: (rank: number) => void;
 }) {
   const at = (rank: number) =>
     Object.entries(calls).filter(([, c]) => (c.result.kind === 'rank' ? c.result.rank === rank : false));
@@ -102,13 +125,13 @@ export function AnswerKey({
       </div>
       <ol class="key-list" aria-label="The XI">
         {list.ranks.slice(0, XI).map((entry) => (
-          <Row key={entry.rank} entry={entry} callers={at(entry.rank)} powerplay={powerplay} shown={entry.rank <= revealed} />
+          <Row key={entry.rank} entry={entry} callers={at(entry.rank)} powerplay={powerplay} shown={entry.rank <= revealed} onTap={onTap} />
         ))}
       </ol>
       <h3>Near misses: Wides</h3>
       <ol class="key-list" aria-label="Near misses">
         {list.nearMisses.map((entry) => (
-          <Row key={entry.rank} entry={entry} callers={[]} powerplay={powerplay} shown={false} />
+          <Row key={entry.rank} entry={entry} callers={[]} powerplay={powerplay} shown={false} onTap={onTap} />
         ))}
       </ol>
       {wides.length ? (

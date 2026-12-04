@@ -3,8 +3,15 @@
  * behind 5–7 shown to the host, each marked with a lock), the connection
  * light, Undo, Rain stops play, Lock admin, and the one Next button, labelled
  * with what it will do. Enter presses Next (see main.tsx).
+ *
+ * On a phone (admin/index.html, max-width 640px) the scene and stage share one
+ * line with the light and Lock admin; the strip folds to the current over
+ * behind an "Order of play" toggle; and Undo, Rain stops play and Next are
+ * pinned to the bottom of the screen. On a wider screen the toggle is hidden
+ * and the two button groups lay out exactly as one row.
  */
 import { Fragment } from 'preact';
+import { useState } from 'preact/hooks';
 import type { Status } from '../client/socket';
 import type { CommandType } from '../shared/game/commands';
 import type { AdminView } from '../shared/views';
@@ -53,13 +60,17 @@ export function nextBody(view: AdminView): { type: CommandType } & Record<string
 }
 
 function Strip({ view }: { view: AdminView }) {
+  const [open, setOpen] = useState(false);
   const order = view.order;
   if (!order) return <div class="strip" />;
   const played = view.overs.filter((o) => o.closed).length;
   const now = view.scene === 'over' ? view.overs.at(-1)?.n : null;
   const confirmed = view.powerplay?.confirmed === true;
   return (
-    <div class="strip" aria-label="Order of play">
+    <div class={`strip ${open ? 'open' : ''}`} aria-label="Order of play">
+      <button type="button" class="secondary strip-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        Order of play {open ? '▴' : '▾'}
+      </button>
       {order.overs.map((theme, i) => {
         const n = i + 1;
         const locked = n > TEA_AFTER && !confirmed;
@@ -115,28 +126,32 @@ export function ControlBar({
       </div>
       <Strip view={view} />
       <div class="actions">
-        <span class="conn" data-status={status} title={CONNECTION[status]} role="status" aria-label={CONNECTION[status]} />
-        <button class="secondary" onClick={lock}>
-          Lock admin
-        </button>
-        <button class="secondary" onClick={undo} disabled={offline || waiting || view.rain || view.seq === 0} title="Undo the last step">
-          Undo
-        </button>
-        <button
-          class={`secondary rain ${view.rain ? 'on' : ''}`}
-          onClick={() => press({ type: view.rain ? 'rainEnd' : 'rainStart' })}
-          disabled={offline || waiting}
-        >
-          {view.rain ? 'Resume play' : 'Rain stops play'}
-        </button>
-        <button
-          class={`next ${ready ? '' : 'waiting'}`}
-          onClick={() => press(nextBody(view))}
-          disabled={offline || waiting || !ready}
-          title={ready ? 'Enter' : 'Do this on the screen below'}
-        >
-          {label}
-        </button>
+        <div class="tools">
+          <span class="conn" data-status={status} title={CONNECTION[status]} role="status" aria-label={CONNECTION[status]} />
+          <button class="secondary" onClick={lock}>
+            Lock admin
+          </button>
+        </div>
+        <div class="drive">
+          <button class="secondary" onClick={undo} disabled={offline || waiting || view.rain || view.seq === 0} title="Undo the last step">
+            Undo
+          </button>
+          <button
+            class={`secondary rain ${view.rain ? 'on' : ''}`}
+            onClick={() => press({ type: view.rain ? 'rainEnd' : 'rainStart' })}
+            disabled={offline || waiting}
+          >
+            {view.rain ? 'Resume play' : 'Rain stops play'}
+          </button>
+          <button
+            class={`next ${ready ? '' : 'waiting'}`}
+            onClick={() => press(nextBody(view))}
+            disabled={offline || waiting || !ready}
+            title={ready ? 'Enter' : 'Do this on the screen below'}
+          >
+            {label}
+          </button>
+        </div>
       </div>
     </header>
   );

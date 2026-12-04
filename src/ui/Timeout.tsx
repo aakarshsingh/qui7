@@ -5,10 +5,11 @@
  * run) dims the line and says so, with the bad-light mark; Play lights it
  * back up. The last 7 seconds turn gold. The server
  * holds the truth (remaining and running-since); this only draws it, ticking
- * locally between views. Server and page run on the same laptop, so they
- * share a clock.
+ * locally between views on the server's clock (`serverNow()`), so a page on
+ * another device shows the same seconds even if its own clock is off.
  */
 import { useEffect, useState } from 'preact/hooks';
+import { serverNow } from '../client/socket';
 import type { Timeout as TimeoutState } from '../shared/game/reducer';
 import { STRATEGIC_TIMEOUT_S } from '../shared/vocab';
 import { BadLightIcon, PlayIcon } from './icons';
@@ -24,15 +25,15 @@ export function leftMs(timeout: TimeoutState, now: number): number {
 }
 
 export function Timeout({ timeout }: { timeout: TimeoutState }) {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => serverNow());
   const runs = timeout.status === 'running';
   // Paused after the clock has run: the host called Bad light.
   const badLight = timeout.status === 'paused' && timeout.remainingMs < STRATEGIC_TIMEOUT_S * 1000;
 
   useEffect(() => {
-    setNow(Date.now());
+    setNow(serverNow());
     if (!runs) return;
-    const tick = setInterval(() => setNow(Date.now()), TICK_MS);
+    const tick = setInterval(() => setNow(serverNow()), TICK_MS);
     return () => clearInterval(tick);
   }, [runs, timeout.runningSince, timeout.remainingMs]);
 

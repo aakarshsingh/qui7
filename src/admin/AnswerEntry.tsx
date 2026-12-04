@@ -1,9 +1,9 @@
 /**
  * The answer entry for the unit in, or for fixing a lock-in. Type the team's
  * words and pick from the suggestions (ranks 1–11 and near misses, by answer
- * or alias), or drag a row from the key. DRS is ticked in the same entry, and
- * a private note says what the call will score. Enter locks it; nothing
- * reaches the game before then. Timed out (−2) needs a second press, so it
+ * or alias), or drag a row from the key (on a phone, tap it). DRS is ticked
+ * in the same entry, and a private note says what the call will score. Enter
+ * (the phone keyboard's Go) locks it; nothing reaches the game before then. Timed out (−2) needs a second press, so it
  * can't be hit by accident.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -56,9 +56,11 @@ export interface EntryProps {
   fix?: { text: string; rank: number | null; drs: boolean; cancel: () => void };
   /** Which commands the server allows now. */
   allowed: readonly CommandType[];
+  /** The last key row tapped; a new tap fills the entry, one from before it opened doesn't. */
+  tapped?: { rank: number; n: number } | null;
 }
 
-export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, allowed }: EntryProps) {
+export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, allowed, tapped = null }: EntryProps) {
   const [text, setText] = useState(fix?.text ?? '');
   const [chosen, setChosen] = useState<Suggestion | null>(fix ? forRank(list, fix.rank) : null);
   const [highlight, setHighlight] = useState(0);
@@ -66,6 +68,7 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
   const [armed, setArmed] = useState(false);
   const [over, setOver] = useState(false);
   const box = useRef<HTMLInputElement>(null);
+  const seenTap = useRef(tapped?.n);
 
   useEffect(() => box.current?.focus(), []);
   useEffect(() => {
@@ -91,6 +94,20 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
     if (s.kind !== 'wide') setText(s.answer);
     box.current?.focus();
   };
+  /** A row from the key, dragged or tapped: its answer and rank. */
+  const fillRank = (rank: number) => {
+    const s = forRank(list, rank);
+    if (s.kind === 'wide') return;
+    setText(s.answer);
+    setChosen(s);
+    box.current?.focus();
+  };
+  useEffect(() => {
+    if (!tapped || tapped.n === seenTap.current) return;
+    seenTap.current = tapped.n;
+    fillRank(tapped.rank);
+  }, [tapped?.n]);
+
   const lock = () => {
     if (!canLock) return;
     const rank = rankOf(selected);
@@ -117,11 +134,7 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
         setOver(false);
         if (!rank) return;
         e.preventDefault();
-        const s = forRank(list, rank);
-        if (s.kind === 'wide') return;
-        setText(s.answer);
-        setChosen(s);
-        box.current?.focus();
+        fillRank(rank);
       }}
     >
       <span class="who-in">{fix ? `Fix ${unit}'s answer` : `${unit} are in`}</span>
@@ -133,6 +146,7 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
         placeholder="Type what they said, or drag from the key"
         autocomplete="off"
         spellcheck={false}
+        enterkeyhint="go"
         value={text}
         onInput={(e) => type(e.currentTarget.value)}
         onKeyDown={(e) => {
