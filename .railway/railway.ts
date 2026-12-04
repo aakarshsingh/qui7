@@ -33,7 +33,8 @@ export default defineRailway(() => {
       QUI7_DATA_DIR: DATA_DIR,
       QUI7_ADMIN_KEY: preserve(),
     },
-    volumeMounts: { [DATA_DIR]: volume('qui7-data') },
+    // Matches the volume as created on Railway, so a plan never replaces it.
+    volumeMounts: { [DATA_DIR]: volume('qui7-volume', { sizeMB: 5000, region: 'asia-southeast1-eqsg3a' }) },
   });
 
   return project('qui7', { resources: [qui7] });

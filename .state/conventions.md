@@ -179,3 +179,12 @@
   agent never runs `railway config apply`. TypeScript skips dot-folders unless a
   file pattern names them: `.railway/*.ts` in `tsconfig.json`. CI
   (`.github/workflows/ci.yml`) is `npm ci` + `npm run check` on Ubuntu's Chrome.
+- This repo uses SHA-256 commit IDs (`git rev-parse --show-object-format`).
+  `actions/checkout` can't fetch them, so CI checks out with
+  `git init --object-format=sha256` and a depth-1 fetch of `$GITHUB_SHA`.
+  Expect the same from any tool that assumes 40-character SHA-1 IDs.
+- Run `railway config plan` and `apply` from PowerShell, not Git Bash. The
+  SDK checks the CLI version by running `$_`, which Git Bash sets to a Unix
+  path Windows can't run, so it fails with "requires Railway CLI 5.42.1" on
+  any version. `.railway/railway.ts` declares the volume exactly as created
+  (`qui7-volume`, 5000 MB, its region), so a plan never replaces it.
