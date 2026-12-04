@@ -188,3 +188,10 @@
   path Windows can't run, so it fails with "requires Railway CLI 5.42.1" on
   any version. `.railway/railway.ts` declares the volume exactly as created
   (`qui7-volume`, 5000 MB, its region), so a plan never replaces it.
+- In `.railway/railway.ts`, `branch: 'main'` (the repo's default branch) is
+  stored as unset, and an unset branch makes Railway build `main`. That broke
+  a PR environment once. Production names `main`; other environments use the
+  branch checked out where you apply, so apply a PR environment from its
+  branch. Leaving `source` out removes the GitHub source. Don't declare
+  Railway defaults such as `restartPolicyType: 'ON_FAILURE'`: they plan as a
+  change forever.
