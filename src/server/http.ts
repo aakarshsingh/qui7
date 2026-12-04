@@ -4,18 +4,22 @@
  * sets and past Tests) and may send commands and roster edits; the game gets
  * the redacted view and may not. Upgrades from another
  * site's page are refused, so a web page the host visits can't drive admin.
+ * When the server has an admin key (LAN mode or hosted), an admin socket must
+ * carry it (`&key=…`): without it the server sends nothing and closes with
+ * 4401. Every view message carries the server's time, `now`.
  */
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import sirv from 'sirv';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { GameState } from '../shared/game/reducer';
 import { adminView, gameView, type AdminView, type GameView } from '../shared/views';
+import { keyMatches } from './access';
 import type { Role, Session } from './session';
 
 /** Server → page. */
 export type ServerMessage =
-  | { type: 'view'; role: 'admin'; view: AdminView }
-  | { type: 'view'; role: 'game'; view: GameView }
+  | { type: 'view'; role: 'admin'; view: AdminView; now: number }
+  | { type: 'view'; role: 'game'; view: GameView; now: number }
   | { type: 'rejected'; reason: string };
 
 /** Page → server. A roster edit is a `RosterEdit` (src/server/store.ts), checked by the store. */
@@ -27,12 +31,17 @@ export type ClientMessage =
 /** Biggest message a page may send; commands are small. */
 const MAX_MESSAGE_BYTES = 64 * 1024;
 
+/** Close code for an admin socket without the right key; the page asks for it rather than retrying. */
+export const KEY_REFUSED = 4401;
+
 export interface HttpOptions {
   session: Session;
   /** Folder holding admin/, game/ and rules/ pages (built output, or src/ for the static rules page). */
   staticRoot: string;
   /** Origins allowed to open a socket, besides this server's own. */
   extraOrigins?: string[];
+  /** Needed on admin sockets when set (LAN mode or hosted); null or absent on the laptop alone. */
+  adminKey?: string | null;
 }
 
 function roleOf(req: IncomingMessage): Role | null {
@@ -40,14 +49,20 @@ function roleOf(req: IncomingMessage): Role | null {
   return role === 'admin' || role === 'game' ? role : null;
 }
 
-/** Same host and port as the server (127.0.0.1 or localhost), or listed; no Origin means a non-browser client. */
-function originAllowed(req: IncomingMessage, extra: readonly string[]): boolean {
+/**
+ * Same host and port as the server (127.0.0.1 or localhost), or listed; no
+ * Origin means a non-browser client. With an admin key the page's own host
+ * also counts (a LAN address or a hosted domain); without one it doesn't, so a
+ * site whose name points at the laptop still can't reach a keyless admin.
+ */
+function originAllowed(req: IncomingMessage, extra: readonly string[], keyed: boolean): boolean {
   const origin = req.headers.origin;
   if (!origin) return true;
   if (extra.includes(origin)) return true;
   try {
     const o = new URL(origin);
     const host = req.headers.host ?? '';
+    if (keyed && o.host === host) return true;
     const port = host.split(':').at(-1);
     return (o.hostname === '127.0.0.1' || o.hostname === 'localhost') && o.port === port;
   } catch {
@@ -55,7 +70,7 @@ function originAllowed(req: IncomingMessage, extra: readonly string[]): boolean 
   }
 }
 
-export function createHttp({ session, staticRoot, extraOrigins = [] }: HttpOptions): { server: Server; dropSockets: () => void } {
+export function createHttp({ session, staticRoot, extraOrigins = [], adminKey = null }: HttpOptions): { server: Server; dropSockets: () => void } {
   const pages = sirv(staticRoot, { dev: true, etag: true, extensions: ['html'] });
   const server = createServer((req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -73,8 +88,8 @@ export function createHttp({ session, staticRoot, extraOrigins = [] }: HttpOptio
   const send = (ws: WebSocket, message: ServerMessage) => ws.send(JSON.stringify(message));
   const viewFor = (role: Role, state: GameState): ServerMessage =>
     role === 'admin'
-      ? { type: 'view', role, view: adminView(state, session.storeView()) }
-      : { type: 'view', role, view: gameView(state, session.seriesRows()) };
+      ? { type: 'view', role, view: adminView(state, session.storeView()), now: Date.now() }
+      : { type: 'view', role, view: gameView(state, session.seriesRows()), now: Date.now() };
 
   session.onChange((state, { storeOnly }) => {
     const messages = new Map<Role, string>();
@@ -92,8 +107,14 @@ export function createHttp({ session, staticRoot, extraOrigins = [] }: HttpOptio
       socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
       return;
     }
-    if (!originAllowed(req, extraOrigins)) {
+    if (!originAllowed(req, extraOrigins, adminKey !== null)) {
       socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+      return;
+    }
+    const key = new URL(req.url ?? '/', 'http://localhost').searchParams.get('key');
+    if (role === 'admin' && adminKey !== null && !keyMatches(adminKey, key)) {
+      // Completing the upgrade lets the page read the close code and ask for the key.
+      wss.handleUpgrade(req, socket, head, (ws) => ws.close(KEY_REFUSED, 'key refused'));
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {

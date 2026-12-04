@@ -149,3 +149,12 @@
   command isn't in `view.allowed`, so Rain stops play and busy scenes need no
   special cases. The answer entry locks the picked suggestion's spelling (the
   typed words only for a Wide); a key row drags as `application/x-qui7-rank`.
+- Phase 10: the server has three modes from `src/server/config.ts`: `local`
+  (default, 127.0.0.1, no key), `lan` (`npm run serve:lan`, 0.0.0.0, a new key
+  each start, printed as `…/admin/#key=…` with a QR code) and `hosted`
+  (`QUI7_MODE=hosted`; `PORT`, `QUI7_DATA_DIR`, `QUI7_ADMIN_KEY` of 16+ characters
+  or no start). With a key, an admin socket without it closes 4401 and gets
+  nothing. The page's own host counts as an allowed origin only when a key is
+  set, so keyless local mode still refuses a rebound hostname. `src/client/*`
+  imports only types from `src/server/*` (a value import pulls Node into the
+  bundle). View messages carry `now`; pages count from `serverNow()`.

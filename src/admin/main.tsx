@@ -10,6 +10,11 @@
  * Presses carry the state number they were made from. Next waits for the
  * server's answer before it can be pressed again, so a double click sends
  * one command.
+ *
+ * Off the laptop (LAN mode or hosted) the server wants the admin key. The
+ * pairing link carries it as `#key=…`: admin keeps it on this device and
+ * clears it from the address bar at once. When the server refuses the key,
+ * admin forgets it, locks, and the lock screen asks for it.
  */
 import '../styles/tokens.css';
 import '../styles/admin.css';
@@ -36,6 +41,37 @@ const status = signal<Status>('closed');
 /** The state number a press went out from, until the server answers. */
 const waitingOn = signal<number | null>(null);
 const notice = signal<string | null>(null);
+/** The server refused this device's admin key; the lock screen asks for it. */
+const keyRefused = signal(false);
+
+const KEY_STORE = 'qui7-admin-key';
+
+function storedKey(): string | null {
+  try {
+    return localStorage.getItem(KEY_STORE);
+  } catch {
+    return null;
+  }
+}
+
+function keepKey(key: string | null) {
+  try {
+    if (key) localStorage.setItem(KEY_STORE, key);
+    else localStorage.removeItem(KEY_STORE);
+  } catch {
+    // Storage blocked: the key lasts as long as the page does.
+  }
+}
+
+/** Takes the key from a pairing link and clears it from the address bar before anything is drawn. */
+function takeKeyFromLink() {
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  if (!fragment.has('key')) return;
+  const key = fragment.get('key')?.trim();
+  if (key) keepKey(key);
+  history.replaceState(history.state, '', location.pathname + location.search);
+}
+takeKeyFromLink();
 
 let link: Link | null = null;
 let noticeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -54,6 +90,7 @@ function say(reason: string) {
 }
 
 function unlock() {
+  keyRefused.value = false;
   unlocked.value = true;
   link = connect('admin', {
     onView: (v) =>
@@ -71,7 +108,18 @@ function unlock() {
         waitingOn.value = null;
         say(reason);
       }),
-  });
+    onKeyRefused: () => {
+      keepKey(null);
+      lock();
+      keyRefused.value = true;
+    },
+  }, { key: storedKey });
+}
+
+/** A key typed on the lock screen; the share check was answered before the refusal. */
+function enterKey(key: string) {
+  keepKey(key);
+  unlock();
 }
 
 function lock() {
@@ -151,7 +199,7 @@ function Screen({ v }: { v: AdminView }) {
 
 function App() {
   useEnterForNext();
-  if (!unlocked.value) return <Lock onUnlock={unlock} />;
+  if (!unlocked.value) return <Lock onUnlock={unlock} askKey={keyRefused.value} onKey={enterKey} />;
   const v = view.value;
   return (
     <div class="app">
