@@ -1,0 +1,56 @@
+/*
+ * Design tokens. Fonts are bundled from @fontsource, so nothing loads from
+ * the network. Colours only: no club name, crest or logo anywhere.
+ *   Game  (screen-shared): MCC claret ground, red lamps, gold hits.
+ *   Admin (host only):     Lord's green, with the same red and gold.
+ * Plates, names and numbers: Libre Baskerville. Questions and answers: Literata.
+ */
+@import '@fontsource/libre-baskerville/400.css';
+@import '@fontsource/libre-baskerville/700.css';
+@import '@fontsource/libre-baskerville/400-italic.css';
+@import '@fontsource/literata/400.css';
+@import '@fontsource/literata/500.css';
+@import '@fontsource/literata/600.css';
+@import '@fontsource/literata/400-italic.css';
+
+:root {
+  --plate-font: 'Libre Baskerville', Georgia, serif;
+  --text-font: 'Literata', Georgia, serif;
+
+  /* shared accents: red lamps, gold hits, the red-and-gold ribbon */
+  --red: #b3202f;
+  --red-deep: #8e1622;
+  --red-edge: #c9434f;
+  --gold: #efb72e;
+  --gold-light: #f6cb52;
+  --gold-deep: #dca524;
+  --gold-edge: #f8d77a;
+  --gold-dim: #9c7422;
+  --tail-ink: #ef7b85;
+  --ribbon: repeating-linear-gradient(90deg, var(--red) 0 14px, var(--gold) 14px 28px);
+
+  /* game: MCC claret */
+  --g-field: #3b1119;
+  --g-field2: #2a0b11;
+  --g-panel: #2e0d14;
+  --g-line: #6b2230;
+  --g-plate: #1e080d;
+  --g-plate-edge: #50202a;
+  --g-done: #27090f;
+  --g-cream: #f6ecd6;
+  --g-cream-dim: #cdb9a4;
+  --g-cream-faint: #8f7470;
+  --g-ink: #2a0b11;
+
+  /* admin: Lord's green */
+  --a-field: #143826;
+  --a-field2: #0f2d1e;
+  --a-panel: #0e2a1c;
+  --a-line: #2f5b44;
+  --a-plate: #0a1d14;
+  --a-plate-edge: #24463a;
+  --a-cream: #f1e8cf;
+  --a-cream-dim: #b7b199;
+  --a-cream-faint: #6f8173;
+  --a-ink: #12301f;
+}

@@ -1,0 +1,52 @@
+# The full check on every push and pull request: typecheck, unit and
+# integration tests, and the end-to-end tests on the runner's installed
+# Chrome. Railway deploys main only after this passes ("Wait for CI", set by
+# checkSuites in .railway/railway.ts). No secrets: the tests use data/sample/
+# only, and question sets never enter git.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: npm run check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # This repo uses SHA-256 commit IDs. actions/checkout starts a SHA-1
+      # repo and can't fetch them, so check out the commit with git directly.
+      # The repo is public: no token needed.
+      - name: Check out (SHA-256 repo)
+        run: |
+          git init --quiet --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --quiet --depth=1 origin "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          git log -1 --format='Checked out %H'
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run check
+
+      - name: Keep the test output when something fails
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: test-results
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore

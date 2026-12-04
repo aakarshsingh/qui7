@@ -1,0 +1,324 @@
+/**
+ * The game page, Phase 7: the reveal, the Powerplay at Tea, the final, Rain
+ * stops play, and the rules (/rules and Playing conditions from one source).
+ * Pages are built into a temp folder and served by the real server. To skip
+ * the busy windows of overs that aren't under test, a Test is prepared by
+ * writing its event log with a fast clock first; the server replays it.
+ */
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { build } from 'vite';
+import { startServer, type RunningServer } from '../../src/server/index';
+import { Session } from '../../src/server/session';
+import { SetLibrary } from '../../src/server/sets';
+import type { Command } from '../../src/shared/game/commands';
+import { currentOver, tallies, type GameState } from '../../src/shared/game/reducer';
+import { CARD_BUSY_MS, FLIP_MS, LAMP_WARM_MS, ROLL_MAX_MS, waveBusyMs } from '../../src/shared/motion';
+import { standings } from '../../src/shared/scoring';
+
+type Body = Command extends infer C ? (C extends Command ? Omit<C, 'seq'> : never) : never;
+type Send = (body: Body) => void;
+
+const SAMPLE_DIR = resolve('data/sample');
+const sample = JSON.parse(readFileSync(join(SAMPLE_DIR, 'test-sample.json'), 'utf8'));
+const ANSWERS: string[] = [
+  ...Object.values(sample.questions).flatMap((q: any) => [...q.ranks, ...q.nearMisses].map((r: any) => r.answer)),
+  ...sample.superBall.ranks.map((r: any) => r.answer),
+];
+const roster = JSON.parse(readFileSync(join(SAMPLE_DIR, 'roster-sample.json'), 'utf8'));
+const UNITS = (roster.entries as { id: string; kind: 'team' | 'solo'; name: string; members: string[] }[])
+  .slice(0, 4)
+  .map((e) => ({ entry: e.id, name: e.name, kind: e.kind, players: e.members }));
+const NAMES = UNITS.map((u) => u.name);
+
+let out: string;
+const dirs: string[] = [];
+const servers: RunningServer[] = [];
+
+test.beforeAll(async () => {
+  out = mkdtempSync(join(tmpdir(), 'qui7-dist-'));
+  await build({ configFile: resolve('vite.config.ts'), logLevel: 'error', build: { outDir: out, emptyOutDir: true } });
+});
+
+test.afterAll(async () => {
+  for (const s of servers) await s.close();
+  for (const d of [out, ...dirs]) rmSync(d, { recursive: true, force: true });
+});
+
+/** Writes a Test's log with a clock that jumps a minute per press, so nothing is ever busy. */
+function prepare(dataDir: string, script: (send: Send, state: () => GameState) => void) {
+  let t = Date.now() - 86_400_000;
+  const s = new Session({ logPath: join(dataDir, 'runs', 'current.jsonl'), sets: new SetLibrary([SAMPLE_DIR]), now: () => (t += 60_000) });
+  const send: Send = (body) => {
+    const outcome = s.command({ ...body, seq: s.state.seq }, 'admin');
+    if (!outcome.ok) throw new Error(`prepare ${body.type}: ${outcome.reason}`);
+  };
+  script(send, () => s.state);
+  s.close();
+}
+
+/** A server over a prepared Test, and a press on its admin. */
+async function serve(script: (send: Send, state: () => GameState) => void = () => {}) {
+  const data = mkdtempSync(join(tmpdir(), 'qui7-data-'));
+  dirs.push(data);
+  prepare(data, script);
+  const server = await startServer({ port: 0, dataDir: data, staticRoot: out, setDirs: [SAMPLE_DIR] });
+  servers.push(server);
+  const send: Send = (body) => {
+    const outcome = server.session.command({ ...body, seq: server.session.state.seq }, 'admin');
+    if (!outcome.ok) throw new Error(`${body.type}: ${outcome.reason}`);
+  };
+  return { server, send, state: () => server.session.state };
+}
+
+const setUp = (send: Send, series = false) => {
+  send({ type: 'loadSet', setId: 'sample/test-sample' } as Body);
+  send({ type: 'pickUnits', units: UNITS });
+  if (series) send({ type: 'setSeries', on: true, name: 'Winter Series' });
+  send({ type: 'setOrder' });
+  send({ type: 'toss' });
+};
+
+/** One whole over; `call` says what each unit answers (a rank, null for a Wide, 'out' for Timed out). */
+function playOver(send: Send, state: () => GameState, call: Call) {
+  send({ type: 'openOver' });
+  send({ type: 'timeoutEnd' });
+  for (const unit of currentOver(state())!.order) {
+    const c = call(unit);
+    if (c === 'out') send({ type: 'timeOut', unit });
+    else send({ type: 'lockAnswer', unit, text: c === null ? 'Off the list' : `Call ${c}`, rank: c, drs: false });
+  }
+  send({ type: 'lightUp' });
+  for (const wave of [1, 2, 3]) send({ type: 'revealWave', wave });
+  send({ type: 'showWides' });
+  send({ type: 'closeOver' });
+}
+
+/** GULLIES lead clearly: a Thala every over. */
+const RANKS: Record<string, number | null> = { GULLIES: 7, YORKERS: 5, BOUNCER: 2, SWEEPER: null };
+type Call = (unit: string) => number | null | 'out';
+const usual: Call = (unit) => RANKS[unit] ?? null;
+
+function toTea(send: Send, state: () => GameState, call: Call = usual) {
+  setUp(send);
+  for (let n = 1; n <= 4; n += 1) playOver(send, state, call);
+}
+
+function powerplay(send: Send, state: () => GameState, pick: 5 | 6 | 7) {
+  if (state().powerplay!.leader === null) send({ type: 'teaToss' });
+  send({ type: 'pickPowerplay', over: pick });
+  send({ type: 'confirmPowerplay' });
+}
+
+/** The answers panel as drawn: units top to bottom with their runs. */
+const panel = (page: Page) =>
+  page.locator('.answers-panel .unit').evaluateAll((els) =>
+    els.map((e) => ({
+      unit: (e as HTMLElement).dataset.unit!,
+      runs: Number(e.querySelector('.unit-runs .counter')!.getAttribute('aria-label')),
+    })),
+  );
+
+const trueRuns = (state: GameState) => Object.fromEntries(standings(tallies(state)).map((s) => [s.name, s.runs]));
+
+test('the reveal: lamps, waves, runs, the Thala, Wides, and an undo behind Rain stops play', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { server, send, state } = await serve((send, state) => {
+    setUp(send);
+    send({ type: 'openOver' });
+    send({ type: 'timeoutEnd' });
+  });
+  await page.goto(`${server.url}/game/`);
+  await expect(page.locator('[data-stage="answers"]')).toBeVisible();
+
+  const order = currentOver(state())!.order;
+  const thala = order[0]!;
+  send({ type: 'lockAnswer', unit: order[0]!, text: 'Seventh heaven', rank: 7, drs: false });
+  send({ type: 'lockAnswer', unit: order[1]!, text: 'Deep in the tail', rank: 9, drs: true });
+  send({ type: 'lockAnswer', unit: order[2]!, text: 'Off the list', rank: null, drs: false });
+  send({ type: 'lockAnswer', unit: order[3]!, text: 'Safe second', rank: 2, drs: false });
+  await expect(page.locator('[data-stage="card"]')).toBeVisible({ timeout: CARD_BUSY_MS + 2_000 });
+  await page.waitForTimeout(CARD_BUSY_MS);
+
+  await test.step('Light up: lamps on the called rows, with no team names', async () => {
+    send({ type: 'lightUp' });
+    await page.waitForTimeout(LAMP_WARM_MS + 200);
+    const lit = await page.locator('.sc-row .plate.lit').evaluateAll((els) => els.map((e) => e.closest('.sc-row')!.getAttribute('data-rank')));
+    expect(lit.sort()).toEqual(['2', '7', '9']);
+    const card = (await page.locator('.scorecard').textContent())!;
+    for (const name of NAMES) expect(card).not.toContain(name);
+    for (const answer of ANSWERS) expect(card).not.toContain(answer);
+  });
+
+  const sortedByRuns = async () => {
+    const rows = await panel(page);
+    for (let i = 1; i < rows.length; i += 1) expect(rows[i - 1]!.runs).toBeGreaterThanOrEqual(rows[i]!.runs);
+    return rows;
+  };
+
+  await test.step('Waves: rows flip, hits turn gold, the panel re-sorts, the Thala earns a jersey', async () => {
+    send({ type: 'revealWave', wave: 1 });
+    await page.waitForTimeout(waveBusyMs(1));
+    await expect(page.locator('.sc-row[data-rank="2"] .plate.hit')).toHaveCount(1);
+    await expect(page.locator('.sc-row[data-rank="4"] .sc-answer')).toHaveCount(0);
+    expect((await sortedByRuns())[0]!.unit).toBe(order[3]);
+
+    send({ type: 'revealWave', wave: 2 });
+    await page.waitForTimeout(waveBusyMs(2));
+    await expect(page.locator('.sc-row[data-rank="7"] .plate.hit')).toHaveCount(1);
+    await expect(page.locator(`.answers-panel .unit[data-unit="${thala}"] .jersey`)).toHaveCount(1);
+    expect((await sortedByRuns())[0]!.unit).toBe(thala);
+
+    send({ type: 'revealWave', wave: 3 });
+    await page.waitForTimeout(waveBusyMs(3));
+    await expect(page.locator('.sc-row .sc-answer')).toHaveCount(11);
+    await sortedByRuns();
+  });
+
+  await test.step('Undo after a reveal: Rain stops play covers it, and no row un-flips in view', async () => {
+    await page.evaluate(() => {
+      const w = window as unknown as { unflips: boolean[] };
+      w.unflips = [];
+      let answers = document.querySelectorAll('.sc-answer').length;
+      new MutationObserver(() => {
+        const now = document.querySelectorAll('.sc-answer').length;
+        if (now < answers) w.unflips.push(document.querySelector('.rain-cover') !== null);
+        answers = now;
+      }).observe(document.body, { subtree: true, childList: true });
+    });
+    expect(server.session.undo(server.session.state.seq).ok).toBe(true);
+    await expect(page.locator('.rain-cover')).toBeVisible();
+    await expect(page.locator('.rain-cover')).toContainText('Rain stops play');
+    await expect(page.locator('.rain-cover')).toHaveCount(0, { timeout: 8_000 });
+    await expect(page.locator('.sc-row .sc-answer')).toHaveCount(7);
+    const unflips = await page.evaluate(() => (window as unknown as { unflips: boolean[] }).unflips);
+    expect(unflips.length).toBeGreaterThan(0);
+    expect(unflips.every(Boolean)).toBe(true);
+  });
+
+  await test.step('The tail again, then the Wides line; totals equal the scoring module', async () => {
+    send({ type: 'revealWave', wave: 3 });
+    await page.waitForTimeout(waveBusyMs(3));
+    send({ type: 'showWides' });
+    await page.waitForTimeout(ROLL_MAX_MS + 300);
+    await expect(page.locator('.sc-wides')).toContainText('Off the list');
+    await expect(page.locator('.sc-wides')).toContainText(order[2]!);
+    const shown = Object.fromEntries((await sortedByRuns()).map((r) => [r.unit, r.runs]));
+    expect(shown).toEqual(trueRuns(state()));
+    expect(shown[order[1]!]).toBe(0); // DRS turned the tail into 0
+  });
+});
+
+test('Tea: the Powerplay is picked blind, then all three themes turn over', async ({ page }) => {
+  const { server, send, state } = await serve((send, state) => toTea(send, state));
+  await page.goto(`${server.url}/game/`);
+  await expect(page.locator('[data-scene="tea"]')).toBeVisible();
+  await expect(page.locator('.pp-leader')).toHaveText('GULLIES');
+  const overs = state().order!.overs;
+  const locked = overs.slice(4);
+  for (const n of [5, 6, 7]) {
+    const slot = page.locator(`.pp-slot[data-over="${n}"]`);
+    for (const theme of locked) expect((await slot.textContent())!).not.toContain(theme);
+  }
+  const still = await page.locator('.pp-still .plate').allTextContents();
+  expect([...still].sort()).toEqual([...locked].sort());
+
+  send({ type: 'pickPowerplay', over: 6 });
+  await expect(page.locator('.pp-slot[data-over="6"].pick .plate.hit')).toHaveCount(2);
+  for (const theme of locked) expect(await page.locator('.pp-slot').allTextContents()).not.toContain(theme);
+
+  send({ type: 'confirmPowerplay' });
+  await page.waitForTimeout(FLIP_MS);
+  for (const n of [5, 6, 7]) await expect(page.locator(`.pp-slot[data-over="${n}"] .face.back`)).toContainText(overs[n - 1]!);
+  // Then the order of play, with every theme in its place.
+  await expect(page.locator('[data-scene="board"]')).toBeVisible({ timeout: 10_000 });
+  for (const n of [5, 6, 7]) await expect(page.locator(`.slot[data-over="${n}"]`)).toContainText(overs[n - 1]!);
+});
+
+test('The final: one table, the winner larger, the result in words; series only when on', async ({ page }) => {
+  const finish = (series: boolean) => (send: Send, state: () => GameState) => {
+    setUp(send, series);
+    for (let n = 1; n <= 4; n += 1) playOver(send, state, usual);
+    powerplay(send, state, 5);
+    for (let n = 5; n <= 7; n += 1) playOver(send, state, usual);
+  };
+  const off = await serve(finish(false));
+  await page.goto(`${off.server.url}/game/`);
+  await expect(page.locator('[data-scene="final"]')).toBeVisible();
+  const result = off.state().result!;
+  expect(result.kind).toBe('win');
+  const runs = trueRuns(off.state());
+  const margin = runs.GULLIES! - runs.YORKERS!;
+  await expect(page.locator('.result')).toHaveText(`GULLIES win by ${margin} runs`);
+  await expect(page.locator('.final-row')).toHaveCount(UNITS.length);
+  await expect(page.locator('.final-row.winner')).toHaveAttribute('data-unit', 'GULLIES');
+  await expect(page.locator('.final-row.winner .jersey')).toHaveCount(7);
+  await expect(page.locator('.series-table')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText(/series/i);
+
+  const on = await serve(finish(true));
+  await page.goto(`${on.server.url}/game/`);
+  await expect(page.locator('[data-scene="final"]')).toBeVisible();
+  await expect(page.locator('.series-table')).toContainText('Winter Series');
+});
+
+test('A level final: the Super Ball, then a Tied Test', async ({ page }) => {
+  const { server, send, state } = await serve((send, state) => {
+    toTea(send, state, () => 'out');
+    powerplay(send, state, 7);
+    for (let n = 5; n <= 7; n += 1) playOver(send, state, () => 'out');
+  });
+  await page.goto(`${server.url}/game/`);
+  await expect(page.locator('[data-scene="final"]')).toBeVisible();
+  await expect(page.locator('.result')).toContainText('Super Ball');
+  send({ type: 'startSuperBall' });
+  await expect(page.locator('[data-scene="superBall"]')).toBeVisible();
+  await expect(page.locator('.q-text')).toContainText(sample.superBall.text);
+  for (const unit of state().superBall!.order) send({ type: 'timeOut', unit });
+  send({ type: 'revealSuperBall' });
+  // The room sees the list turn over, then the result.
+  await expect(page.locator('[data-scene="superBall"] .sc-answer')).toHaveCount(11);
+  await expect(page.locator('[data-scene="final"] .result')).toHaveText('Tied Test', { timeout: 8_000 });
+});
+
+test('Rules: /rules and Playing conditions say the same, offline, with no answers', async ({ page }) => {
+  const { server, send } = await serve((send) => setUp(send));
+  const outside: string[] = [];
+  page.on('request', (r) => {
+    if (!r.url().startsWith(server.url) && !r.url().startsWith('data:')) outside.push(r.url());
+  });
+
+  await page.goto(`${server.url}/game/`);
+  send({ type: 'rainStart' });
+  await expect(page.locator('.rain-cover')).toBeVisible();
+  send({ type: 'rainEnd' });
+  await expect(page.locator('.rain-cover')).toHaveCount(0);
+
+  send({ type: 'showConditions' });
+  await expect(page.locator('[data-scene="conditions"] .rules')).toBeVisible();
+  const card = await page.locator('[data-scene="conditions"] .rules h2').allTextContents();
+  const cardText = (await page.locator('[data-scene="conditions"]').textContent())!;
+
+  for (const size of [
+    { width: 1280, height: 720 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto(`${server.url}/rules`);
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.locator('.rules h2')).toHaveCount(card.length);
+    expect(await page.locator('.rules h2').allTextContents()).toEqual(card);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, `no sideways scroll at ${size.width}px`).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.fonts.check('16px "Libre Baskerville"'))).toBe(true);
+  }
+  expect(card.length).toBe(9);
+  const pageText = (await page.locator('body').textContent())!;
+  for (const answer of ANSWERS) {
+    expect(pageText).not.toContain(answer);
+    expect(cardText).not.toContain(answer);
+  }
+  expect(outside).toEqual([]);
+});

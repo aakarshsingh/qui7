@@ -1,0 +1,203 @@
+# Conventions
+
+- **Tone:** Be extremely concise. Lead with answers, not reasoning.
+  Full natural sentences, no AI-style framing. Work in small chunks:
+  the architect reviews one piece at a time.
+
+## Project Topography
+
+- Standalone repo for the QUI7 FOR A REASON quiz driver: a local
+  server plus two browser pages, **admin** (host only) and **game**
+  (screen-shared on Zoom). Remote: `github.com/aakarshsingh/qui7`.
+- Started 2026-12-03 from approved requirements v2.4
+  (`.state/requirements.md`). No code yet; structure is set in design.
+- `data/` holds everything private: question sets with answers, the
+  roster, saved game state and backups. It is gitignored except
+  `data/sample/`, which holds plainly marked test data only.
+- `.state/design/mockup.html` is the final mockup (v20), a visual
+  reference only. Published copy: claude.ai artifact "QUI7 dashboard
+  mockups".
+- Questions are researched and framed in the sibling workspace
+  `C:\CODE\quiz-creator\quizzes\qui7\` (its `PLAN.md` tracks step 3)
+  and arrive here as question-set JSON in `data/tests/`, validated
+  with `npm run validate`. This repo never holds research notes.
+  The rulebook there (`01-format.md` §0) is the source of game rules.
+
+## Naming Conventions
+
+- Use the game's cricket vocabulary in code, data and UI copy, so
+  screens, tests and data agree:
+  - **Test** = one night (not "edition"); **series** = optional set
+    of Tests.
+  - **over** = one question (Over 3 of 7); **Tea** = the break after
+    over 4; **Powerplay** = the doubled over, picked blind by the leaders at Tea.
+  - **the XI** = ranks 1–11; **the tail** = ranks 8–11; **Wides** =
+    answers not on the list; **runs** = score; **Thala** = a rank-7
+    hit; **strategic timeout** = the 77 s clock (Play / Bad light).
+  - **Timed out** = no answer (silence or dropped off), −2; **Rain
+    stops play** = the pause screen; **Playing conditions** = the rules
+    card; **setting the order of play** = the flap board at the start
+    (never "the draw": in a Test that's a result); results read "TEAM
+    win by N runs"; level after the Super Ball = a **Tied Test**.
+  - **unit** = one team or solo player in a Test (1 to 5).
+- Team and solo names are up to 16 characters, shown in capitals; the game
+  cuts a long one with an ellipsis. A solo player's entry takes their name.
+  (Architect, 2026-12-04; it was exactly 7 letters.)
+
+## Patterns & Idioms
+
+- The server is the single source of truth. Pages send commands and
+  draw what the server says. Every command carries the state number
+  it was pressed from; stale or double presses are ignored.
+- Admin-only data (answer key, unrevealed ranks, aliases, the themes
+  behind locked overs) never reaches the game feed. A test guards it.
+- Scoring and game-state rules are pure functions with unit tests,
+  written before any UI.
+- State is saved after every event, so a reload resumes the same
+  scene.
+- Mockups are inspiration, not a pixel spec. Animations aim at cricket
+  and the old manual scoreboard (hung plates, split-flap, mechanical
+  counters, bulb lamps) and are tuned from testing.
+- Propose structural choices as a short trade-off table and wait for
+  approval. No scope additions without asking.
+- Host decisions in the requirements and the rulebook override
+  defaults; when they conflict, ask.
+
+## Tooling & Commands
+
+- Runtime: Node 24.16, npm 12.2, git 2.54, Chrome on Windows 11.
+- Language: TypeScript, strict mode. Tests from the first phase.
+- Stack (approved 2026-12-03): Preact + @preact/signals, Vite, Node
+  `http` + `ws` + `sirv` bound to 127.0.0.1, lowdb for the roster,
+  series and history, zod schemas, @fontsource fonts.
+- Tests: Vitest (unit + integration), Playwright on the installed
+  Chrome (end to end). Full check: `npm run check`.
+- Architecture: `.state/architecture_decisions.md` (event log + pure
+  reducer; adminView full, gameView redacted).
+- Fully offline once installed: no CDNs or network calls; fonts
+  (Libre Baskerville, Literata) bundled.
+
+## Field Notes
+
+- Never commit question sets, answers, the roster or saved games; the
+  repo has a public remote. Check `git check-ignore` when adding a
+  new data path.
+- Look: game in MCC claret with red lamps and gold hits; admin in
+  Lord's green. Colours only, no MCC name, crest or logo, and no real
+  person's likeness.
+- Admin opens locked and asks "Is this window being shared?" before
+  unlocking; keep that safeguard in every admin build.
+- A Test is capped at 5 units (4 is the sweet spot). The roster and
+  the optional series can span more players.
+- Phase 0 (2026-12-03): TypeScript 7.0.2, Vitest 5.1.2, Playwright
+  1.65.2 on the installed Chrome (`channel: 'chrome'`, no browser
+  download). `npm run check` = typecheck + unit/integration + e2e.
+  Playwright writes `test-results/`, not yet gitignored: never stage it.
+- Phase 1: import local modules without the `.ts` extension (tsconfig
+  forbids it; tsx, Vitest and Vite resolve extensionless). npm 12 skips
+  esbuild's install script; tsx works regardless. Validator messages
+  name the over and field but never print an answer.
+- Rules page `src/rules/index.html` (player-facing, added 2026-12-03 at
+  the host's request): plain words, cricket terms, no answers. Keep it in
+  step whenever a rule changes.
+- Phase 3: an over's stage (question, answers, card) is derived from
+  state, never stored or set by a command. Every host action goes
+  command → `decide` (checks seq, scene, turn, rules) → one event →
+  `reduce`; undo is replaying the log minus its last event. Use
+  `tallies(state, { shownOnly: true })` for anything the game shows.
+- Phase 4: the busy window is `busyMs` in `src/server/session.ts`, built
+  from `src/shared/motion.ts`; a new animation that blocks presses needs
+  an entry in both. Pages never send a question set: `loadSet` carries
+  a listed id and the server reads the file.
+- Phase 5: `useMorph` (`src/ui/morph.ts`) needs styles in place before
+  the first render and boxes that hug their text (no `right:` on a
+  left-aligned piece). Size each piece's type on the piece itself, since
+  it scales by its own font-size. Mark pieces whose line breaks change
+  `data-morph-fade`. Game screens are drawn at their design size and
+  scaled to the window. Look at a morph frame by frame by pausing
+  `document.getAnimations()`, not by eye.
+- Phase 6: the game page's layout CSS lives in `src/game/index.html`'s
+  head (styles before the first render); scenes are absolute pieces on a
+  1280×720 screen scaled to the window. The first view after a socket
+  (re)connect is drawn still; only later views animate. Under `npm run
+  dev` the page talks to port 7777, and that server must list Vite's
+  origins in `extraOrigins` (`npm run demo:over` does; `serve` doesn't).
+- E2E pattern: build pages into a temp dir with Vite's `build()`, start
+  the server on port 0 with a temp data dir, and press admin commands
+  through `server.session.command`. The 77 s timeout runs in real time.
+- Phase 7: the game page puts Rain stops play up by itself for any undo
+  (the view's `seq` going back) and redraws scenes still under it; it
+  also holds Tea and the Super Ball a moment after the state moves on
+  (`main.tsx`). The server reveals a wave at once; the page turns its rows
+  one by one (`flipTimes` in `Over.tsx`) and derives shown totals itself.
+- E2E for late scenes: write the Test's log first with a `Session` whose
+  `now` jumps a minute per press (never busy), then start the server on
+  that data folder; only the steps under test run in real time.
+- Phase 8: the roster is a line per team plus one row to add or edit (team
+  name, players as "Asha, Bilal"; no team name for a solo player). `saveEntry`
+  takes names; players exist only through their teams. The roster and history live in `data/store/qui7.json` (lowdb 7
+  `LowSync` + `JSONFileSync`; not lowdb 8, which needs Node 26, and not
+  `JSONFileSyncPreset`, which goes in-memory under `NODE_ENV=test`). They stay
+  outside the event log: roster edits are their own socket message, so Undo
+  never touches them. History keeps player names, so past results outlive
+  the roster. Check pages against the real server with `npm run serve:dev`
+  plus `npm run dev`.
+- Admin connects only after the share check and drops the socket and view
+  on Lock admin. Next waits for the server's answer before it can be pressed
+  again (one command per double click); Enter presses Next unless typing.
+- Phase 9: admin screens press through `press` and disable every button whose
+  command isn't in `view.allowed`, so Rain stops play and busy scenes need no
+  special cases. The answer entry locks the picked suggestion's spelling (the
+  typed words only for a Wide); a key row drags as `application/x-qui7-rank`.
+- Phase 10: the server has three modes from `src/server/config.ts`: `local`
+  (default, 127.0.0.1, no key), `lan` (`npm run serve:lan`, 0.0.0.0, a new key
+  each start, printed as `…/admin/#key=…` with a QR code) and `hosted`
+  (`QUI7_MODE=hosted`; `PORT`, `QUI7_DATA_DIR`, `QUI7_ADMIN_KEY` of 16+ characters
+  or no start). With a key, an admin socket without it closes 4401 and gets
+  nothing. The page's own host counts as an allowed origin only when a key is
+  set, so keyless local mode still refuses a rebound hostname. `src/client/*`
+  imports only types from `src/server/*` (a value import pulls Node into the
+  bundle). View messages carry `now`; pages count from `serverNow()`.
+- Phase 11: phone admin is one `@media (max-width: 640px)` block at the end of
+  `src/admin/index.html`; wider screens must stay pixel-identical. The control
+  bar's `.tools` and `.drive` groups are `display: contents` there and only
+  split on a phone (Next, Undo and Rain pinned at the bottom). On a mobile
+  viewport an over-wide element widens the layout and zooms the page out, so
+  `innerWidth` grows with it: check widths against the device's 390 px, not
+  `innerWidth`. A key-row tap fills the entry only for touch or pen (a mouse
+  click does nothing). Timeouts count with `serverNow()`, never `Date.now()`.
+- Phase 12: question sets reach a hosted server through `POST /api/sets`
+  (JSON `{ name, set }`, key in `x-qui7-admin-key`, up to 1 MB). It checks the
+  method, then origin, key, content type, size, JSON and schema, and saves
+  through `saveSet` to the data folder's `tests/`. `tsx` is a runtime
+  dependency (`npm start`). Edit TypeScript with backslashes (regex, `\n`)
+  through the Edit tool, not Python heredocs, which mangle the escapes.
+- Phase 12B: Railway is configured as code in `.railway/railway.ts` (the
+  `railway/iac` SDK; `railway.json` is no longer read). The volume is mounted at
+  `/data` (`QUI7_DATA_DIR`), the admin key is `preserve()` (set only in Railway),
+  and `checkSuites: true` makes Railway wait for the GitHub Actions run. The
+  agent never runs `railway config apply`. TypeScript skips dot-folders unless a
+  file pattern names them: `.railway/*.ts` in `tsconfig.json`. CI
+  (`.github/workflows/ci.yml`) is `npm ci` + `npm run check` on Ubuntu's Chrome.
+- This repo uses SHA-256 commit IDs (`git rev-parse --show-object-format`).
+  `actions/checkout` can't fetch them, so CI checks out with
+  `git init --object-format=sha256` and a depth-1 fetch of `$GITHUB_SHA`.
+  Expect the same from any tool that assumes 40-character SHA-1 IDs.
+- Run `railway config plan` and `apply` from PowerShell, not Git Bash. The
+  SDK checks the CLI version by running `$_`, which Git Bash sets to a Unix
+  path Windows can't run, so it fails with "requires Railway CLI 5.42.1" on
+  any version. `.railway/railway.ts` declares the volume exactly as created
+  (`qui7-volume`, 5000 MB, its region), so a plan never replaces it.
+- In `.railway/railway.ts`, `branch: 'main'` (the repo's default branch) is
+  stored as unset, and an unset branch makes Railway build `main`. That broke
+  a PR environment once. Production names `main`; other environments use the
+  branch checked out where you apply, so apply a PR environment from its
+  branch. Leaving `source` out removes the GitHub source. Don't declare
+  Railway defaults such as `restartPolicyType: 'ON_FAILURE'`: they plan as a
+  change forever.
+- Phase 13: e2e redaction scans compare the game page's text with the
+  answers not yet turned or called, minus answers that also occur in the
+  set's public text, which can't be told apart. Player names are allowed only
+  in the series table on the final. Pick test player names that aren't in
+  the sample. A real-time night takes about 3 minutes; the three nights run
+  in parallel.

@@ -1,0 +1,17 @@
+{
+  "players": [
+    { "id": "p-asha", "name": "Asha Sample" },
+    { "id": "p-bilal", "name": "Bilal Sample" },
+    { "id": "p-chitra", "name": "Chitra Sample" },
+    { "id": "p-dev", "name": "Dev Sample" },
+    { "id": "p-esha", "name": "Esha Sample" },
+    { "id": "p-farhan", "name": "Farhan Sample" }
+  ],
+  "entries": [
+    { "id": "e-gullies", "kind": "team", "name": "GULLIES", "members": ["p-asha", "p-bilal"] },
+    { "id": "e-yorkers", "kind": "team", "name": "YORKERS", "members": ["p-chitra", "p-dev"] },
+    { "id": "e-bouncer", "kind": "team", "name": "BOUNCER", "members": ["p-esha", "p-farhan"] },
+    { "id": "e-sweeper", "kind": "solo", "name": "SWEEPER", "members": ["p-asha"] },
+    { "id": "e-flipper", "kind": "solo", "name": "FLIPPER", "members": ["p-dev"] }
+  ]
+}

@@ -1,0 +1,133 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { battingOrder, tossOrder } from '../../src/shared/game/batting';
+import { isLocked, setOrderOfPlay, stillToPlay } from '../../src/shared/game/order';
+import { fold, suggest } from '../../src/shared/match';
+import { QuestionSetSchema } from '../../src/shared/schema';
+
+const set = QuestionSetSchema.parse(JSON.parse(readFileSync('data/sample/test-sample.json', 'utf8')));
+const geography = set.questions['SAMPLE Geography']!;
+const sports = set.questions['SAMPLE Sports']!;
+const films = set.questions['SAMPLE Pop Culture']!;
+const top = (query: string, q = geography) => suggest(query, q)[0]!;
+
+describe('answer matching', () => {
+  it('folds case, accents, punctuation and spacing', () => {
+    expect(fold('  Śrī-Nagar  & Co. ')).toBe('sri nagar and co');
+  });
+
+  it('"jabal" suggests rank 9 first', () => {
+    expect(top('jabal')).toMatchObject({ kind: 'rank', rank: 9, answer: 'Jabalkot' });
+  });
+
+  it('matches an exact answer regardless of case', () => {
+    expect(top('IDLEPUR')).toMatchObject({ kind: 'rank', rank: 4 });
+  });
+
+  it('matches an alias', () => {
+    expect(top('rohan', sports)).toMatchObject({ kind: 'rank', rank: 3, answer: 'Rohan Placeholder' });
+    expect(top('2 dummy', films)).toMatchObject({ kind: 'rank', rank: 2, answer: 'Do Dummy' });
+  });
+
+  it('matches a typo', () => {
+    expect(top('Kabeer Fixture', sports)).toMatchObject({ kind: 'rank', rank: 2 });
+    expect(top('hollowpett')).toMatchObject({ kind: 'rank', rank: 3 });
+    expect(top('Jhootpur')).toMatchObject({ kind: 'rank', rank: 10 });
+  });
+
+  it('matches a later word of the answer', () => {
+    expect(top('placeholder', sports)).toMatchObject({ kind: 'rank', rank: 3 });
+  });
+
+  it('flags a near miss as a Wide', () => {
+    expect(top('kalpitpur')).toMatchObject({ kind: 'nearMiss', rank: 12, wide: true });
+  });
+
+  it('always offers "not on the list" last', () => {
+    for (const query of ['', 'jabal', 'zzzzzz']) {
+      const out = suggest(query, geography);
+      expect(out.at(-1)).toEqual({ kind: 'wide', wide: true, label: 'Not on the list (Wide)' });
+    }
+    expect(suggest('zzzzzz', geography)).toHaveLength(1);
+  });
+
+  it('caps the suggestions and keeps rank order among equals', () => {
+    const out = suggest('i', geography, 3);
+    expect(out).toHaveLength(4); // 3 + the Wide option
+    expect(out.slice(0, 3).map((s) => ('rank' in s ? s.rank : 0))).toEqual([4, 5, 6]);
+  });
+});
+
+describe('setting the order of play', () => {
+  const themes = Object.keys(set.questions);
+
+  it('puts all 7 themes into overs 1–7', () => {
+    const order = setOrderOfPlay(themes, 42);
+    expect(order.overs).toHaveLength(7);
+    expect([...order.overs].sort()).toEqual([...themes].sort());
+  });
+
+  it('gives the same order for the same seed', () => {
+    expect(setOrderOfPlay(themes, 7)).toEqual(setOrderOfPlay(themes, 7));
+  });
+
+  it('gives different orders for different seeds', () => {
+    const seen = new Set(Array.from({ length: 20 }, (_, i) => setOrderOfPlay(themes, i).overs.join('|')));
+    expect(seen.size).toBeGreaterThan(10);
+  });
+
+  it('locks overs 5–7 only', () => {
+    expect([1, 2, 3, 4, 5, 6, 7].map(isLocked)).toEqual([false, false, false, false, true, true, true]);
+  });
+
+  it('never lines the still-to-play list up with overs 5, 6 and 7', () => {
+    for (let seed = 0; seed < 200; seed++) {
+      const { overs } = setOrderOfPlay(themes, seed);
+      const locked = overs.slice(4);
+      const list = stillToPlay(locked, seed * 31 + 1);
+      expect([...list].sort()).toEqual([...locked].sort());
+      list.forEach((theme, i) => expect(theme).not.toBe(locked[i]));
+    }
+  });
+
+  it('shuffles the still-to-play list differently on different showings', () => {
+    const locked = setOrderOfPlay(themes, 3).overs.slice(4);
+    const seen = new Set(Array.from({ length: 20 }, (_, i) => stillToPlay(locked, i).join('|')));
+    expect(seen.size).toBe(2); // the only two orders of 3 with nothing in its own slot
+  });
+});
+
+describe('batting order', () => {
+  it('comes from the toss in over 1, the same for the same seed', () => {
+    const units = ['GULLIES', 'YORKERS', 'BOUNCER', 'SWEEPER'];
+    const toss = tossOrder(units, 11);
+    expect([...toss].sort()).toEqual([...units].sort());
+    expect(tossOrder(units, 11)).toEqual(toss);
+    expect(battingOrder(toss, 1)).toEqual(toss);
+  });
+
+  it('rotates by one each over with 4 units', () => {
+    const toss = ['A', 'B', 'C', 'D'];
+    expect(battingOrder(toss, 2)).toEqual(['B', 'C', 'D', 'A']);
+    expect(battingOrder(toss, 4)).toEqual(['D', 'A', 'B', 'C']);
+    expect(battingOrder(toss, 5)).toEqual(['A', 'B', 'C', 'D']);
+    const leaders = [1, 2, 3, 4, 5, 6, 7].map((over) => battingOrder(toss, over)[0]);
+    expect(leaders).toEqual(['A', 'B', 'C', 'D', 'A', 'B', 'C']);
+  });
+
+  it('rotates by one each over with 5 units', () => {
+    const toss = ['A', 'B', 'C', 'D', 'E'];
+    const leaders = [1, 2, 3, 4, 5, 6, 7].map((over) => battingOrder(toss, over)[0]);
+    expect(leaders).toEqual(['A', 'B', 'C', 'D', 'E', 'A', 'B']);
+    expect(battingOrder(toss, 7)).toEqual(['B', 'C', 'D', 'E', 'A']);
+  });
+
+  it('keeps a single unit batting every over', () => {
+    expect([1, 4, 7].map((over) => battingOrder(['SWEEPER'], over))).toEqual([['SWEEPER'], ['SWEEPER'], ['SWEEPER']]);
+  });
+
+  it('rejects an over outside 1–7', () => {
+    expect(() => battingOrder(['A', 'B'], 0)).toThrow();
+    expect(() => battingOrder(['A', 'B'], 8)).toThrow();
+  });
+});

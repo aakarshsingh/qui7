@@ -155,3 +155,21 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# --- QUI7 ---
+# Workflow state: only conventions and maintain notes are shared
+.state/*
+!.state/conventions.md
+!.state/maintain/
+!.state/maintain/**
+
+# Private data: question sets (answers!), roster, saved game state, backups.
+# Only the plainly marked sample data is tracked.
+data/*
+!data/sample/
+!data/sample/**
+*.answers.json
+
+# Playwright output: failures and the Phase 13 screenshots (sample data only)
+test-results/
+playwright-report/

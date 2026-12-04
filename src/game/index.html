@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QUI7 FOR A REASON</title>
+<style>
+/* The game page's layout, drawn at 1280×720 and scaled to the window. In the head,
+   so the first render (and the morph's first measure) sees the styled page. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: #160508; }
+.stage-fit { position: fixed; inset: 0; }
+.screen { position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px; transform-origin: 50% 50%; overflow: hidden; }
+.scene { position: absolute; inset: 0; }
+.scene > * { position: absolute; }
+.frame { box-sizing: border-box; }
+.frame > .cap { position: absolute; top: 10px; left: 20px; font: 700 11px var(--plate-font); letter-spacing: .3em; text-transform: uppercase; color: var(--gold); }
+
+/* the wordmark header */
+.hd { top: 24px; left: 40px; right: 40px; display: flex; align-items: center; gap: 18px; }
+.wm { font: 700 19px var(--plate-font); letter-spacing: .2em; }
+.wm i { font-style: normal; color: var(--gold); }
+.hd .sp { flex: 1; }
+.hd .qn { font: 15px var(--plate-font); letter-spacing: .1em; color: var(--cream-dim); }
+
+/* holding card */
+.holding-card { top: 0; bottom: 0; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; }
+.holding .hd { display: none; }
+.wm.big { font-size: 44px; }
+.holding-card .ribbon { width: 360px; }
+.holding-line { font: 18px var(--plate-font); letter-spacing: .2em; text-transform: uppercase; color: var(--cream-dim); }
+
+/* setting the order of play: the flap board */
+.so-title { top: 86px; left: 0; right: 0; text-align: center; font: 700 14px var(--plate-font); letter-spacing: .34em; text-transform: uppercase; color: var(--gold); }
+.so-board { top: 124px; left: 50%; transform: translateX(-50%); padding: 26px 40px 26px 30px; font-size: 26px; display: grid; gap: 8px; }
+.flap-row { display: flex; align-items: center; gap: 18px; }
+.flap-n { width: 1.2em; text-align: right; font: 700 26px var(--plate-font); color: var(--gold); }
+.tea-line { display: flex; align-items: center; gap: 14px; font: 700 12px var(--plate-font); letter-spacing: .3em; text-transform: uppercase; color: var(--gold); padding-left: 50px; }
+.tea-line::after { content: ""; flex: 1; height: 3px; background: var(--ribbon); }
+.credit { bottom: 34px; left: 0; right: 0; margin: 0; text-align: center; font-size: 15px; color: var(--cream-dim); }
+.credit i { font-style: normal; color: var(--cream); letter-spacing: .08em; }
+
+/* the order of play */
+.slots { top: 84px; left: 40px; width: 740px; bottom: 44px; padding: 38px 24px 0; }
+.slot { display: grid; grid-template-columns: 48px 1fr 84px; align-items: center; height: 50px; margin-bottom: 8px; }
+.slot .n { font: 700 26px var(--plate-font); color: var(--gold); text-align: center; }
+.slot .plate { height: 100%; min-height: 0; box-sizing: border-box; font-size: 20px; letter-spacing: .14em; text-transform: uppercase; }
+.slot .plate .icon { font-size: 22px; }
+.slot .s { text-align: center; font: 11px var(--plate-font); letter-spacing: .14em; text-transform: uppercase; color: var(--cream-faint); }
+.slot.next .s { color: var(--gold); }
+.slot.done .n { color: var(--cream-faint); }
+.slot-tea { height: 22px; margin-bottom: 8px; display: flex; align-items: center; gap: 12px; padding-left: 48px; color: var(--gold); font: 700 11px var(--plate-font); letter-spacing: .3em; text-transform: uppercase; }
+.slot-tea::after { content: ""; flex: 1; height: 2px; background: var(--ribbon); }
+.standings { top: 84px; right: 40px; width: 420px; bottom: 44px; padding: 38px 18px 0; display: flex; flex-direction: column; gap: 9px; }
+.srow { flex: none; height: 58px; box-sizing: border-box; }
+.srow .pos { width: 28px; font-size: 20px; color: var(--cream-faint); }
+.srow:first-of-type .pos { color: var(--gold); }
+.srow .nm { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 21px; letter-spacing: .14em; overflow: hidden; }
+.srow .bat { font-size: 22px; color: var(--gold); }
+.srow .tot { font: 700 30px var(--plate-font); letter-spacing: 0; }
+.still-to-play { margin-top: 8px; align-self: flex-start; padding: 10px 14px; border: 1px dashed var(--plate-edge); border-radius: 4px; display: flex; flex-direction: column; gap: 6px; }
+.still-to-play .k { font: 700 10px var(--plate-font); letter-spacing: .26em; text-transform: uppercase; color: var(--gold); }
+.still-to-play .still { font: 12px var(--plate-font); letter-spacing: .12em; text-transform: uppercase; color: var(--cream-dim); }
+
+/* the over: the theme, the over and its balls sit in the top-left corner in every stage */
+.o-head { top: 3.5%; left: 2.5%; display: flex; gap: 18px; align-items: center; }
+/* sizes in em, so a piece scales evenly when its type size changes */
+.o-theme { font-size: 23px; min-height: 1.85em; padding: 0 .6em; text-transform: uppercase; letter-spacing: .14em; }
+.o-over { display: flex; align-items: center; gap: .8em; font: 700 18px var(--plate-font); color: var(--cream-dim); letter-spacing: .1em; }
+/* the question and its small print move as one block, so a long question pushes the small print down */
+.o-text { display: flex; flex-direction: column; font-size: 28px; gap: .3em; }
+.q-text { font-weight: 500; line-height: 1.3; }
+.q-small { font-size: .6em; color: var(--cream-dim); font-style: italic; }
+.xi { font-family: var(--plate-font); color: var(--gold); margin-right: .4em; }
+.q-source { color: var(--cream-faint); font-size: 14px; }
+
+/* Bad light: the timeout dims and says so over the line; Play lights it back up */
+.timeout-bar { position: relative; }
+.timeout-fill { transition: clip-path var(--tick, 1000ms) linear, opacity 400ms ease, filter 400ms ease; }
+.timeout-n, .timeout-mark { transition: opacity 400ms ease; }
+.timeout-label { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); text-align: center; font: italic 15px var(--plate-font); letter-spacing: .2em; text-transform: uppercase; color: var(--cream-dim); opacity: 0; transition: opacity 400ms ease; pointer-events: none; }
+.timeout.bad-light .timeout-fill { opacity: .3; filter: saturate(.4); }
+.timeout.bad-light .timeout-n { opacity: .45; }
+.timeout.bad-light .timeout-mark { color: var(--cream-dim); opacity: .8; }
+.timeout.bad-light .timeout-label { opacity: .75; }
+@media (prefers-reduced-motion: reduce) {
+  .timeout-fill, .timeout-n, .timeout-mark, .timeout-label { transition: none; }
+}
+
+/* the units: one size in stages 2 and 3, so they only slide */
+.answers-panel { box-sizing: border-box; display: grid; gap: 10px; width: 34%; }
+.plate.unit { font-size: 22px; min-height: 64px; box-sizing: border-box; flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; padding: 6px 16px; }
+.plate.unit.in { border-color: var(--gold); }
+.unit-top { display: flex; align-items: center; gap: 10px; }
+.unit-top .bat { color: var(--gold); }
+.unit-name { letter-spacing: .14em; }
+.unit-runs { margin-left: auto; font-weight: 700; letter-spacing: 0; }
+.unit-line { display: flex; align-items: center; gap: 10px; min-height: 1.15em; }
+.unit-said { flex: 1; min-width: 0; font: italic 19px var(--text-font); letter-spacing: 0; color: var(--cream); overflow: hidden; text-overflow: ellipsis; }
+.unit.timed .unit-said { font: 14px var(--plate-font); letter-spacing: .14em; text-transform: uppercase; color: var(--cream-faint); }
+.drs { flex: none; font: 11px var(--plate-font); letter-spacing: .16em; padding: 2px 6px; border: 1px solid var(--cream-dim); border-radius: 2px; color: var(--cream); }
+
+/* the scorecard: 11 rows and the Wides line */
+.scorecard { padding: 10px 16px 12px; display: grid; grid-template-rows: auto repeat(12, 1fr); gap: 4px; }
+.sc-head, .sc-row, .sc-wides { display: grid; grid-template-columns: 30px 1fr 54px; gap: 10px; align-items: center; min-height: 0; }
+.sc-head { font: 700 10px var(--plate-font); letter-spacing: .24em; text-transform: uppercase; color: var(--gold); }
+.sc-head span:last-child, .sc-runs { text-align: right; }
+.sc-rank { font: 16px var(--plate-font); color: var(--cream-faint); text-align: right; }
+.sc-row .plate, .sc-wides .plate { min-height: 0; height: 100%; box-sizing: border-box; font-size: 17px; }
+.sc-figure { margin-left: auto; }
+.sc-wides .plate { font-family: var(--text-font); font-style: italic; letter-spacing: 0; color: var(--cream-dim); gap: 16px; }
+.sc-wides-k { font: 11px var(--plate-font); letter-spacing: .24em; text-transform: uppercase; color: var(--cream-faint); }
+.sc-runs { font: 700 17px var(--plate-font); }
+.sc-runs.up { color: var(--gold); }
+.sc-runs.down { color: var(--tail-ink); }
+
+/* stage 1: the question holds centre stage, the timeout line under it */
+.question .o-text { top: 30%; left: 12%; right: 12%; text-align: center; font-size: 50px; gap: .5em; }
+.question .q-text { line-height: 1.25; }
+.question .q-small { font-size: .46em; }
+.question .timeout { width: 64%; align-self: center; margin-top: .5em; }
+.question .q-source { bottom: 4%; left: 0; right: 0; width: fit-content; margin: 0 auto; }
+
+/* stages 2 and 3 share the question and the foot: they settle once, in stage 2.
+   Boxes hug their text (no right edge), so a piece's centre is its text's centre. */
+.answers .o-text, .card .o-text { top: 13%; left: 2.5%; max-width: 95%; }
+.answers .q-source, .card .q-source { bottom: 2.2%; left: 2.5%; }
+
+/* stage 2: the units hang in, in a column at the centre */
+.answers .answers-panel { top: 31%; left: 33%; }
+
+/* stage 3: the plates slide right and become the scoreboard; the scorecard drops in on the left */
+.card .answers-panel { top: 31%; right: 2.5%; }
+.card .scorecard { top: 31%; left: 2.5%; width: 59%; bottom: 7%; }
+
+/* ---------------------------------------------------------------- the reveal */
+/* Baskerville's figures are not all one width: centre each on its drum, so 10 doesn't read as 1 0 */
+.counter .strip span { text-align: center; }
+.sc-row .plate.shown { gap: 14px; }
+.sc-answer { overflow: hidden; text-overflow: ellipsis; }
+.sc-row .plate.plain.shown, .sc-row .plate.tail.shown { color: var(--cream-dim); }
+.sc-who { display: inline-flex; gap: 10px; font-size: .62em; letter-spacing: .14em; opacity: .85; }
+.sc-who i { font-style: normal; font-size: .85em; opacity: .8; }
+.sc-figure small { font-size: .7em; opacity: .75; }
+.sc-wide small { font: 11px var(--plate-font); letter-spacing: .14em; font-style: normal; color: var(--cream-faint); }
+.sc-wide { display: inline-block; color: var(--cream); }
+.o-pp { font: 700 13px var(--plate-font); letter-spacing: .18em; text-transform: uppercase; color: var(--ink); background: linear-gradient(var(--gold-light), var(--gold-deep)); padding: 4px 8px; border-radius: 2px; }
+.unit-jerseys { display: inline-flex; gap: 2px; font-size: 18px; }
+.chip { flex: none; font: 700 15px var(--plate-font); letter-spacing: 0; padding: 1px 8px; border-radius: 2px; border: 1px solid var(--gold); color: var(--gold); }
+.chip.down { border-color: var(--tail-ink); color: var(--tail-ink); }
+.chip.zero { border-color: var(--cream-dim); color: var(--cream-dim); }
+/* a chip drops onto the plate; a new Thala jersey pops in, small and quick */
+@keyframes chip-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+.chip.chip-in { animation: chip-in 300ms ease-out both; }
+@keyframes pop { 0% { transform: scale(.3); opacity: 0; } 70% { transform: scale(1.12); opacity: 1; } 100% { transform: none; } }
+.icon.jersey.pop { animation: pop 450ms ease-out both; }
+
+/* ---------------------------------------------------------------- Tea: the Powerplay */
+.pp-k { font: 13px var(--plate-font); letter-spacing: .3em; text-transform: uppercase; color: var(--gold); }
+.pp-title { top: 92px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pp-leader { font: 700 56px var(--plate-font); letter-spacing: .16em; }
+.pp-leader.level { font-size: 30px; letter-spacing: .12em; }
+.pp-sub { color: var(--cream-dim); font-size: 19px; }
+.pp-still { top: 300px; left: 40px; width: 236px; display: flex; flex-direction: column; gap: 10px; transition: opacity .5s; }
+.pp-still.gone { opacity: 0; }
+.pp-still .plate { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; min-height: 40px; }
+.pp-row { top: 290px; left: 0; right: 0; display: flex; justify-content: center; gap: 32px; }
+/* the pick turns over only when it is made in view */
+.pp-slot.pick:not(.turn) .flip { animation: none; }
+
+/* ---------------------------------------------------------------- names of any length: one line, cut cleanly */
+.unit-name, .srow .nm-text, .final-row .nm, .pp-leader { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unit-name, .srow .nm-text, .final-row .nm { flex: 0 1 auto; }
+.unit-top > :not(.unit-name), .srow .nm > :not(.nm-text), .srow .pos, .srow .tot, .final-row .pos, .final-row .tot { flex: none; }
+.srow .tot { margin-left: 12px; }
+.pp-leader { max-width: 1180px; }
+
+/* ---------------------------------------------------------------- the final */
+.final-table { top: 84px; left: 50%; transform: translateX(-50%); width: 760px; padding: 40px 28px 26px; display: flex; flex-direction: column; gap: 12px; }
+.with-series .final-table { left: 40px; transform: none; width: 740px; }
+.result { font: 700 34px var(--plate-font); letter-spacing: .06em; text-align: center; color: var(--gold); }
+.final-table .ribbon { margin: 4px 0 8px; }
+.final-row { height: 62px; box-sizing: border-box; }
+.final-row .pos { width: 34px; font-size: 22px; color: var(--cream-faint); }
+.final-row .nm { font-size: 24px; letter-spacing: .14em; }
+.final-row .jerseys { display: inline-flex; gap: 2px; font-size: 20px; flex: 1; overflow: hidden; }
+.final-row .tot { font: 700 32px var(--plate-font); letter-spacing: 0; }
+.final-row.winner { height: 92px; border-color: var(--gold); }
+.final-row.winner .pos { color: var(--gold); font-size: 30px; }
+.final-row.winner .nm { font-size: 36px; }
+.final-row.winner .jerseys { font-size: 28px; }
+.final-row.winner .tot { font-size: 48px; color: var(--gold); }
+.series-table { top: 84px; right: 40px; width: 420px; padding: 40px 20px 20px; }
+.series-name { font: 700 22px var(--plate-font); letter-spacing: .12em; }
+
+/* ---------------------------------------------------------------- the Super Ball (laid out as an over's card) */
+.super-ball .o-over { font-style: italic; }
+
+/* ---------------------------------------------------------------- Playing conditions */
+.playing-conditions .pc-scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; }
+
+/* ---------------------------------------------------------------- Rain stops play */
+.rain-cover { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: linear-gradient(var(--g-field), var(--g-field2)); animation: cover-on 400ms ease-out both; }
+.rain-cover.instant { animation: none; }
+.rain-cover.leaving { animation: cover-off 400ms ease-in both; }
+@keyframes cover-on { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cover-off { from { opacity: 1; } to { opacity: 0; } }
+.rain-cover .wm { font-size: 22px; }
+.rain-icon { font-size: 54px; color: var(--cream-dim); }
+.rain-title { font: 700 52px var(--plate-font); letter-spacing: .14em; text-transform: uppercase; }
+.rain-cover .ribbon { width: 420px; }
+.rain-line { font-size: 20px; color: var(--cream-dim); font-style: italic; }
+
+@media (prefers-reduced-motion: reduce) {
+  .chip.chip-in, .icon.jersey.pop, .rain-cover, .rain-cover.leaving { animation: none; }
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="module" src="./main.tsx"></script>
+</body>
+</html>
