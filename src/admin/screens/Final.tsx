@@ -1,0 +1,60 @@
+/**
+ * The result, for the host: the result in words with a crown on the winner,
+ * the table with runs and Thalas, what Next will do (start the Super Ball, or
+ * close play), and, after close of play, that the Test is saved to history.
+ */
+import { resultText } from '../../game/scenes/Final';
+import type { AdminView } from '../../shared/views';
+import { JerseyIcon } from '../../ui/icons';
+import { signed } from '../AnswerKey';
+
+const Crown = () => (
+  <svg class="crown" viewBox="0 0 24 24" role="img" aria-label="Winner">
+    <title>Winner</title>
+    <path d="M3 18h18l-1.6-10-4.9 4.2L12 5l-2.5 7.2L4.6 8 3 18zm0 2h18v1.5H3z" fill="currentColor" />
+  </svg>
+);
+
+export function FinalScreen({ view }: { view: AdminView }) {
+  const result = view.result;
+  const winner = result?.kind === 'win' ? result.winner : null;
+  const closed = view.scene === 'closed';
+  return (
+    <main class="admin-main">
+      <section class="panel final-admin" aria-label="The result">
+        <h2>{closed ? 'Close of play' : 'The result'}</h2>
+        {result ? <p class="result-line">{resultText(result)}</p> : null}
+        <table class="runs-table">
+          <tbody>
+            {view.standings.map((s) => (
+              <tr key={s.name} class={s.name === winner ? 'winner' : ''}>
+                <td class="pos">{s.position}</td>
+                <td class="nm">
+                  {s.name === winner ? <Crown /> : null}
+                  {s.name}
+                </td>
+                <td class="true">{signed(s.runs)}</td>
+                <td>
+                  {Array.from({ length: s.thalas }, (_, i) => (
+                    <JerseyIcon key={i} title="Thala" class="jersey" />
+                  ))}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {result?.kind === 'superBall' ? (
+          <p class="sub">Next starts the Super Ball on the backup list: one answer each, no DRS, most runs wins. Level again is a Tied Test.</p>
+        ) : null}
+        {view.series.on ? <p class="sub">Counts towards {view.series.name}.</p> : null}
+        <p class="sub">
+          {closed
+            ? 'Close of play: the Test is saved to history.'
+            : result?.kind === 'superBall'
+              ? ''
+              : 'Next closes play and saves the Test to history.'}
+        </p>
+      </section>
+    </main>
+  );
+}

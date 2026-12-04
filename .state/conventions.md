@@ -145,3 +145,7 @@
 - Admin connects only after the share check and drops the socket and view
   on Lock admin. Next waits for the server's answer before it can be pressed
   again (one command per double click); Enter presses Next unless typing.
+- Phase 9: admin screens press through `press` and disable every button whose
+  command isn't in `view.allowed`, so Rain stops play and busy scenes need no
+  special cases. The answer entry locks the picked suggestion's spelling (the
+  typed words only for a Wide); a key row drags as `application/x-qui7-rank`.

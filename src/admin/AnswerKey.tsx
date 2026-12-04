@@ -1,0 +1,122 @@
+/**
+ * The answer key, for the host only: the question, ranks 1–11 with their
+ * figures, aliases, runs on offer (doubled in the Powerplay) and who called
+ * each one, then the near misses, which count as Wides. Rows already turned on
+ * the game are marked. Any row can be dragged into the answer entry.
+ */
+import type { LockedCall } from '../shared/game/reducer';
+import { resultOf } from '../shared/game/reducer';
+import type { ListEntry } from '../shared/schema';
+import { runsFor } from '../shared/scoring';
+import { TOP_ORDER, XI } from '../shared/vocab';
+
+/** What a drag from the key carries: the rank. */
+export const RANK_TYPE = 'application/x-qui7-rank';
+
+/** Runs as the host reads them: +3, −5, 0. */
+export const signed = (runs: number) => (runs > 0 ? `+${runs}` : runs < 0 ? `−${-runs}` : '0');
+
+export interface KeyList {
+  text: string;
+  smallPrint: string;
+  measure: string;
+  ranks: readonly ListEntry[];
+  nearMisses: readonly ListEntry[];
+}
+
+function Row({ entry, callers, powerplay, shown }: { entry: ListEntry; callers: [string, LockedCall][]; powerplay: boolean; shown: boolean }) {
+  const near = entry.rank > XI;
+  const tail = !near && entry.rank > TOP_ORDER;
+  const offer = runsFor({ result: resultOf(entry.rank), drs: false }, { powerplay });
+  const cls = ['key-row', near ? 'near' : '', tail ? 'tail' : '', callers.length ? 'called' : '', shown ? 'shown' : '']
+    .filter(Boolean)
+    .join(' ');
+  return (
+    <li
+      class={cls}
+      data-rank={entry.rank}
+      draggable
+      title="Drag into the answer box"
+      onDragStart={(e) => {
+        e.dataTransfer?.setData(RANK_TYPE, String(entry.rank));
+        e.dataTransfer?.setData('text/plain', entry.answer);
+        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy';
+      }}
+    >
+      <span class="rk">{entry.rank}</span>
+      <span class="ans">{entry.answer}</span>
+      <span class="fig">
+        {entry.figure}
+        {entry.unit ? ` ${entry.unit}` : ''}
+      </span>
+      <span class="offer">{near ? 'Wide' : signed(offer)}</span>
+      {entry.aliases.length ? <span class="aka">also: {entry.aliases.join(', ')}</span> : null}
+      {entry.funda ? <span class="funda">{entry.funda}</span> : null}
+      {callers.length || shown ? (
+        <span class="who">
+          {callers.map(([unit, call]) => (
+            <span key={unit} class="caller">
+              {unit}
+              {call.drs ? ' · DRS' : ''}
+            </span>
+          ))}
+          {shown ? <span class="on-game">on the game</span> : null}
+        </span>
+      ) : null}
+    </li>
+  );
+}
+
+export function AnswerKey({
+  title,
+  list,
+  calls,
+  powerplay,
+  revealed,
+}: {
+  /** The theme and where it sits, e.g. "SAMPLE Geography · Over 3 of 7". */
+  title: string;
+  list: KeyList;
+  calls: Record<string, LockedCall>;
+  powerplay: boolean;
+  /** Ranks 1 to this are turned on the game. */
+  revealed: number;
+}) {
+  const at = (rank: number) =>
+    Object.entries(calls).filter(([, c]) => (c.result.kind === 'rank' ? c.result.rank === rank : false));
+  const wides = Object.entries(calls).filter(([, c]) => c.result.kind !== 'rank');
+  return (
+    <section class="panel key" aria-label="Answer key">
+      <div class="key-head">
+        <div class="key-meta">
+          <span class="theme">{title}</span>
+          {powerplay ? <span class="pp">Powerplay ×2</span> : null}
+        </div>
+        <p class="q">
+          <b>Pick the XI:</b> {list.text}
+        </p>
+        <p class="small">{list.smallPrint}</p>
+        <span class="sub">
+          {list.measure} · drag a row into the answer box
+        </span>
+      </div>
+      <ol class="key-list" aria-label="The XI">
+        {list.ranks.slice(0, XI).map((entry) => (
+          <Row key={entry.rank} entry={entry} callers={at(entry.rank)} powerplay={powerplay} shown={entry.rank <= revealed} />
+        ))}
+      </ol>
+      <h3>Near misses: Wides</h3>
+      <ol class="key-list" aria-label="Near misses">
+        {list.nearMisses.map((entry) => (
+          <Row key={entry.rank} entry={entry} callers={[]} powerplay={powerplay} shown={false} />
+        ))}
+      </ol>
+      {wides.length ? (
+        <p class="key-wides">
+          <b>Off the list:</b>{' '}
+          {wides.map(([unit, c]) => `${unit} ${c.result.kind === 'timedOut' ? '(Timed out)' : `“${c.text}”`}`).join(' · ')}
+        </p>
+      ) : null}
+    </section>
+  );
+}

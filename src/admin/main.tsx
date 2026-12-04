@@ -3,7 +3,9 @@
  * locked, and connects to the server only once the host says the window is
  * not being shared; locking again drops the connection and every byte of
  * game data. The control bar is always on top; below it, the screen for the
- * scene (roster and Test setup while setting up).
+ * scene: roster and Test setup while setting up; the over (and the Super
+ * Ball); Tea; the result; a plain card with Next's step otherwise, plus
+ * Playing conditions on the order of play.
  *
  * Presses carry the state number they were made from. Next waits for the
  * server's answer before it can be pressed again, so a double click sends
@@ -18,7 +20,10 @@ import { connect, type Link, type Status } from '../client/socket';
 import type { RosterEdit } from '../server/store';
 import type { AdminView } from '../shared/views';
 import { ControlBar, nextBody, nextReady, sceneName, type Press } from './ControlBar';
+import { FinalScreen } from './screens/Final';
 import { Lock } from './screens/Lock';
+import { OverScreen } from './screens/Over';
+import { PowerplayScreen } from './screens/Powerplay';
 import { Roster } from './screens/Roster';
 import { TestSetup } from './screens/TestSetup';
 
@@ -123,11 +128,22 @@ function Screen({ v }: { v: AdminView }) {
       </main>
     );
   }
+  if (v.scene === 'over' || v.scene === 'superBall') return <OverScreen view={v} press={press} />;
+  if (v.scene === 'tea') return <PowerplayScreen view={v} press={press} />;
+  if (v.scene === 'final' || v.scene === 'closed') return <FinalScreen view={v} />;
   return (
     <main class="admin-main">
       <section class="panel scene-card" aria-label={sceneName(v)}>
         <h2>{sceneName(v)}</h2>
         <p>{v.next ? `Next: ${v.next.label}.` : 'Nothing left to do in this Test.'}</p>
+        {v.scene === 'board' ? (
+          <div class="row">
+            <button class="secondary" disabled={!v.allowed.includes('showConditions')} onClick={() => press({ type: 'showConditions' })}>
+              Show Playing conditions
+            </button>
+            <span class="sub">The rules card, on the game window.</span>
+          </div>
+        ) : null}
       </section>
     </main>
   );
