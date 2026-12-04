@@ -13,7 +13,8 @@ import {
   MIN_NEAR_MISSES,
   MIN_UNITS,
   OVERS,
-  UNIT_NAME_LENGTH,
+  UNIT_NAME_MAX,
+  isUnitName,
   XI,
   type Family,
 } from './vocab';
@@ -30,11 +31,7 @@ const asOf = z
     error: 'must be a date like 2026, 2026-11 or 2026-11-30',
   });
 
-const unitName = z
-  .string()
-  .regex(new RegExp(`^[A-Za-z]{${UNIT_NAME_LENGTH}}$`), {
-    error: `must be exactly ${UNIT_NAME_LENGTH} letters`,
-  });
+const unitName = z.string().refine(isUnitName, { error: `must be 1 to ${UNIT_NAME_MAX} characters` });
 
 // ---------------------------------------------------------------- questions
 
@@ -189,7 +186,7 @@ export type QuestionSet = z.infer<typeof QuestionSetSchema>;
 
 export const PlayerSchema = z.strictObject({ id: text, name: text });
 
-/** A team (one or more players) or a solo player, under a 7-letter name. */
+/** A team (one or more players) or a solo player, under a name of up to 16 characters. */
 export const EntrySchema = z
   .strictObject({
     id: text,

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QUI7 admin</title>
+<style>
+/* The admin page's layout, in Lord's green (tokens and buttons in src/styles/admin.css).
+   In the head, so the first render sees the styled page. */
+html, body { margin: 0; min-height: 100%; background: #0f2d1e; }
+body { min-height: 100vh; }
+.app-root { min-height: 100vh; display: flex; flex-direction: column; }
+.app { flex: 1; display: flex; flex-direction: column; }
+.admin button { font-family: var(--plate-font); }
+.admin button:disabled { opacity: .45; cursor: default; }
+.admin input[type=text], .admin input:not([type]) {
+  font: 15px var(--text-font); color: var(--cream); background: var(--plate);
+  border: 1px solid var(--line); border-radius: 4px; padding: 7px 10px; box-sizing: border-box;
+}
+.admin input:focus-visible, .admin button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.admin h1, .admin h2, .admin h3 { font-family: var(--plate-font); font-weight: 700; margin: 0; }
+.admin .wm { font: 700 15px var(--plate-font); letter-spacing: .2em; }
+.admin .wm i { font-style: normal; color: var(--gold); }
+
+/* locked */
+.lock-screen { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px; text-align: center; }
+.lock-screen .lock-mark { width: 44px; height: 44px; color: var(--gold); }
+.lock-screen h1 { font-size: 30px; letter-spacing: .04em; }
+.lock-screen p { margin: 0; color: var(--cream-dim); max-width: 34em; line-height: 1.5; }
+.lock-screen .ask { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 20px 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.lock-screen .ask strong { font: 700 20px var(--plate-font); }
+.lock-screen .choices { display: flex; gap: 12px; }
+.lock-screen .choices button { min-width: 96px; }
+.lock-screen .hint { font-size: 13px; color: var(--cream-faint); }
+
+/* the control bar */
+.control-bar { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: auto 1fr; grid-template-areas: "where actions" "strip strip"; align-items: center; gap: 10px 18px; padding: 10px 18px; background: var(--plate); border-bottom: 3px solid transparent; border-image: var(--ribbon) 3; }
+.control-bar .where { grid-area: where; display: flex; flex-direction: column; gap: 2px; min-width: 150px; }
+.control-bar .where .sub { font-size: 13px; color: var(--cream-dim); }
+.control-bar .scene-name { font: 700 17px var(--plate-font); letter-spacing: .02em; }
+.control-bar .strip { grid-area: strip; display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+.control-bar .strip:empty { display: none; }
+.strip .slot { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 220px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 3px; font: 12px var(--plate-font); color: var(--cream-dim); white-space: nowrap; }
+.strip .slot b { font-weight: 700; color: var(--cream-faint); }
+.strip .slot span { overflow: hidden; text-overflow: ellipsis; }
+.strip .slot svg { width: 13px; height: 13px; flex: none; color: var(--gold-dim); }
+.strip .slot.played { opacity: .5; }
+.strip .slot.now { border-color: var(--gold); color: var(--cream); }
+.strip .slot.now b { color: var(--gold); }
+.strip .slot.pick { border-color: var(--gold); border-style: dashed; }
+.strip .slot.pick::after { content: '×2'; font-weight: 700; color: var(--gold); }
+.strip .tea { font: italic 12px var(--plate-font); color: var(--cream-faint); padding: 0 2px; }
+.control-bar .actions { grid-area: actions; justify-self: end; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.control-bar .next { min-width: 220px; }
+/* a step done on the screen below: still says what it is, plainly */
+.admin .control-bar .next.waiting { background: transparent; color: var(--gold); border: 1px dashed var(--gold-dim); opacity: 1; }
+.control-bar .rain.on { border-color: var(--red-edge); color: #fff; background: var(--red-deep); }
+.conn { width: 11px; height: 11px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 2px var(--plate-edge); }
+.conn[data-status=open] { background: #3fb36b; }
+.conn[data-status=connecting] { background: var(--gold); }
+
+/* the page under the bar */
+.admin-main { flex: 1; padding: 22px 24px 40px; display: grid; gap: 22px; align-content: start; }
+.admin-main.setup { grid-template-columns: minmax(360px, 1fr) minmax(360px, 1fr); }
+@media (max-width: 900px) {
+  .admin-main.setup { grid-template-columns: 1fr; }
+  .control-bar { grid-template-columns: 1fr; grid-template-areas: "where" "actions" "strip"; }
+  .control-bar .actions { justify-self: stretch; justify-content: flex-start; }
+  .control-bar .next { min-width: 0; flex: 1 0 100%; }
+  .admin-main { padding: 14px 12px 30px; }
+  .panel { padding: 14px; }
+}
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 18px 20px; display: flex; flex-direction: column; gap: 16px; }
+.panel h2 { font-size: 19px; letter-spacing: .03em; }
+.panel h3 { font-size: 13px; letter-spacing: .18em; text-transform: uppercase; color: var(--gold); }
+.panel .group { display: flex; flex-direction: column; gap: 8px; }
+.panel .sub { font-size: 13px; color: var(--cream-faint); }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.row input[type=text], .row input:not([type]) { flex: 1; min-width: 120px; }
+.choice { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.choice:has(input:checked) { border-color: var(--gold); background: rgba(239, 183, 46, .07); }
+.choice:has(input:disabled) { opacity: .5; cursor: default; }
+.choice input { accent-color: var(--gold); width: 16px; height: 16px; margin: 0; }
+.choice .nm { font: 700 15px var(--plate-font); letter-spacing: .06em; }
+.choice .meta { font-size: 13px; color: var(--cream-dim); }
+.choice .meta.bad { color: #ff9c9c; }
+.tag { font: 11px var(--plate-font); letter-spacing: .12em; text-transform: uppercase; color: var(--cream-faint); border: 1px solid var(--line); border-radius: 3px; padding: 1px 5px; }
+
+/* roster: a line per team, one row to add or edit */
+.teams { display: flex; flex-direction: column; gap: 6px; }
+.team { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; }
+.team.editing { border-color: var(--gold); }
+.team .nm { font: 700 15px var(--plate-font); letter-spacing: .1em; }
+.team .who { flex: 1; font-size: 14px; color: var(--cream-dim); }
+.add-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.add-row input { flex: 1; min-width: 150px; }
+.admin .add-row input.team-name { flex: 0 1 260px; text-transform: uppercase; letter-spacing: .08em; }
+.admin .add-row input.team-name::placeholder { text-transform: none; letter-spacing: 0; }
+.preview { font-size: 13px; color: #7fd69c; min-height: 1.2em; }
+.preview.missing { color: var(--cream-faint); }
+.link { background: none; border: none; color: var(--cream-dim); text-decoration: underline; cursor: pointer; padding: 2px 4px; font-size: 13px; }
+
+/* setup */
+.cap-note { font-size: 13px; color: var(--gold); }
+.repeat { border: 1px solid var(--red-edge); background: rgba(179, 32, 47, .18); border-radius: 4px; padding: 10px 12px; font-size: 14px; line-height: 1.5; }
+.repeat strong { font-family: var(--plate-font); }
+.series-box { display: flex; flex-direction: column; gap: 8px; }
+.switch { display: inline-flex; align-items: center; gap: 10px; font: 15px var(--plate-font); cursor: pointer; }
+.switch input { accent-color: var(--gold); width: 18px; height: 18px; margin: 0; }
+
+/* other scenes, until their screens are built */
+.scene-card { max-width: 640px; }
+.scene-card p { margin: 0; color: var(--cream-dim); line-height: 1.5; }
+
+.notice { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 9; max-width: min(640px, 90vw); padding: 10px 16px; border: 1px solid var(--red-edge); background: var(--red-deep); color: #fff; border-radius: 4px; font: 14px var(--text-font); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="module" src="./main.tsx"></script>
+</body>
+</html>

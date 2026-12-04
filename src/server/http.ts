@@ -1,7 +1,8 @@
 /**
  * Serves the pages (/admin, /game, /rules) and one WebSocket per page at
- * /ws?role=admin|game. Admin gets the full view and may send commands;
- * the game gets the redacted view and may not. Upgrades from another
+ * /ws?role=admin|game. Admin gets the full view (with the roster, question
+ * sets and past Tests) and may send commands and roster edits; the game gets
+ * the redacted view and may not. Upgrades from another
  * site's page are refused, so a web page the host visits can't drive admin.
  */
 import { createServer, type IncomingMessage, type Server } from 'node:http';
@@ -17,8 +18,11 @@ export type ServerMessage =
   | { type: 'view'; role: 'game'; view: GameView }
   | { type: 'rejected'; reason: string };
 
-/** Page → server. */
-export type ClientMessage = { type: 'command'; command: unknown } | { type: 'undo'; seq: number };
+/** Page → server. A roster edit is a `RosterEdit` (src/server/store.ts), checked by the store. */
+export type ClientMessage =
+  | { type: 'command'; command: unknown }
+  | { type: 'undo'; seq: number }
+  | { type: 'roster'; edit: unknown };
 
 /** Biggest message a page may send; commands are small. */
 const MAX_MESSAGE_BYTES = 64 * 1024;
@@ -68,10 +72,17 @@ export function createHttp({ session, staticRoot, extraOrigins = [] }: HttpOptio
 
   const send = (ws: WebSocket, message: ServerMessage) => ws.send(JSON.stringify(message));
   const viewFor = (role: Role, state: GameState): ServerMessage =>
-    role === 'admin' ? { type: 'view', role, view: adminView(state) } : { type: 'view', role, view: gameView(state) };
+    role === 'admin'
+      ? { type: 'view', role, view: adminView(state, session.storeView()) }
+      : { type: 'view', role, view: gameView(state, session.seriesRows()) };
 
-  session.onChange((state) => {
-    for (const [ws, role] of sockets) send(ws, viewFor(role, state));
+  session.onChange((state, { storeOnly }) => {
+    const messages = new Map<Role, string>();
+    for (const [ws, role] of sockets) {
+      if (storeOnly && role !== 'admin') continue;
+      if (!messages.has(role)) messages.set(role, JSON.stringify(viewFor(role, state)));
+      ws.send(messages.get(role)!);
+    }
   });
 
   server.on('upgrade', (req, socket, head) => {
@@ -99,11 +110,13 @@ export function createHttp({ session, staticRoot, extraOrigins = [] }: HttpOptio
         const outcome =
           message?.type === 'command'
             ? session.command(message.command, role)
-            : message?.type === 'undo'
-              ? role === 'admin'
-                ? session.undo(message.seq)
-                : { ok: false as const, reason: 'only admin sends commands' }
-              : { ok: false as const, reason: 'bad message' };
+            : message?.type === 'roster'
+              ? session.roster(message.edit, role)
+              : message?.type === 'undo'
+                ? role === 'admin'
+                  ? session.undo(message.seq)
+                  : { ok: false as const, reason: 'only admin sends commands' }
+                : { ok: false as const, reason: 'bad message' };
         if (!outcome.ok) send(ws, { type: 'rejected', reason: outcome.reason });
       });
       send(ws, viewFor(role, session.state));

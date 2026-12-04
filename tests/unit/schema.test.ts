@@ -123,12 +123,18 @@ describe('roster schema', () => {
     expect(result.success).toBe(true);
   });
 
-  it('rejects a 6-letter team name', () => {
+  it('takes a team name of any length up to 16 characters, but not an empty or longer one', () => {
     const roster = sampleRoster();
-    roster.entries[0]!.name = 'GULLIE';
-    const result = RosterSchema.safeParse(roster);
-    expect(result.success).toBe(false);
-    if (!result.success) expect(describeIssues(result.error.issues).join('\n')).toContain('entries.0.name');
+    roster.entries[0]!.name = 'JAI';
+    expect(RosterSchema.safeParse(roster).success).toBe(true);
+    roster.entries[0]!.name = 'THE GOOGLY GANG';
+    expect(RosterSchema.safeParse(roster).success).toBe(true);
+    for (const name of ['   ', 'A NAME FAR TOO LONG']) {
+      roster.entries[0]!.name = name;
+      const result = RosterSchema.safeParse(roster);
+      expect(result.success, name).toBe(false);
+      if (!result.success) expect(describeIssues(result.error.issues).join('\n')).toContain('entries.0.name');
+    }
   });
 
   it('rejects a solo entry with two members', () => {

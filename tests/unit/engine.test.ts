@@ -172,12 +172,14 @@ describe('guards', () => {
     expect(d.try({ type: 'pickUnits', units: units(six.slice(0, 5)) }).ok).toBe(true);
   });
 
-  it('rejects a name that is not 7 letters, and a repeated name', () => {
+  it('takes names of any length up to 16, and rejects an empty, too long or repeated name', () => {
     const d = new Driver();
     d.send({ type: 'loadSet', setId: 'test-sample', set: sampleSet });
     const unit = (name: string) => ({ entry: `e-${name}`, name, kind: 'solo' as const, players: ['P'] });
-    expect(d.try({ type: 'pickUnits', units: [unit('GULLIE')] }).ok).toBe(false);
-    expect(d.try({ type: 'pickUnits', units: [unit('GULLIES'), unit('GULLIES')] }).ok).toBe(false);
+    expect(d.try({ type: 'pickUnits', units: [unit(' ')] }).ok).toBe(false);
+    expect(d.try({ type: 'pickUnits', units: [unit('A NAME FAR TOO LONG')] }).ok).toBe(false);
+    expect(d.try({ type: 'pickUnits', units: [unit('GULLIES'), unit('gullies')] }).ok).toBe(false);
+    expect(d.try({ type: 'pickUnits', units: [unit('JAI'), unit('THE GOOGLY GANG')] }).ok).toBe(true);
   });
 
   it('locks answers only for the unit in, in batting order', () => {

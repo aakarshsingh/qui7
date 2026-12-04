@@ -192,7 +192,7 @@ export function Rules() {
                 <span class="term">Tea</span> comes after over 4.
               </li>
               <li>
-                1 to 5 teams or solo players take part. Every name is exactly <b>7 letters</b>.
+                1 to 5 teams or solo players take part, each under its own name.
               </li>
             </ul>
           </section>

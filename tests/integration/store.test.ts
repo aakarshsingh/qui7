@@ -1,0 +1,240 @@
+/**
+ * The store (Phase 8): the roster, Test history and series on disk in
+ * data/store/, kept across restarts; history written at close of play;
+ * the repeat warning; the series table by player.
+ */
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Session } from '../../src/server/session';
+import { SetLibrary } from '../../src/server/sets';
+import { Store, type HistoryTest } from '../../src/server/store';
+import type { Command } from '../../src/shared/game/commands';
+import { currentOver } from '../../src/shared/game/reducer';
+import { OVERS, TEA_AFTER } from '../../src/shared/vocab';
+
+type Body = Command extends infer C ? (C extends Command ? Omit<C, 'seq'> : never) : never;
+
+const SAMPLE_DIR = resolve('data/sample');
+const SET_ID = 'sample/test-sample';
+
+let dir: string;
+const open: Store[] = [];
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'qui7-store-'));
+});
+afterEach(() => {
+  for (const s of open.splice(0)) s.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+function store(): Store {
+  const s = new Store(join(dir, 'store'));
+  open.push(s);
+  return s;
+}
+
+function reopen(s: Store): Store {
+  s.close();
+  open.splice(open.indexOf(s), 1);
+  return store();
+}
+
+const ok = (outcome: { ok: boolean; reason?: string }) => {
+  if (!outcome.ok) throw new Error(outcome.reason);
+};
+
+function test(id: string, series: string | null, units: [string, string[], number][], winner: string | null): HistoryTest {
+  return {
+    id,
+    test: 1,
+    set: SET_ID,
+    date: '2026-12-31',
+    series,
+    units: units.map(([name, ps, runs]) => ({ entry: `e-${name}`, name, players: ps, runs, thalas: 0 })),
+    outcome: winner ? { kind: 'win', winner, margin: 1, by: 'runs' } : { kind: 'tied' },
+  };
+}
+
+describe('the roster', () => {
+  const teams = (s: Store) =>
+    s.roster.entries.map((e) => [e.name, e.kind, e.members.map((m) => s.roster.players.find((p) => p.id === m)!.name)]);
+
+  it('saves teams by their players\' names, a solo player by name alone, and keeps them across a restart', () => {
+    let s = store();
+    ok(s.edit({ op: 'saveEntry', name: 'the gullies', players: ['Asha', ' Bilal ', 'asha'] }));
+    // A solo player needs no team name: the entry takes the player's name.
+    ok(s.edit({ op: 'saveEntry', name: '', players: ['Jai'] }));
+    ok(s.edit({ op: 'saveEntry', name: 'Sweeper', players: ['Chitra'] }));
+    expect(teams(s)).toEqual([
+      ['THE GULLIES', 'team', ['Asha', 'Bilal']],
+      ['JAI', 'solo', ['Jai']],
+      ['SWEEPER', 'solo', ['Chitra']],
+    ]);
+    // A player in two entries is one player.
+    ok(s.edit({ op: 'saveEntry', name: 'YORKERS', players: ['ASHA', 'Dev'] }));
+    expect(s.roster.players.map((p) => p.name)).toEqual(['Asha', 'Bilal', 'Jai', 'Chitra', 'Dev']);
+
+    s = reopen(s);
+    const gullies = s.roster.entries.find((e) => e.name === 'THE GULLIES')!;
+    // Editing: a renamed team, a player renamed (Bilal → Bilal K) and one taken off.
+    ok(s.edit({ op: 'saveEntry', id: gullies.id, name: 'GULLIES', players: ['Bilal K'] }));
+    ok(s.edit({ op: 'removeEntry', id: s.roster.entries.find((e) => e.name === 'JAI')!.id }));
+    s = reopen(s);
+    expect(teams(s)).toEqual([
+      ['GULLIES', 'solo', ['Bilal K']],
+      ['SWEEPER', 'solo', ['Chitra']],
+      ['YORKERS', 'team', ['Asha', 'Dev']],
+    ]);
+    // Players exist through their teams: nobody is left over.
+    expect(s.roster.players.map((p) => p.name).sort()).toEqual(['Asha', 'Bilal K', 'Chitra', 'Dev']);
+  });
+
+  it('refuses a team without a name, a name over 16 characters, a duplicate, and no players', () => {
+    const s = store();
+    expect(s.edit({ op: 'saveEntry', name: '', players: ['Asha', 'Bilal'] })).toMatchObject({ ok: false, reason: expect.stringContaining('name') });
+    expect(s.edit({ op: 'saveEntry', name: 'A NAME FAR TOO LONG', players: ['Asha'] })).toMatchObject({ ok: false });
+    expect(s.edit({ op: 'saveEntry', name: 'GULLIES', players: [] })).toMatchObject({ ok: false });
+    expect(s.edit({ op: 'saveEntry', name: 'GULLIES', players: ['  '] })).toMatchObject({ ok: false });
+    expect(s.edit({ op: 'saveEntry', id: 'e-nobody', name: 'GULLIES', players: ['Asha'] })).toMatchObject({ ok: false });
+    expect(s.edit({ op: 'nonsense' })).toMatchObject({ ok: false });
+    ok(s.edit({ op: 'saveEntry', name: 'JAI', players: ['Asha'] }));
+    expect(s.edit({ op: 'saveEntry', name: '', players: ['jai'] })).toMatchObject({ ok: false, reason: expect.stringContaining('JAI') });
+    expect(s.roster.entries).toHaveLength(1);
+  });
+});
+
+describe('history', () => {
+  /** Plays the sample Test to close of play with a clock that never leaves anything busy. */
+  function playToClose(s: Store, series: string | null) {
+    let t = Date.now();
+    const session = new Session({
+      logPath: join(dir, 'runs', 'current.jsonl'),
+      sets: new SetLibrary([SAMPLE_DIR]),
+      store: s,
+      now: () => (t += 60_000),
+    });
+    const send = (body: Body) => ok(session.command({ ...body, seq: session.state.seq }, 'admin'));
+    ok(s.edit({ op: 'saveEntry', name: 'GULLIES', players: ['Asha', 'Bilal'] }));
+    ok(s.edit({ op: 'saveEntry', name: 'YORKERS', players: ['Chitra'] }));
+    const units = s.roster.entries.map((e) => ({ entry: e.id, name: e.name, kind: e.kind, players: e.members }));
+    send({ type: 'loadSet', setId: SET_ID } as Body);
+    send({ type: 'pickUnits', units });
+    if (series) send({ type: 'setSeries', on: true, name: series });
+    send({ type: 'setOrder' });
+    send({ type: 'toss' });
+    for (let n = 1; n <= OVERS; n += 1) {
+      if (n === TEA_AFTER + 1) {
+        if (session.state.powerplay!.leader === null) send({ type: 'teaToss' });
+        send({ type: 'pickPowerplay', over: 6 });
+        send({ type: 'confirmPowerplay' });
+      }
+      send({ type: 'openOver' });
+      send({ type: 'timeoutEnd' });
+      for (const unit of currentOver(session.state)!.order) {
+        const q = session.state.set!.questions[currentOver(session.state)!.theme]!;
+        const rank = unit === 'GULLIES' ? 1 : 2;
+        send({ type: 'lockAnswer', unit, text: q.ranks[rank - 1]!.answer, rank, drs: false });
+      }
+      send({ type: 'lightUp' });
+      for (const wave of [1, 2, 3] as const) send({ type: 'revealWave', wave });
+      send({ type: 'showWides' });
+      send({ type: 'closeOver' });
+    }
+    return { session, send };
+  }
+
+  it('is written at close of play, survives a restart, and an undo of close of play takes it back', () => {
+    let s = store();
+    const { session, send } = playToClose(s, null);
+    expect(session.state.scene).toBe('final');
+    expect(s.tests).toHaveLength(0);
+    send({ type: 'closePlay' });
+    expect(s.tests).toHaveLength(1);
+    const [t] = s.tests;
+    expect(t).toMatchObject({ set: SET_ID, test: 1, series: null, outcome: { kind: 'win', winner: 'YORKERS' } });
+    expect(t!.units.find((u) => u.name === 'GULLIES')!.players).toEqual(['Asha', 'Bilal']);
+    expect(t!.date).toMatch(/^\d{4}-\d\d-\d\d$/);
+
+    ok(session.undo(session.state.seq));
+    expect(s.tests).toHaveLength(0);
+    send({ type: 'closePlay' });
+    expect(s.tests).toHaveLength(1);
+    session.close();
+    s = reopen(s);
+    expect(s.tests).toHaveLength(1);
+  });
+
+  it('warns about the players who already played a question set', () => {
+    const s = store();
+    s.recordTest(test('t1', null, [['GULLIES', ['Asha', 'Bilal'], 10], ['YORKERS', ['Chitra'], 5]], 'GULLIES'));
+    s.recordTest({ ...test('t2', null, [['BOUNCER', ['Dev'], 1]], 'BOUNCER'), set: 'tests/test-2' });
+    expect(s.alreadyPlayed(SET_ID, ['Bilal', 'Dev', 'Esha', 'chitra'])).toEqual([
+      { player: 'Bilal', date: '2026-12-31' },
+      { player: 'chitra', date: '2026-12-31' },
+    ]);
+    expect(s.alreadyPlayed('tests/test-2', ['Bilal', 'Dev'])).toEqual([{ player: 'Dev', date: '2026-12-31' }]);
+    expect(s.alreadyPlayed('tests/test-3', ['Bilal', 'Dev'])).toEqual([]);
+  });
+});
+
+describe('the series', () => {
+  it('ranks the players of two Tests of 4 by runs, then Tests won, with their team names', () => {
+    const s = store();
+    s.recordTest(
+      test('t1', 'Winter', [
+        ['GULLIES', ['Asha'], 30],
+        ['YORKERS', ['Bilal'], 20],
+        ['BOUNCER', ['Chitra'], 20],
+        ['SWEEPER', ['Dev'], 5],
+      ], 'GULLIES'),
+    );
+    s.recordTest(
+      test('t2', 'Winter', [
+        ['FLIPPER', ['Esha'], 30],
+        ['GOOGLYS', ['Farhan'], 25],
+        ['DOOSRAS', ['Gita'], 12],
+        ['CHINAMN', ['Hari'], 5],
+      ], 'FLIPPER'),
+    );
+    s.recordTest(test('t3', 'Another', [['OUTSIDE', ['Ivan'], 99]], 'OUTSIDE'));
+    s.recordTest(test('t4', null, [['NOSERIE', ['Jaya'], 99]], 'NOSERIE'));
+
+    const rows = s.seriesRows('Winter');
+    expect(rows.map((r) => r.player)).toEqual(['Asha', 'Esha', 'Farhan', 'Bilal', 'Chitra', 'Gita', 'Dev', 'Hari']);
+    expect(rows.slice(0, 2).map((r) => [r.position, r.won])).toEqual([
+      [1, 1],
+      [1, 1],
+    ]);
+    expect(rows.find((r) => r.player === 'Farhan')).toMatchObject({ teams: ['GOOGLYS'], runs: 25, won: 0, position: 3 });
+    expect(s.seriesNames()).toEqual(['Another', 'Winter']);
+  });
+
+  it('adds a player who plays twice, counts the Test on screen, and keeps removed players', () => {
+    const s = store();
+    ok(s.edit({ op: 'saveEntry', name: '', players: ['Asha'] }));
+    s.recordTest(test('t1', 'Winter', [['GULLIES', ['Asha'], 30], ['YORKERS', ['Bilal'], 10]], 'GULLIES'));
+    ok(s.edit({ op: 'removeEntry', id: s.roster.entries[0]!.id }));
+    expect(s.roster.players).toEqual([]);
+    const current = test('t2', 'Winter', [['SWEEPER', ['Asha'], 4], ['YORKERS', ['Bilal'], 8]], 'YORKERS');
+    const rows = s.seriesRows('Winter', current);
+    expect(rows.map((r) => [r.player, r.teams, r.tests, r.runs, r.won])).toEqual([
+      ['Asha', ['GULLIES', 'SWEEPER'], 2, 34, 1],
+      ['Bilal', ['YORKERS'], 2, 18, 1],
+    ]);
+    // The Test on screen replaces its own record, never counts twice.
+    s.recordTest(current);
+    expect(s.seriesRows('Winter', current).find((r) => r.player === 'Asha')!.tests).toBe(2);
+  });
+
+  it('refuses a damaged store file rather than overwrite it', () => {
+    const s = store();
+    ok(s.edit({ op: 'saveEntry', name: '', players: ['Asha'] }));
+    s.close();
+    open.splice(0);
+    const file = join(dir, 'store', Store.FILE);
+    writeFileSync(file, '{"players":[{"id":"p1"}],"entries":[],"tests":[]}\n');
+    expect(() => new Store(join(dir, 'store'))).toThrow(/store/);
+  });
+});

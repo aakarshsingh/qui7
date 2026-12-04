@@ -167,6 +167,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #160508; }
 /* the pick turns over only when it is made in view */
 .pp-slot.pick:not(.turn) .flip { animation: none; }
 
+/* ---------------------------------------------------------------- names of any length: one line, cut cleanly */
+.unit-name, .srow .nm-text, .final-row .nm, .pp-leader { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unit-name, .srow .nm-text, .final-row .nm { flex: 0 1 auto; }
+.unit-top > :not(.unit-name), .srow .nm > :not(.nm-text), .srow .pos, .srow .tot, .final-row .pos, .final-row .tot { flex: none; }
+.srow .tot { margin-left: 12px; }
+.pp-leader { max-width: 1180px; }
+
 /* ---------------------------------------------------------------- the final */
 .final-table { top: 84px; left: 50%; transform: translateX(-50%); width: 760px; padding: 40px 28px 26px; display: flex; flex-direction: column; gap: 12px; }
 .with-series .final-table { left: 40px; transform: none; width: 740px; }

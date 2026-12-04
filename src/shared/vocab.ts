@@ -35,8 +35,12 @@ export const THALA_RANK = 7;
 /** Units in a Test: 1 to 5 teams or solo players (4 is the sweet spot). */
 export const MIN_UNITS = 1;
 export const MAX_UNITS = 5;
-/** Team and solo names on screen are exactly this many letters. */
-export const UNIT_NAME_LENGTH = 7;
+/** Team and solo names: any length up to this; the game cuts a long one cleanly. */
+export const UNIT_NAME_MAX = 16;
+
+/** A unit name as a Test uses it: no spaces at either end, 1 to 16 characters. */
+export const isUnitName = (name: unknown): name is string =>
+  typeof name === 'string' && name.length > 0 && name.length <= UNIT_NAME_MAX && name === name.trim();
 
 /** The strategic timeout, in seconds. */
 export const STRATEGIC_TIMEOUT_S = 77;
@@ -66,6 +70,6 @@ export type UnitKind = 'team' | 'solo';
 /** One team or solo player as it appears in a Test. */
 export interface Unit {
   kind: UnitKind;
-  /** Exactly 7 letters, shown on the game. */
+  /** Up to 16 characters, shown on the game. */
   name: string;
 }

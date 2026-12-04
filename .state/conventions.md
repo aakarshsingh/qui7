@@ -40,7 +40,9 @@
     (never "the draw": in a Test that's a result); results read "TEAM
     win by N runs"; level after the Super Ball = a **Tied Test**.
   - **unit** = one team or solo player in a Test (1 to 5).
-- Team and solo names on screen are exactly 7 letters.
+- Team and solo names are up to 16 characters, shown in capitals; the game
+  cuts a long one with an ellipsis. A solo player's entry takes their name.
+  (Architect, 2026-12-04; it was exactly 7 letters.)
 
 ## Patterns & Idioms
 
@@ -131,3 +133,15 @@
 - E2E for late scenes: write the Test's log first with a `Session` whose
   `now` jumps a minute per press (never busy), then start the server on
   that data folder; only the steps under test run in real time.
+- Phase 8: the roster is a line per team plus one row to add or edit (team
+  name, players as "Asha, Bilal"; no team name for a solo player). `saveEntry`
+  takes names; players exist only through their teams. The roster and history live in `data/store/qui7.json` (lowdb 7
+  `LowSync` + `JSONFileSync`; not lowdb 8, which needs Node 26, and not
+  `JSONFileSyncPreset`, which goes in-memory under `NODE_ENV=test`). They stay
+  outside the event log: roster edits are their own socket message, so Undo
+  never touches them. History keeps player names, so past results outlive
+  the roster. Check pages against the real server with `npm run serve:dev`
+  plus `npm run dev`.
+- Admin connects only after the share check and drops the socket and view
+  on Lock admin. Next waits for the server's answer before it can be pressed
+  again (one command per double click); Enter presses Next unless typing.

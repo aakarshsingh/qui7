@@ -3,21 +3,63 @@
  * screen-shared, gets only what the room may see: no answer key, no rank
  * of a locked answer before its row flips, no aliases or near misses, no
  * themes behind overs 5–7 until the Powerplay is confirmed (only the
- * unordered still-to-play list), no player names.
+ * unordered still-to-play list), and no player names except in the series
+ * table on the final when the Test counts towards a series.
  */
 import { stillToPlay } from './game/order';
 import type { LockedCall, OverState, GameState, SuperBallState } from './game/reducer';
 import { currentOver, tallies } from './game/reducer';
 import { allowedCommands, nextAction, stageOf, unitIn } from './game/scenes';
-import type { ListEntry, Question } from './schema';
-import { runsFor, standings } from './scoring';
+import type { ListEntry, Question, Roster } from './schema';
+import { runsFor, standings, type SeriesRow } from './scoring';
 import { POWERPLAY_FACTOR, RUNS_TAIL, RUNS_TOP, TEA_AFTER, XI } from './vocab';
+
+// ---------------------------------------------------------------- the store, for admin
+
+/** A question set on disk, as admin lists it: its id and one line, never answers. */
+export interface SetSummary {
+  id: string;
+  ok: boolean;
+  notes: string[];
+  test?: number;
+  sample?: boolean;
+}
+
+/** One Test already played: which set, when, and the players' names. */
+export interface Played {
+  set: string;
+  date: string;
+  players: string[];
+}
+
+/** What admin is told about the roster, the question sets and past Tests. */
+export interface StoreView {
+  roster: Roster;
+  sets: SetSummary[];
+  played: Played[];
+  /** Series already used, for the series name box. */
+  seriesNames: string[];
+}
+
+const fold = (name: string) => name.trim().toLowerCase();
+
+/** The players who already played this question set, each with the date they played it. */
+export function alreadyPlayed(played: readonly Played[], setId: string, players: readonly string[]) {
+  const out: { player: string; date: string }[] = [];
+  for (const player of players) {
+    const before = played.find((p) => p.set === setId && p.players.some((name) => fold(name) === fold(player)));
+    if (before) out.push({ player, date: before.date });
+  }
+  return out;
+}
 
 // ---------------------------------------------------------------- admin
 
-export function adminView(state: GameState) {
+/** Everything, plus the store when the server has one. */
+export function adminView(state: GameState, store: StoreView | null = null) {
   return {
     ...state,
+    store,
     overStage: stageOf(state),
     next: nextAction(state),
     allowed: allowedCommands(state),
@@ -144,8 +186,13 @@ function superBallView(state: GameState, sb: SuperBallState) {
   };
 }
 
-export function gameView(state: GameState) {
+/**
+ * The series table by player, given only on the final and close of play while
+ * the Test counts towards a series: the one place player names reach the game.
+ */
+export function gameView(state: GameState, seriesRows: readonly SeriesRow[] | null = null) {
   const confirmed = state.powerplay?.confirmed === true;
+  const atEnd = state.scene === 'final' || state.scene === 'closed';
   const over = state.scene === 'over' ? currentOver(state) : null;
   const pp = state.powerplay;
   return {
@@ -153,7 +200,7 @@ export function gameView(state: GameState) {
     scene: state.scene,
     rain: state.rain,
     units: state.units.map(({ name, kind }) => ({ name, kind })),
-    series: state.series,
+    series: { ...state.series, table: state.series.on && atEnd ? [...(seriesRows ?? [])] : null },
     order: state.order
       ? {
           overs: state.order.overs.map((theme, i) => (i >= TEA_AFTER && !confirmed ? null : theme)),

@@ -43,13 +43,13 @@ export function OrderOfPlay({ view }: { view: GameView }) {
           <div class="plate srow" key={s.name} data-unit={s.name}>
             <span class="pos">{s.position}</span>
             <span class="nm">
-              {s.name}
+              <span class="nm-text">{s.name}</span>
               {Array.from({ length: s.thalas }, (_, i) => (
                 <JerseyIcon key={i} title="Thala" />
               ))}
               {s.name === firstIn ? <BatIcon class="bat" title="Bats first" /> : null}
             </span>
-            <span class="tot">{s.runs}</span>
+            <span class="tot">{s.runs < 0 ? `−${-s.runs}` : s.runs}</span>
           </div>
         ))}
         {view.stillToPlay ? (

@@ -1,0 +1,334 @@
+/**
+ * The admin page, Phase 8: it opens locked and asks whether the window is
+ * shared; the control bar; the roster; Test setup with the repeat warning and
+ * the series switch. Pages are built into a temp folder and served by the
+ * real server, with a temp data folder whose store may be seeded first.
+ */
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { build } from 'vite';
+import { startServer, type RunningServer } from '../../src/server/index';
+import { Session } from '../../src/server/session';
+import { SetLibrary } from '../../src/server/sets';
+import { Store, type HistoryTest } from '../../src/server/store';
+import type { Command } from '../../src/shared/game/commands';
+import { currentOver, type GameState } from '../../src/shared/game/reducer';
+import { OVERS, TEA_AFTER } from '../../src/shared/vocab';
+
+type Body = Command extends infer C ? (C extends Command ? Omit<C, 'seq'> : never) : never;
+type Send = (body: Body) => void;
+
+const SAMPLE_DIR = resolve('data/sample');
+const SET_ID = 'sample/test-sample';
+const sample = JSON.parse(readFileSync(join(SAMPLE_DIR, 'test-sample.json'), 'utf8'));
+const THEMES = Object.keys(sample.questions);
+const ANSWERS: string[] = Object.values(sample.questions).flatMap((q: any) =>
+  [...q.ranks, ...q.nearMisses].map((r: any) => r.answer),
+);
+const UNITS = [
+  { entry: 'e-gullies', name: 'GULLIES', kind: 'team' as const, players: ['Asha', 'Bilal'] },
+  { entry: 'e-yorkers', name: 'YORKERS', kind: 'solo' as const, players: ['Chitra'] },
+];
+
+let out: string;
+const dirs: string[] = [];
+const servers: RunningServer[] = [];
+
+test.beforeAll(async () => {
+  out = mkdtempSync(join(tmpdir(), 'qui7-dist-'));
+  await build({ configFile: resolve('vite.config.ts'), logLevel: 'error', build: { outDir: out, emptyOutDir: true } });
+});
+
+test.afterAll(async () => {
+  for (const s of servers) await s.close();
+  for (const d of [out, ...dirs]) rmSync(d, { recursive: true, force: true });
+});
+
+interface ServeOptions {
+  /** Presses written to the log first, with a clock that never leaves anything busy. */
+  script?: (send: Send, state: () => GameState) => void;
+  /** Fills the store before the server opens it. */
+  seed?: (store: Store) => void;
+}
+
+async function serve({ script, seed }: ServeOptions = {}) {
+  const data = mkdtempSync(join(tmpdir(), 'qui7-data-'));
+  dirs.push(data);
+  if (seed) {
+    const store = new Store(join(data, 'store'));
+    seed(store);
+    store.close();
+  }
+  if (script) {
+    let t = Date.now() - 86_400_000;
+    const s = new Session({ logPath: join(data, 'runs', 'current.jsonl'), sets: new SetLibrary([SAMPLE_DIR]), now: () => (t += 60_000) });
+    script((body) => {
+      const outcome = s.command({ ...body, seq: s.state.seq }, 'admin');
+      if (!outcome.ok) throw new Error(`prepare ${body.type}: ${outcome.reason}`);
+    }, () => s.state);
+    s.close();
+  }
+  const server = await startServer({ port: 0, dataDir: data, staticRoot: out, setDirs: [SAMPLE_DIR] });
+  servers.push(server);
+  return { server, state: () => server.session.state };
+}
+
+const setUp = (send: Send, series: string | null = null) => {
+  send({ type: 'loadSet', setId: SET_ID } as Body);
+  send({ type: 'pickUnits', units: UNITS });
+  if (series) send({ type: 'setSeries', on: true, name: series });
+};
+
+/** The whole Test to the result: GULLIES call rank 1, YORKERS rank 2, every over. */
+function toFinal(send: Send, state: () => GameState) {
+  send({ type: 'setOrder' });
+  send({ type: 'toss' });
+  for (let n = 1; n <= OVERS; n += 1) {
+    if (n === TEA_AFTER + 1) {
+      if (state().powerplay!.leader === null) send({ type: 'teaToss' });
+      send({ type: 'pickPowerplay', over: 6 });
+      send({ type: 'confirmPowerplay' });
+    }
+    send({ type: 'openOver' });
+    send({ type: 'timeoutEnd' });
+    for (const unit of currentOver(state())!.order) {
+      const q = state().set!.questions[currentOver(state())!.theme]!;
+      const rank = unit === 'GULLIES' ? 1 : 2;
+      send({ type: 'lockAnswer', unit, text: q.ranks[rank - 1]!.answer, rank, drs: false });
+    }
+    send({ type: 'lightUp' });
+    for (const wave of [1, 2, 3] as const) send({ type: 'revealWave', wave });
+    send({ type: 'showWides' });
+    send({ type: 'closeOver' });
+  }
+}
+
+async function unlock(page: Page) {
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await page.getByRole('button', { name: 'No', exact: true }).click();
+  await expect(page.locator('.control-bar')).toBeVisible();
+}
+
+const html = (page: Page) => page.content();
+
+test('admin opens locked, asks if it is shared, and shows nothing until No', async ({ page }) => {
+  const { server, state } = await serve({
+    script: (send) => {
+      setUp(send);
+      send({ type: 'setOrder' });
+      send({ type: 'toss' });
+      send({ type: 'openOver' });
+    },
+  });
+  const locked = state().order!.overs.slice(TEA_AFTER);
+  const noGameData = async () => {
+    const text = await html(page);
+    for (const a of ANSWERS) expect(text).not.toContain(a);
+    for (const theme of THEMES) expect(text).not.toContain(theme);
+    expect(text).not.toContain('GULLIES');
+  };
+
+  await page.goto(`${server.url}/admin/`);
+  await expect(page.getByRole('heading', { name: 'Admin is locked' })).toBeVisible();
+  await noGameData();
+
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await expect(page.getByText('Is this window being shared?')).toBeVisible();
+  await page.getByRole('button', { name: 'Yes', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Admin is locked' })).toBeVisible();
+  await expect(page.locator('.control-bar')).toHaveCount(0);
+  await noGameData();
+
+  await unlock(page);
+  // Admin sees the themes behind 5–7, each marked with a lock.
+  for (const theme of locked) await expect(page.locator('.strip .slot.locked', { hasText: theme })).toHaveCount(1);
+  await expect(page.locator('.strip .slot.locked svg')).toHaveCount(3);
+  await expect(page.locator('.control-bar .scene-name')).toHaveText('Over 1 of 7');
+  await expect(page.locator('.conn')).toHaveAttribute('data-status', 'open');
+
+  await page.getByRole('button', { name: 'Lock admin' }).click();
+  await expect(page.getByRole('heading', { name: 'Admin is locked' })).toBeVisible();
+  await noGameData();
+});
+
+test('the roster: a team and its players in one row, a solo player by name alone', async ({ page }) => {
+  const { server } = await serve();
+  await page.goto(`${server.url}/admin/`);
+  await unlock(page);
+  const roster = page.getByRole('region', { name: 'Roster' });
+  const name = roster.getByLabel('Team name');
+  const players = roster.getByLabel('Players');
+  const team = (n: string) => roster.locator(`.team[data-entry="${n}"]`);
+
+  // A team: name, players, Enter.
+  await name.fill('The Gullies');
+  await players.fill('Asha, Bilal');
+  await expect(roster.locator('.preview')).toHaveText('Team of 2: THE GULLIES');
+  await players.press('Enter');
+  await expect(team('THE GULLIES')).toContainText('Asha, Bilal');
+  await expect(name).toHaveValue('');
+  await expect(players).toHaveValue('');
+  // The focus goes back to the box Enter was pressed in.
+  await expect(players).toBeFocused();
+
+  // A solo player: no team name, just the player.
+  await players.fill('Jai');
+  await expect(roster.locator('.preview')).toHaveText('Solo: JAI');
+  await players.press('Enter');
+  await expect(team('JAI')).toContainText('solo');
+  await expect(team('JAI').locator('.who')).toHaveText('');
+
+  // Two players need a team name; nothing is saved without one.
+  await players.fill('Chitra, Dev');
+  await expect(roster.locator('.preview')).toHaveText('Name the team of 2.');
+  await expect(roster.getByRole('button', { name: 'Add' })).toBeDisabled();
+  await players.press('Enter');
+  await expect(roster.locator('.team')).toHaveCount(2);
+  await name.fill('A very long team name');
+  await expect(name).toHaveValue('A very long team'); // 16 characters at most
+  await name.fill('Yorkers');
+  await name.press('Enter');
+  await expect(team('YORKERS')).toContainText('Chitra, Dev');
+  await expect(name).toBeFocused();
+
+  // Edit: the row loads into the form; Save changes it in place.
+  await team('THE GULLIES').getByRole('button', { name: 'Edit' }).click();
+  await expect(name).toHaveValue('THE GULLIES');
+  await expect(players).toHaveValue('Asha, Bilal');
+  await players.fill('Asha K, Bilal, Esha');
+  await roster.getByRole('button', { name: 'Save' }).click();
+  await expect(team('THE GULLIES')).toContainText('Asha K, Bilal, Esha');
+  await expect(roster.locator('.team')).toHaveCount(3);
+
+  // A name already used is refused, and the notice says why.
+  await players.fill('Yorkers');
+  await players.press('Enter');
+  await expect(page.locator('.notice')).toContainText('YORKERS is already on the roster');
+
+  await team('JAI').getByRole('button', { name: 'Remove' }).click();
+  await expect(team('JAI')).toHaveCount(0);
+
+  // Kept across a reload (and a server restart is covered by the store test).
+  await page.reload();
+  await unlock(page);
+  await expect(roster.locator('.team')).toHaveCount(2);
+});
+
+test('Test setup: a set, 1 to 5 entries, the repeat warning and the series switch', async ({ page }) => {
+  const names = ['Asha', 'Bilal', 'Chitra', 'Dev', 'Esha', 'Farhan'];
+  const teams = ['GULLIES', 'YORKERS', 'BOUNCER', 'SWEEPER', 'FLIPPER', 'GOOGLYS'];
+  const { server, state } = await serve({
+    seed: (store) => {
+      teams.forEach((team, i) => store.edit({ op: 'saveEntry', name: team, players: [names[i]!] }));
+      const before: HistoryTest = {
+        id: 't-earlier',
+        test: 1,
+        set: SET_ID,
+        date: '2026-11-30',
+        series: 'Autumn Series',
+        units: [{ entry: 'e-old', name: 'OLDTEAM', players: ['Bilal'], runs: 9, thalas: 0 }],
+        outcome: { kind: 'win', winner: 'OLDTEAM', margin: 0, by: 'runs' },
+      };
+      store.recordTest(before);
+    },
+  });
+  await page.goto(`${server.url}/admin/`);
+  await unlock(page);
+  const setup = page.getByRole('region', { name: 'Test setup' });
+  const next = page.locator('.control-bar .next');
+
+  await expect(next).toHaveText('Load a question set');
+  await expect(next).toBeDisabled();
+  // The radio shows the server's choice, so it ticks once the server has it.
+  await setup.getByLabel(/sample\/test-sample/).click();
+  await expect.poll(() => state().setId).toBe(SET_ID);
+  await expect(next).toHaveText('Pick the teams');
+
+  for (const team of teams.slice(0, 5)) await setup.getByLabel(team).check();
+  await expect(setup.getByLabel('GOOGLYS')).toBeDisabled();
+  await expect(setup.locator('.cap-note')).toContainText('at most 5');
+  await expect(setup.locator('.repeat')).toContainText('Bilal');
+  await expect(setup.locator('.repeat')).toContainText('2026-11-30');
+  await expect(setup.locator('.repeat')).not.toContainText('Asha');
+
+  await setup.getByLabel('GULLIES').uncheck();
+  await setup.getByRole('button', { name: 'Use these 4' }).click();
+  await expect.poll(() => state().units.map((u) => u.name)).toEqual(['YORKERS', 'BOUNCER', 'SWEEPER', 'FLIPPER']);
+  expect(state().units[0]!.players).toEqual(['Bilal']);
+  await expect(next).toHaveText('Set the order of play');
+  await expect(next).toBeEnabled();
+
+  // The series switch starts off; on needs a name; off again.
+  const series = setup.getByLabel('Count towards a series');
+  await expect(series).not.toBeChecked();
+  await series.check();
+  await expect(setup.getByLabel('Series name')).toBeFocused();
+  expect(state().series.on).toBe(false);
+  await setup.getByLabel('Series name').fill('Winter Series');
+  await setup.getByLabel('Series name').press('Enter');
+  await expect.poll(() => state().series).toEqual({ on: true, name: 'Winter Series' });
+  await series.uncheck();
+  await expect.poll(() => state().series).toEqual({ on: false, name: null });
+});
+
+test('a double click on Next sends one command, and Enter presses Next', async ({ page }) => {
+  const { server, state } = await serve({ script: (send) => setUp(send) });
+  const commands: string[] = [];
+  page.on('websocket', (ws) =>
+    ws.on('framesent', (f) => {
+      const message = JSON.parse(String(f.payload));
+      if (message.type === 'command') commands.push(message.command.type);
+    }),
+  );
+  await page.goto(`${server.url}/admin/`);
+  await unlock(page);
+  const next = page.locator('.control-bar .next');
+  await expect(next).toHaveText('Set the order of play');
+  const seq = state().seq;
+  await next.dblclick();
+  await expect.poll(() => state().scene).toBe('order');
+  await expect(next).toHaveText('Toss for the batting order');
+  await page.waitForTimeout(300);
+  expect(commands).toEqual(['setOrder']);
+  expect(state().seq).toBe(seq + 1);
+
+  await page.locator('body').press('Enter');
+  await expect.poll(() => state().scene).toBe('board');
+  expect(commands).toEqual(['setOrder', 'toss']);
+  await expect(next).toHaveText('Start over 1');
+});
+
+test('series off hides series on the game; on, the final lists players with their team', async ({ page }) => {
+  const off = await serve({ script: (send, state) => (setUp(send), toFinal(send, state)) });
+  await page.goto(`${off.server.url}/game/`);
+  await expect(page.locator('[data-scene="final"]')).toBeVisible();
+  await expect(page.locator('body')).not.toContainText(/series/i);
+  await page.goto(`${off.server.url}/admin/`);
+  await unlock(page);
+  await expect(page.locator('body')).not.toContainText(/series/i);
+
+  const on = await serve({
+    seed: (store) =>
+      store.recordTest({
+        id: 't-earlier',
+        test: 1,
+        set: SET_ID,
+        date: '2026-11-30',
+        series: 'Winter Series',
+        units: [{ entry: 'e-old', name: 'OLDTEAM', players: ['Zed', 'Asha'], runs: 3, thalas: 0 }],
+        outcome: { kind: 'win', winner: 'OLDTEAM', margin: 0, by: 'runs' },
+      }),
+    script: (send, state) => (setUp(send, 'Winter Series'), toFinal(send, state)),
+  });
+  await page.goto(`${on.server.url}/game/`);
+  const table = page.locator('.series-table');
+  await expect(table).toContainText('Winter Series');
+  const rows = table.locator('.series-row');
+  await expect(rows).toHaveCount(4);
+  // YORKERS won: Chitra first; Asha played both Tests, under two names.
+  await expect(rows.first().locator('.player')).toHaveText('Chitra');
+  await expect(table.locator('.series-row', { hasText: 'Asha' }).locator('.teams')).toHaveText('OLDTEAM · GULLIES');
+  await expect(table.locator('.series-row', { hasText: 'Zed' })).toBeVisible();
+});

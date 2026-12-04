@@ -6,7 +6,7 @@
  */
 import { QuestionSetSchema, type QuestionSet } from '../schema';
 import { canCallDrs } from '../scoring';
-import { MAX_UNITS, MIN_UNITS, UNIT_NAME_LENGTH } from '../vocab';
+import { MAX_UNITS, MIN_UNITS, UNIT_NAME_MAX, isUnitName } from '../vocab';
 import type { GameEvent, UnitInfo } from './events';
 import { callsOf, currentOver, type GameState } from './reducer';
 import { allowedCommands, unitIn } from './scenes';
@@ -57,7 +57,6 @@ const reject = (reason: string): Decision => ({ ok: false, reason });
 const isRank = (rank: unknown): rank is number | null =>
   rank === null || (typeof rank === 'number' && Number.isInteger(rank) && rank >= 1);
 const isText = (text: unknown): text is string => typeof text === 'string' && text.trim().length > 0;
-const NAME = new RegExp(`^[A-Za-z]{${UNIT_NAME_LENGTH}}$`);
 
 function checkUnits(units: unknown): string | null {
   if (!Array.isArray(units) || units.length < MIN_UNITS || units.length > MAX_UNITS) {
@@ -65,7 +64,7 @@ function checkUnits(units: unknown): string | null {
   }
   const seen = new Set<string>();
   for (const u of units as Partial<UnitInfo>[]) {
-    if (typeof u.name !== 'string' || !NAME.test(u.name)) return `"${String(u.name)}" is not ${UNIT_NAME_LENGTH} letters`;
+    if (!isUnitName(u.name)) return `"${String(u.name)}" is not a name of 1 to ${UNIT_NAME_MAX} characters`;
     if (seen.has(u.name.toUpperCase())) return `${u.name} is picked twice`;
     seen.add(u.name.toUpperCase());
     if (!isText(u.entry) || (u.kind !== 'team' && u.kind !== 'solo')) return `${u.name} is not a roster entry`;

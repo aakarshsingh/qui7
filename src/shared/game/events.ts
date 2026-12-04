@@ -11,7 +11,7 @@ import type { UnitKind } from '../vocab';
 export interface UnitInfo {
   /** Roster entry id. */
   entry: string;
-  /** Exactly 7 letters; also the unit's key within a Test. */
+  /** Up to 16 characters; also the unit's key within a Test. */
   name: string;
   kind: UnitKind;
   players: string[];
