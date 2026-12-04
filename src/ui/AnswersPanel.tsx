@@ -1,31 +1,54 @@
 /**
- * The units' plates for an over, in batting order: name, runs, and the
- * answer the host locked for them, with its DRS mark. The words and the DRS
- * arrive together, only once locked. The bat marks the unit in. In stage 2
- * the plates stand in a column; in stage 3 the same plates slide right and
- * become the scoreboard. With `hang`, they hang in one by one.
+ * The units' plates for an over: name, Thala jerseys, runs, and the answer
+ * the host locked for them, with its DRS mark. The words and the DRS arrive
+ * together, only once locked. The bat marks the unit in. In stage 2 the
+ * plates stand in a column in batting order; in stage 3 the same plates
+ * slide right and become the scoreboard. During the reveal each plate gets a
+ * runs chip per row, its total rolls, and the panel re-sorts by runs (the
+ * caller passes the order), sliding the plates to their new places.
+ * With `hang`, plates hang in one by one; with `live`, changes move.
  */
+import { useRef } from 'preact/hooks';
 import { HANG_IN_MS } from '../shared/motion';
 import type { CallView } from '../shared/views';
 import { Counter } from './Counter';
-import { BatIcon } from './icons';
+import { BatIcon, JerseyIcon } from './icons';
+import { useMorph } from './morph';
 import { HANG_MS } from './Plate';
+import { runsText } from './Scorecard';
 
 /** The first plate waits for the scatter to get going. */
 const FIRST_PLATE_MS = 300;
+/** Plates slide to their new places when the panel re-sorts. */
+const RESORT_MS = 600;
+
+export interface Chip {
+  key: string;
+  runs: number;
+}
 
 export interface AnswersPanelProps {
+  /** Top to bottom: batting order, or by runs once the reveal starts. */
   order: string[];
   calls: Record<string, CallView>;
   /** The unit whose turn it is; the bat marks it. */
   unitIn: string | null;
   runs: Record<string, number>;
+  thalas?: Record<string, number>;
+  chips?: Record<string, Chip[]>;
   hang?: boolean;
+  live?: boolean;
 }
 
-export function AnswersPanel({ order, calls, unitIn, runs, hang = false }: AnswersPanelProps) {
+export function AnswersPanel({ order, calls, unitIn, runs, thalas = {}, chips = {}, hang = false, live = false }: AnswersPanelProps) {
+  const root = useRef<HTMLDivElement>(null);
+  useMorph(root, order.join(' '), live, RESORT_MS);
+  // Jerseys already earned when the panel first appeared are drawn still; later ones pop in.
+  const earned = useRef<Record<string, number> | null>(null);
+  earned.current ??= { ...thalas };
+
   return (
-    <div class="answers-panel">
+    <div class="answers-panel" ref={root}>
       {order.map((unit, i) => {
         const call = calls[unit];
         const style = hang ? { '--dur': `${HANG_MS}ms`, '--delay': `${FIRST_PLATE_MS + i * HANG_IN_MS}ms` } : undefined;
@@ -40,13 +63,23 @@ export function AnswersPanel({ order, calls, unitIn, runs, hang = false }: Answe
             <span class="unit-top">
               {unit === unitIn ? <BatIcon class="bat" title="In" /> : null}
               <b class="unit-name">{unit}</b>
+              <span class="unit-jerseys">
+                {Array.from({ length: thalas[unit] ?? 0 }, (_, j) => (
+                  <JerseyIcon key={j} title="Thala" class={live && j >= (earned.current![unit] ?? 0) ? 'pop' : ''} />
+                ))}
+              </span>
               <span class="unit-runs">
-                <Counter value={runs[unit] ?? 0} />
+                <Counter value={runs[unit] ?? 0} animate={live} />
               </span>
             </span>
             <span class="unit-line">
               <span class="unit-said">{call ? (call.timedOut ? 'Timed out' : call.text) : ''}</span>
               {call?.drs ? <span class="drs">DRS</span> : null}
+              {(chips[unit] ?? []).map((c) => (
+                <span key={c.key} class={`chip ${c.runs > 0 ? 'up' : c.runs < 0 ? 'down' : 'zero'} ${live ? 'chip-in' : ''}`}>
+                  {runsText(c.runs)}
+                </span>
+              ))}
             </span>
           </div>
         );

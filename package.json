@@ -16,7 +16,8 @@
     "serve": "tsx src/server/index.ts",
     "dev": "vite",
     "build": "vite build",
-    "demo:over": "tsx scripts/demo.ts over"
+    "demo:over": "tsx scripts/demo.ts over",
+    "demo:test": "tsx scripts/demo.ts test"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

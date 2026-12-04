@@ -123,3 +123,11 @@
 - E2E pattern: build pages into a temp dir with Vite's `build()`, start
   the server on port 0 with a temp data dir, and press admin commands
   through `server.session.command`. The 77 s timeout runs in real time.
+- Phase 7: the game page puts Rain stops play up by itself for any undo
+  (the view's `seq` going back) and redraws scenes still under it; it
+  also holds Tea and the Super Ball a moment after the state moves on
+  (`main.tsx`). The server reveals a wave at once; the page turns its rows
+  one by one (`flipTimes` in `Over.tsx`) and derives shown totals itself.
+- E2E for late scenes: write the Test's log first with a `Session` whose
+  `now` jumps a minute per press (never busy), then start the server on
+  that data folder; only the steps under test run in real time.

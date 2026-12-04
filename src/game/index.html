@@ -131,6 +131,82 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #160508; }
 /* stage 3: the plates slide right and become the scoreboard; the scorecard drops in on the left */
 .card .answers-panel { top: 31%; right: 2.5%; }
 .card .scorecard { top: 31%; left: 2.5%; width: 59%; bottom: 7%; }
+
+/* ---------------------------------------------------------------- the reveal */
+/* Baskerville's figures are not all one width: centre each on its drum, so 10 doesn't read as 1 0 */
+.counter .strip span { text-align: center; }
+.sc-row .plate.shown { gap: 14px; }
+.sc-answer { overflow: hidden; text-overflow: ellipsis; }
+.sc-row .plate.plain.shown, .sc-row .plate.tail.shown { color: var(--cream-dim); }
+.sc-who { display: inline-flex; gap: 10px; font-size: .62em; letter-spacing: .14em; opacity: .85; }
+.sc-who i { font-style: normal; font-size: .85em; opacity: .8; }
+.sc-figure small { font-size: .7em; opacity: .75; }
+.sc-wide small { font: 11px var(--plate-font); letter-spacing: .14em; font-style: normal; color: var(--cream-faint); }
+.sc-wide { display: inline-block; color: var(--cream); }
+.o-pp { font: 700 13px var(--plate-font); letter-spacing: .18em; text-transform: uppercase; color: var(--ink); background: linear-gradient(var(--gold-light), var(--gold-deep)); padding: 4px 8px; border-radius: 2px; }
+.unit-jerseys { display: inline-flex; gap: 2px; font-size: 18px; }
+.chip { flex: none; font: 700 15px var(--plate-font); letter-spacing: 0; padding: 1px 8px; border-radius: 2px; border: 1px solid var(--gold); color: var(--gold); }
+.chip.down { border-color: var(--tail-ink); color: var(--tail-ink); }
+.chip.zero { border-color: var(--cream-dim); color: var(--cream-dim); }
+/* a chip drops onto the plate; a new Thala jersey pops in, small and quick */
+@keyframes chip-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+.chip.chip-in { animation: chip-in 300ms ease-out both; }
+@keyframes pop { 0% { transform: scale(.3); opacity: 0; } 70% { transform: scale(1.12); opacity: 1; } 100% { transform: none; } }
+.icon.jersey.pop { animation: pop 450ms ease-out both; }
+
+/* ---------------------------------------------------------------- Tea: the Powerplay */
+.pp-k { font: 13px var(--plate-font); letter-spacing: .3em; text-transform: uppercase; color: var(--gold); }
+.pp-title { top: 92px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pp-leader { font: 700 56px var(--plate-font); letter-spacing: .16em; }
+.pp-leader.level { font-size: 30px; letter-spacing: .12em; }
+.pp-sub { color: var(--cream-dim); font-size: 19px; }
+.pp-still { top: 300px; left: 40px; width: 236px; display: flex; flex-direction: column; gap: 10px; transition: opacity .5s; }
+.pp-still.gone { opacity: 0; }
+.pp-still .plate { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; min-height: 40px; }
+.pp-row { top: 290px; left: 0; right: 0; display: flex; justify-content: center; gap: 32px; }
+/* the pick turns over only when it is made in view */
+.pp-slot.pick:not(.turn) .flip { animation: none; }
+
+/* ---------------------------------------------------------------- the final */
+.final-table { top: 84px; left: 50%; transform: translateX(-50%); width: 760px; padding: 40px 28px 26px; display: flex; flex-direction: column; gap: 12px; }
+.with-series .final-table { left: 40px; transform: none; width: 740px; }
+.result { font: 700 34px var(--plate-font); letter-spacing: .06em; text-align: center; color: var(--gold); }
+.final-table .ribbon { margin: 4px 0 8px; }
+.final-row { height: 62px; box-sizing: border-box; }
+.final-row .pos { width: 34px; font-size: 22px; color: var(--cream-faint); }
+.final-row .nm { font-size: 24px; letter-spacing: .14em; }
+.final-row .jerseys { display: inline-flex; gap: 2px; font-size: 20px; flex: 1; overflow: hidden; }
+.final-row .tot { font: 700 32px var(--plate-font); letter-spacing: 0; }
+.final-row.winner { height: 92px; border-color: var(--gold); }
+.final-row.winner .pos { color: var(--gold); font-size: 30px; }
+.final-row.winner .nm { font-size: 36px; }
+.final-row.winner .jerseys { font-size: 28px; }
+.final-row.winner .tot { font-size: 48px; color: var(--gold); }
+.series-table { top: 84px; right: 40px; width: 420px; padding: 40px 20px 20px; }
+.series-name { font: 700 22px var(--plate-font); letter-spacing: .12em; }
+
+/* ---------------------------------------------------------------- the Super Ball (laid out as an over's card) */
+.super-ball .o-over { font-style: italic; }
+
+/* ---------------------------------------------------------------- Playing conditions */
+.playing-conditions .pc-scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; }
+
+/* ---------------------------------------------------------------- Rain stops play */
+.rain-cover { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: linear-gradient(var(--g-field), var(--g-field2)); animation: cover-on 400ms ease-out both; }
+.rain-cover.instant { animation: none; }
+.rain-cover.leaving { animation: cover-off 400ms ease-in both; }
+@keyframes cover-on { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cover-off { from { opacity: 1; } to { opacity: 0; } }
+.rain-cover .wm { font-size: 22px; }
+.rain-icon { font-size: 54px; color: var(--cream-dim); }
+.rain-title { font: 700 52px var(--plate-font); letter-spacing: .14em; text-transform: uppercase; }
+.rain-cover .ribbon { width: 420px; }
+.rain-line { font-size: 20px; color: var(--cream-dim); font-style: italic; }
+
+@media (prefers-reduced-motion: reduce) {
+  .chip.chip-in, .icon.jersey.pop, .rain-cover, .rain-cover.leaving { animation: none; }
+}
 </style>
 </head>
 <body>
