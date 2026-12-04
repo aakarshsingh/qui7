@@ -169,3 +169,7 @@ data/*
 !data/sample/
 !data/sample/**
 *.answers.json
+
+# Playwright output: failures and the Phase 13 screenshots (sample data only)
+test-results/
+playwright-report/

@@ -19,6 +19,8 @@
     "start": "tsx src/server/index.ts",
     "dev": "vite",
     "build": "vite build",
+    "show": "npm run build && npm run serve",
+    "show:lan": "npm run build && npm run serve:lan",
     "demo:over": "tsx scripts/demo.ts over",
     "demo:test": "tsx scripts/demo.ts test"
   },

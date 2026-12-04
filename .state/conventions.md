@@ -195,3 +195,9 @@
   branch. Leaving `source` out removes the GitHub source. Don't declare
   Railway defaults such as `restartPolicyType: 'ON_FAILURE'`: they plan as a
   change forever.
+- Phase 13: e2e redaction scans compare the game page's text with the
+  answers not yet turned or called, minus answers that also occur in the
+  set's public text, which can't be told apart. Player names are allowed only
+  in the series table on the final. Pick test player names that aren't in
+  the sample. A real-time night takes about 3 minutes; the three nights run
+  in parallel.
