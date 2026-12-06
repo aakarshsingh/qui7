@@ -4,7 +4,7 @@ The quiz driver for QUI7 FOR A REASON: a small server with two pages.
 
 - **Game** (`/game`) is the window you share on Zoom or Meet: the order of play, the question, the card, the reveal, the runs and the result.
 - **Admin** (`/admin`) is yours alone: the answer key, whose turn it is, and one Next button that always says what it will do. It opens locked, and it works on a phone.
-- **Rules** (`/rules`) explains the game to newcomers. The same text appears on the game as Playing conditions.
+- **Rules** (`/rules`) explains the game to newcomers in six slides. The same slides appear on the game as Playing conditions.
 
 A night is a **Test** of 7 **overs**, with **Tea** after over 4 and the **Powerplay** picked blind at Tea. Each over asks the teams to **Pick the XI**, and they score **runs** by rank. Ranks 8 to 11 are **the tail**; answers not on the list are **Wides**.
 
@@ -87,7 +87,7 @@ Each Railway environment has its own volume, so upload sets in each one you use.
 
 **Which window to share:** only the game window. If you share admin by mistake, it shows the lock screen until you unlock it.
 
-**The rules:** send newcomers `/rules` before the night, or show **Playing conditions** on the game from the order of play (admin's button), and Next comes back.
+**The rules:** send newcomers `/rules` before the night to click through, or show **Playing conditions** on the game from the order of play (admin's button). Next names and steps through the six slides ("Rules 2 of 6: An over"), Undo steps back one, and Next after the last comes back to the order of play.
 
 **Reloads are safe.** Either page, or the server itself, can reload mid-over: both pages come back to the same scene, the timeout resumes on the server's clock, and nothing replays.
 

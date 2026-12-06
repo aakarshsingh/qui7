@@ -248,6 +248,8 @@ export function gameView(state: GameState, seriesRows: readonly SeriesRow[] | nu
     scene: state.scene,
     /** Bad light's covers are on. (Rain stops play, a lost connection, is the page's own business.) */
     covers: state.covers,
+    /** The rules slide on show in Playing conditions (Phase 14A); null elsewhere. */
+    slide: state.scene === 'conditions' ? state.slide : null,
     units: state.units.map(({ name, kind }) => ({ name, kind })),
     series: { ...state.series, table: state.series.on && atEnd ? [...(seriesRows ?? [])] : null },
     order: state.order

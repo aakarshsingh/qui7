@@ -90,9 +90,9 @@
   forbids it; tsx, Vitest and Vite resolve extensionless). npm 12 skips
   esbuild's install script; tsx works regardless. Validator messages
   name the over and field but never print an answer.
-- Rules page `src/rules/index.html` (player-facing, added 2026-12-03 at
-  the host's request): plain words, cricket terms, no answers. Keep it in
-  step whenever a rule changes.
+- Rules (14A): six slides in `src/ui/RulesSlides.tsx`, one source for `/rules` and
+  Playing conditions (`state.slide`, `nextSlide`; titles in `RULE_SLIDES`). No answers;
+  keep them in step with any rule change. Their parent is the size container.
 - Phase 3: an over's stage (question, answers, card) is derived from
   state, never stored or set by a command. Every host action goes
   command → `decide` (checks seq, scene, turn, rules) → one event →

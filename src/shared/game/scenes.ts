@@ -8,6 +8,12 @@ import type { GameState, OverState, Scene } from './reducer';
 import { currentOver, hasWides } from './reducer';
 import { OVERS, TEA_AFTER, TOP_ORDER, XI } from '../vocab';
 
+/** The rules as slides (Phase 14A): Playing conditions on the game and /rules show them in this order. */
+export const RULE_SLIDES = ['A Test', 'An over', 'Runs', 'DRS', 'Tea and the Powerplay', 'Thalas and ties'] as const;
+
+/** How admin names a slide: "Rules 4 of 6: DRS". */
+export const slideLabel = (slide: number) => `Rules ${slide} of ${RULE_SLIDES.length}: ${RULE_SLIDES[slide - 1]}`;
+
 export type { Scene };
 
 /**
@@ -91,7 +97,7 @@ function sceneCommands(state: GameState): CommandType[] {
       return canOpen ? ['openOver', 'showConditions'] : ['showConditions'];
     }
     case 'conditions':
-      return ['hideConditions'];
+      return (state.slide ?? 1) < RULE_SLIDES.length ? ['nextSlide', 'hideConditions'] : ['hideConditions'];
     case 'over': {
       const over = currentOver(state)!;
       const stage = overStage(over);
@@ -142,8 +148,12 @@ export function nextAction(state: GameState): NextAction | null {
       return { command: 'toss', label: 'Toss for the batting order' };
     case 'board':
       return { command: 'openOver', label: `Start over ${state.overs.length + 1}` };
-    case 'conditions':
-      return { command: 'hideConditions', label: 'Back to the order of play' };
+    case 'conditions': {
+      const slide = state.slide ?? 1;
+      return slide < RULE_SLIDES.length
+        ? { command: 'nextSlide', label: slideLabel(slide + 1) }
+        : { command: 'hideConditions', label: 'Back to the order of play' };
+    }
     case 'over': {
       const over = currentOver(state)!;
       const stage = overStage(over);
@@ -207,6 +217,8 @@ export function undoLabel(state: GameState): string | null {
       return 'The toss';
     case 'conditionsShown':
       return 'Playing conditions';
+    case 'slideShown':
+      return slideLabel(e.slide);
     case 'conditionsHidden':
       return 'Back to the order of play';
     case 'overOpened':

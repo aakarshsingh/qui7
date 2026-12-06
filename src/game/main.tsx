@@ -60,8 +60,10 @@ function hold(scene: 'tea' | 'superBall' | null, ms = 0) {
 }
 
 function onView(v: GameView, isLive: boolean) {
-  const undo = isLive && lastSeq >= 0 && v.seq < lastSeq && v.scene !== 'setup';
+  const back = isLive && lastSeq >= 0 && v.seq < lastSeq && v.scene !== 'setup';
   const from = lastScene;
+  // Stepping back a rules slide takes nothing back: no Third umpire, the earlier slide just hangs in (Phase 14A).
+  const undo = back && !(from === 'conditions' && v.scene === 'conditions');
   lastSeq = v.seq;
   lastScene = v.scene;
   batch(() => {
@@ -145,7 +147,7 @@ function Scene() {
     case 'board':
       return <OrderOfPlay key={k} view={v} />;
     case 'conditions':
-      return <PlayingConditions key={k} />;
+      return <PlayingConditions key={k} slide={v.slide ?? 1} live={isLive} />;
     case 'over':
       return <Over key={`${k}-${v.over!.n}`} view={v} live={isLive} />;
     case 'tea':

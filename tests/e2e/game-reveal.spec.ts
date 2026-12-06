@@ -15,7 +15,7 @@ import { Session } from '../../src/server/session';
 import { SetLibrary } from '../../src/server/sets';
 import type { Command } from '../../src/shared/game/commands';
 import { currentOver, tallies, type GameState } from '../../src/shared/game/reducer';
-import { nextAction } from '../../src/shared/game/scenes';
+import { nextAction, RULE_SLIDES } from '../../src/shared/game/scenes';
 import { batchBusyMs, CARD_BUSY_MS, FLIP_MS, ROLL_MAX_MS } from '../../src/shared/motion';
 import { standings } from '../../src/shared/scoring';
 
@@ -340,7 +340,7 @@ test('A level final: the Super Ball, then a Tied Test', async ({ page }) => {
   await expect(page.locator('[data-scene="final"] .result')).toHaveText('Tied Test', { timeout: 8_000 });
 });
 
-test('Rules: /rules and Playing conditions say the same, offline, with no answers', async ({ page }) => {
+test('Rules: the same six slides in Playing conditions and on /rules, offline, with no answers', async ({ page }) => {
   const { server, send } = await serve((send) => setUp(send));
   const outside: string[] = [];
   page.on('request', (r) => {
@@ -355,11 +355,22 @@ test('Rules: /rules and Playing conditions say the same, offline, with no answer
   send({ type: 'coversOff' });
   await expect(page.locator('.rain-cover')).toHaveCount(0);
 
+  // On the game: the host steps through the slides with Next, then back to the board.
   send({ type: 'showConditions' });
-  await expect(page.locator('[data-scene="conditions"] .rules')).toBeVisible();
-  const card = await page.locator('[data-scene="conditions"] .rules h2').allTextContents();
-  const cardText = (await page.locator('[data-scene="conditions"]').textContent())!;
+  const onGame: string[] = [];
+  for (let n = 1; n <= RULE_SLIDES.length; n += 1) {
+    const slide = page.locator(`[data-scene="conditions"] .slide[data-slide="${n}"]`);
+    await expect(slide).toBeVisible();
+    await expect(slide.locator('.slide-title')).toHaveText(RULE_SLIDES[n - 1]!);
+    onGame.push((await slide.textContent())!);
+    if (n < RULE_SLIDES.length) send({ type: 'nextSlide' });
+  }
+  expect(onGame[1], 'the over slide warns about Timed out').toContain('Timed out');
+  send({ type: 'hideConditions' });
+  await expect(page.locator('[data-scene="board"]')).toBeVisible();
 
+  // On /rules: the same slides, with Back, Next and the arrow keys, on a laptop and a phone.
+  const onPage: string[] = [];
   for (const size of [
     { width: 1280, height: 720 },
     { width: 390, height: 844 },
@@ -367,17 +378,29 @@ test('Rules: /rules and Playing conditions say the same, offline, with no answer
     await page.setViewportSize(size);
     await page.goto(`${server.url}/rules`);
     await page.evaluate(() => document.fonts.ready);
-    await expect(page.locator('.rules h2')).toHaveCount(card.length);
-    expect(await page.locator('.rules h2').allTextContents()).toEqual(card);
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(overflow, `no sideways scroll at ${size.width}px`).toBeLessThanOrEqual(0);
+    const back = page.getByRole('button', { name: 'Back' });
+    const next = page.getByRole('button', { name: 'Next' });
+    await expect(back).toBeDisabled();
+    for (let n = 1; n <= RULE_SLIDES.length; n += 1) {
+      const slide = page.locator(`.slide[data-slide="${n}"]`);
+      await expect(slide).toBeVisible();
+      expect((await slide.textContent())!, `/rules slide ${n} matches the game`).toBe(onGame[n - 1]);
+      if (size.width === 390) onPage.push((await page.locator('body').textContent())!);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, `no sideways scroll at ${size.width}px, slide ${n}`).toBeLessThanOrEqual(0);
+      if (n < RULE_SLIDES.length) await next.click();
+    }
+    await expect(next).toBeDisabled();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('.slide[data-slide="5"]')).toBeVisible();
+    await back.click();
+    await expect(page.locator('.slide[data-slide="4"]')).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.slide[data-slide="5"]')).toBeVisible();
     expect(await page.evaluate(() => document.fonts.check('16px "Libre Baskerville"'))).toBe(true);
   }
-  expect(card.length).toBe(9);
-  const pageText = (await page.locator('body').textContent())!;
   for (const answer of ANSWERS) {
-    expect(pageText).not.toContain(answer);
-    expect(cardText).not.toContain(answer);
+    for (const text of [...onGame, ...onPage]) expect(text).not.toContain(answer);
   }
   expect(outside).toEqual([]);
 });

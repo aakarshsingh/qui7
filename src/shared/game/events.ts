@@ -26,6 +26,8 @@ export type GameEvent =
   | { type: 'tossed'; seed: number }
   | { type: 'conditionsShown' }
   | { type: 'conditionsHidden' }
+  /** Playing conditions moved on to this slide (Phase 14A). */
+  | { type: 'slideShown'; slide: number }
   // an over
   | { type: 'overOpened' }
   | { type: 'timeoutPlayed'; at: number }

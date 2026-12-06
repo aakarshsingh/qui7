@@ -21,6 +21,7 @@ export type Command =
   | Cmd<'toss'>
   | Cmd<'showConditions'>
   | Cmd<'hideConditions'>
+  | Cmd<'nextSlide'>
   | Cmd<'openOver'>
   | Cmd<'timeoutPlay'>
   | Cmd<'timeoutPause'>
@@ -106,6 +107,8 @@ export function decide(state: GameState, command: Command, env: Env): Decision {
       return accept({ type: 'conditionsShown' });
     case 'hideConditions':
       return accept({ type: 'conditionsHidden' });
+    case 'nextSlide':
+      return accept({ type: 'slideShown', slide: (state.slide ?? 1) + 1 });
     case 'openOver':
       return accept({ type: 'overOpened' });
 

@@ -5,10 +5,29 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How QUI7 works</title>
 <style>
-/* The page frame only; the rules bring their own styles (src/ui/Rules.tsx). */
+/* The page frame: wordmark, the slide, Back and Next. The slides bring their own styles (src/ui/RulesSlides.tsx). */
 html { background: #2a0b11; }
 body { margin: 0; }
-.rules-page { display: block; min-height: 100vh; background-attachment: fixed; }
+.rules-page { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; background-attachment: fixed; }
+.rp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 18px 64px 14px; }
+.wm { font: 700 19px var(--plate-font); letter-spacing: .2em; }
+.wm i { font-style: normal; color: var(--gold); }
+.rp-how { font: 700 14px/1 var(--plate-font); letter-spacing: .24em; text-transform: uppercase; color: var(--cream-dim); }
+.rp-slide { flex: 1; width: 100%; max-width: 1280px; margin: 0 auto; overflow-x: clip; }
+.rp-nav { display: flex; align-items: center; justify-content: center; gap: 28px; padding: 14px 16px 28px; }
+.rp-nav button { min-width: 120px; min-height: 48px; font: 700 18px var(--plate-font); letter-spacing: .1em; color: var(--cream); background: var(--plate); border: 1px solid var(--gold-dim); border-radius: 4px; cursor: pointer; }
+.rp-nav button.next { color: var(--ink); background: linear-gradient(var(--gold-light), var(--gold-deep)); border-color: var(--gold-edge); }
+.rp-nav button:disabled { opacity: .35; cursor: default; }
+.rp-dots { display: flex; gap: 10px; }
+.rp-dots span { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--gold-dim); }
+.rp-dots span.on { background: var(--gold); border-color: var(--gold); }
+@media (max-width: 640px) {
+  .rp-head { padding: 14px 16px 10px; }
+  .wm { font-size: 15px; letter-spacing: .14em; }
+  .rp-how { font-size: 11px; letter-spacing: .16em; }
+  .rp-nav { gap: 14px; position: sticky; bottom: 0; background: linear-gradient(transparent, #2a0b11 30%); padding-bottom: 18px; }
+  .rp-nav button { min-width: 96px; }
+}
 </style>
 </head>
 <body>

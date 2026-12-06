@@ -472,16 +472,38 @@ test('a level final runs the Super Ball from admin; close of play writes history
   expect(history[0]!.outcome).toEqual({ kind: 'win', winner: a, margin: 0, by: 'superBall' });
 });
 
-test('Playing conditions from the order of play, and back with Next', async ({ page }) => {
+test('Playing conditions: Next steps through the slides and back; Undo steps back a slide with no Third umpire', async ({ page, context }) => {
   const { server, state } = await serve((send) => setUp(send, TWO));
+  const game = await context.newPage();
+  await game.goto(`${server.url}/game/`);
   await openAdmin(page, server.url);
   await page.getByRole('button', { name: 'Show Playing conditions' }).click();
   await expect.poll(() => state().scene).toBe('conditions');
+  await expect(game.locator('.slide[data-slide="1"]')).toBeVisible();
   const next = page.locator('.control-bar .next');
+  const undo = page.locator('.control-bar').getByRole('button', { name: /^Undo/ });
+  for (const label of ['Rules 2 of 6: An over', 'Rules 3 of 6: Runs']) {
+    await expect(next).toHaveText(label);
+    await next.click();
+  }
+  await expect.poll(() => state().slide).toBe(3);
+  await expect(game.locator('.slide[data-slide="3"]')).toBeVisible();
+  await expect(undo).toContainText('Rules 3 of 6: Runs');
+  await undo.click();
+  await expect.poll(() => state().slide).toBe(2);
+  await expect(game.locator('.slide[data-slide="2"]')).toBeVisible();
+  await expect(game.locator('.rain-cover')).toHaveCount(0);
+  await game.waitForTimeout(300);
+  await expect(game.locator('.rain-cover'), 'no Third umpire between slides').toHaveCount(0);
+  for (const label of ['Rules 3 of 6: Runs', 'Rules 4 of 6: DRS', 'Rules 5 of 6: Tea and the Powerplay', 'Rules 6 of 6: Thalas and ties']) {
+    await expect(next).toHaveText(label);
+    await next.click();
+  }
   await expect(next).toHaveText('Back to the order of play');
   await next.click();
   await expect.poll(() => state().scene).toBe('board');
   await expect(next).toHaveText('Start over 1');
+  await expect(game.locator('[data-scene="board"]')).toBeVisible();
 });
 
 test('Bad light: the covers between overs, Resume play once as Next; the clock pause in the timeout; Undo names its step', async ({ page }) => {

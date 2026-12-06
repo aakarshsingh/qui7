@@ -16,7 +16,7 @@ import { SetLibrary } from '../../src/server/sets';
 import { Store } from '../../src/server/store';
 import type { Command } from '../../src/shared/game/commands';
 import { currentOver, type GameState } from '../../src/shared/game/reducer';
-import { nextAction } from '../../src/shared/game/scenes';
+import { nextAction, RULE_SLIDES } from '../../src/shared/game/scenes';
 
 type Body = Command extends infer C ? (C extends Command ? Omit<C, 'seq'> : never) : never;
 type Send = (body: Body) => void;
@@ -111,11 +111,18 @@ const SCENES: Record<string, (send: Send, state: () => GameState) => void> = {
     setUp(send);
     send({ type: 'toss' });
   },
-  '04-playing-conditions': (send) => {
-    setUp(send);
-    send({ type: 'toss' });
-    send({ type: 'showConditions' });
-  },
+  // Playing conditions: one scene per rules slide (Phase 14A).
+  ...Object.fromEntries(
+    RULE_SLIDES.map((_, i) => [
+      `04-rules-${i + 1}`,
+      (send: Send) => {
+        setUp(send);
+        send({ type: 'toss' });
+        send({ type: 'showConditions' });
+        for (let n = 1; n <= i; n += 1) send({ type: 'nextSlide' });
+      },
+    ]),
+  ),
   '05-over-question': (send) => {
     setUp(send);
     send({ type: 'toss' });
@@ -220,17 +227,23 @@ for (const [name, script] of Object.entries(SCENES)) {
 }
 
 test('screens: /rules', async ({ browser }) => {
+  test.setTimeout(120_000); // 6 slides at 3 sizes, each waiting for its pieces to hang in
   for (const size of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 }, { width: 390, height: 844 }]) {
     const page = await browser.newPage({ viewport: size });
     const server = servers[0] ?? (await serve(() => {}));
     await page.goto(`${server.url}/rules/`);
-    await expect(page.locator('.rules h2').first()).toBeVisible();
-    const text = await page.evaluate(() => document.body.textContent ?? '');
     const answers = [...Object.values<any>(sample.questions).flatMap((q) => [...q.ranks, ...q.nearMisses]), ...sample.superBall.ranks]
       .map((r) => r.answer)
       .filter((a) => !PUBLIC_TEXT.includes(a));
-    expect(answers.filter((a) => text.includes(a))).toEqual([]);
-    await page.screenshot({ path: join(SHOTS, `rules-${size.width}.png`), fullPage: true });
+    for (let n = 1; n <= RULE_SLIDES.length; n += 1) {
+      await expect(page.locator(`.slide[data-slide="${n}"]`)).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(2_500); // the pieces hang in, one after another
+      const text = await page.evaluate(() => document.body.textContent ?? '');
+      expect(answers.filter((a) => text.includes(a))).toEqual([]);
+      await page.screenshot({ path: join(SHOTS, `rules-${n}-${size.width}.png`), fullPage: true });
+      if (n < RULE_SLIDES.length) await page.getByRole('button', { name: 'Next' }).click();
+    }
     await page.close();
   }
 });

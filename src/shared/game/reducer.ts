@@ -78,6 +78,8 @@ export interface GameState {
   scene: Scene;
   /** Bad light's covers are on the game; only Resume play gets through. */
   covers: boolean;
+  /** The rules slide on show in Playing conditions, 1 to 6; null outside it (Phase 14A). */
+  slide: number | null;
   /** The last event applied, so Undo can say what it will undo; null at the start. */
   last: GameEvent | null;
   setId: string | null;
@@ -99,6 +101,7 @@ export const initialState = (): GameState => ({
   seq: 0,
   scene: 'setup',
   covers: false,
+  slide: null,
   last: null,
   setId: null,
   set: null,
@@ -177,9 +180,11 @@ function apply(state: GameState, event: GameEvent): GameState {
     case 'tossed':
       return { ...state, scene: 'board', toss: tossOrder(state.units.map((u) => u.name), event.seed) };
     case 'conditionsShown':
-      return { ...state, scene: 'conditions' };
+      return { ...state, scene: 'conditions', slide: 1 };
+    case 'slideShown':
+      return { ...state, slide: event.slide };
     case 'conditionsHidden':
-      return { ...state, scene: 'board' };
+      return { ...state, scene: 'board', slide: null };
 
     case 'overOpened': {
       const n = state.overs.length + 1;

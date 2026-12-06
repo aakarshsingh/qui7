@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { decide, type Command } from '../../src/shared/game/commands';
 import type { GameEvent } from '../../src/shared/game/events';
 import { currentOver, initialState, reduce, replay, tallies, type GameState } from '../../src/shared/game/reducer';
-import { allowedCommands, nextAction, undoLabel } from '../../src/shared/game/scenes';
+import { allowedCommands, nextAction, RULE_SLIDES, undoLabel } from '../../src/shared/game/scenes';
 import { QuestionSetSchema, type QuestionSet } from '../../src/shared/schema';
 
 // ---------------------------------------------------------------- driver
@@ -458,6 +458,62 @@ describe("Bad light: the host's one pause", () => {
     const old = [...d.events, { type: 'rainStarted' } as GameEvent];
     expect(replay(old).covers).toBe(true);
     expect(replay([...old, { type: 'rainEnded' } as GameEvent]).covers).toBe(false);
+  });
+});
+
+describe('Playing conditions as slides (Phase 14A)', () => {
+  it('has six slides, starting with a Test', () => {
+    expect(RULE_SLIDES).toEqual(['A Test', 'An over', 'Runs', 'DRS', 'Tea and the Powerplay', 'Thalas and ties']);
+  });
+
+  it('opens on slide 1; Next names the slide it goes to, then goes back to the order of play', () => {
+    const d = new Driver().setup(['GULLIES', 'YORKERS']);
+    expect(d.state.slide).toBeNull();
+    d.send({ type: 'showConditions' });
+    expect(d.state.scene).toBe('conditions');
+    expect(d.state.slide).toBe(1);
+    const labels: string[] = [];
+    while (nextAction(d.state)!.command === 'nextSlide') {
+      labels.push(nextAction(d.state)!.label);
+      d.send({ type: 'nextSlide' });
+    }
+    expect(labels).toEqual([
+      'Rules 2 of 6: An over',
+      'Rules 3 of 6: Runs',
+      'Rules 4 of 6: DRS',
+      'Rules 5 of 6: Tea and the Powerplay',
+      'Rules 6 of 6: Thalas and ties',
+    ]);
+    expect(d.state.slide).toBe(6);
+    expect(d.try({ type: 'nextSlide' }).ok).toBe(false);
+    expect(nextAction(d.state)).toEqual({ command: 'hideConditions', label: 'Back to the order of play' });
+    d.send({ type: 'hideConditions' });
+    expect(d.state.scene).toBe('board');
+    expect(d.state.slide).toBeNull();
+  });
+
+  it('lets the host leave from any slide, and only from the slides', () => {
+    const d = new Driver().setup(['GULLIES', 'YORKERS']);
+    expect(d.try({ type: 'nextSlide' }).ok).toBe(false);
+    d.send({ type: 'showConditions' }).send({ type: 'nextSlide' });
+    expect(allowedCommands(d.state)).toEqual(expect.arrayContaining(['nextSlide', 'hideConditions']));
+    d.send({ type: 'hideConditions' });
+    expect(d.state.scene).toBe('board');
+  });
+
+  it('Undo steps back a slide and names it', () => {
+    const d = new Driver().setup(['GULLIES', 'YORKERS']);
+    d.send({ type: 'showConditions' }).send({ type: 'nextSlide' }).send({ type: 'nextSlide' });
+    expect(undoLabel(d.state)).toBe('Rules 3 of 6: Runs');
+    const back = replay(d.events.slice(0, -1));
+    expect(back.scene).toBe('conditions');
+    expect(back.slide).toBe(2);
+    expect(replay(d.events)).toEqual(d.state);
+  });
+
+  it("opens an old log's Playing conditions on slide 1", () => {
+    const d = new Driver().setup(['GULLIES', 'YORKERS']);
+    expect(replay([...d.events, { type: 'conditionsShown' }]).slide).toBe(1);
   });
 });
 
