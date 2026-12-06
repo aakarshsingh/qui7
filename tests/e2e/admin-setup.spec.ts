@@ -15,6 +15,7 @@ import { SetLibrary } from '../../src/server/sets';
 import { Store, type HistoryTest } from '../../src/server/store';
 import type { Command } from '../../src/shared/game/commands';
 import { currentOver, type GameState } from '../../src/shared/game/reducer';
+import { nextAction } from '../../src/shared/game/scenes';
 import { OVERS, TEA_AFTER } from '../../src/shared/vocab';
 
 type Body = Command extends infer C ? (C extends Command ? Omit<C, 'seq'> : never) : never;
@@ -98,9 +99,9 @@ function toFinal(send: Send, state: () => GameState) {
       const rank = unit === 'GULLIES' ? 1 : 2;
       send({ type: 'lockAnswer', unit, text: q.ranks[rank - 1]!.answer, rank, drs: false });
     }
-    send({ type: 'lightUp' });
-    for (const wave of [1, 2, 3] as const) send({ type: 'revealWave', wave });
-    send({ type: 'showWides' });
+    // Next through the reveal: the batches, then the Wides if there are any.
+    while (nextAction(state())!.command === 'revealBatch') send({ type: 'revealBatch' });
+    if (nextAction(state())!.command === 'showWides') send({ type: 'showWides' });
     send({ type: 'closeOver' });
   }
 }

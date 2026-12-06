@@ -16,6 +16,7 @@ import { SetLibrary } from '../../src/server/sets';
 import { Store } from '../../src/server/store';
 import type { Command } from '../../src/shared/game/commands';
 import { currentOver, type GameState } from '../../src/shared/game/reducer';
+import { nextAction } from '../../src/shared/game/scenes';
 
 type Body = Command extends infer C ? (C extends Command ? Omit<C, 'seq'> : never) : never;
 type Send = (body: Body) => void;
@@ -80,9 +81,9 @@ function playOver(send: Send, state: () => GameState, rank: (n: number, position
     const r = rank(over.n, i);
     send({ type: 'lockAnswer', unit, text: r === null ? 'Zzqx' : sample.questions[over.theme].ranks[r - 1].answer, rank: r, drs: false });
   });
-  send({ type: 'lightUp' });
-  for (const wave of [1, 2, 3]) send({ type: 'revealWave', wave });
-  send({ type: 'showWides' });
+  // Next through the reveal: the batches, then the Wides if there are any.
+  while (nextAction(state())!.command === 'revealBatch') send({ type: 'revealBatch' });
+  if (nextAction(state())!.command === 'showWides') send({ type: 'showWides' });
   send({ type: 'closeOver' });
 }
 
@@ -143,9 +144,7 @@ const SCENES: Record<string, (send: Send, state: () => GameState) => void> = {
     send({ type: 'timeoutEnd' });
     const over = currentOver(state())!;
     over.order.forEach((unit, i) => send({ type: 'lockAnswer', unit, text: sample.questions[over.theme].ranks[i * 3].answer, rank: i * 3 + 1, drs: false }));
-    send({ type: 'lightUp' });
-    send({ type: 'revealWave', wave: 1 });
-    send({ type: 'revealWave', wave: 2 });
+    while (currentOver(state())!.revealed < 7) send({ type: 'revealBatch' }); // 1 · 2–4 · 5–7
   },
   '09-tea': (send, state) => toTea(send, state),
   '10-powerplay-over': (send, state) => {
@@ -162,11 +161,11 @@ const SCENES: Record<string, (send: Send, state: () => GameState) => void> = {
     toFinal(send, state, level);
     send({ type: 'startSuperBall' });
   },
-  '14-rain-stops-play': (send) => {
+  '14-bad-light': (send) => {
     setUp(send);
     send({ type: 'toss' });
     send({ type: 'openOver' });
-    send({ type: 'rainStart' });
+    send({ type: 'coversOn' });
   },
 };
 

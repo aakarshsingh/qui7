@@ -85,9 +85,17 @@ function ranked<T>(rows: readonly T[], keys: ((row: T) => number)[]): (T & { pos
   });
 }
 
-/** The scoreboard: runs, then Thalas. */
-export const standings = <T extends Tally>(tallies: readonly T[]) =>
-  ranked(tallies, [(t) => t.runs, (t) => t.thalas]);
+/**
+ * The scoreboard: runs, then Thalas. A Super Ball winner (level with others
+ * on both) goes first, alone on 1; the rest follow from 2.
+ */
+export function standings<T extends Tally>(tallies: readonly T[], superBallWinner?: string): (T & { position: number })[] {
+  const byRuns = (rows: readonly T[]) => ranked(rows, [(t) => t.runs, (t) => t.thalas]);
+  const winner = superBallWinner === undefined ? undefined : tallies.find((t) => t.name === superBallWinner);
+  if (!winner) return byRuns(tallies);
+  const rest = byRuns(tallies.filter((t) => t !== winner)).map((row) => ({ ...row, position: row.position + 1 }));
+  return [{ ...winner, position: 1 }, ...rest];
+}
 
 /** The units level at the top on every key, in input order. */
 function top<T>(rows: readonly T[], key: (row: T) => number): T[] {

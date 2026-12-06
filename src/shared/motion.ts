@@ -6,14 +6,15 @@
 
 /** Rows flip one at a time within a wave. */
 export const ROW_INTERVAL_MS = 650;
-/** The automatic hold before row 7 (the Thala beat) and before row 8 (the tail). */
-export const HOLD_BEFORE_SEVEN_MS = 3_000;
-export const HOLD_BEFORE_EIGHT_MS = 3_000;
 /** A runs counter rolls one step at a time; this caps a whole roll. */
 export const ROLL_STEP_MS = 55;
 export const ROLL_MAX_MS = 1_200;
 /** Lamps warm up like bulbs. */
 export const LAMP_WARM_MS = 900;
+/** The lamps light top to bottom: the last one starts this share of a warm-up after the first. */
+export const LAMP_SPREAD = 0.3;
+/** All of an over's lamps, from the first warming to the last lit. */
+export const LAMPS_MS = Math.round(LAMP_WARM_MS * (1 + LAMP_SPREAD));
 /** Powerplay plates flip to show their themes. */
 export const FLIP_MS = 700;
 /** Split-flap board when setting the order of play. */
@@ -25,15 +26,23 @@ export const FLAP_SETTLE_MS = 2_400;
 export const SCATTER_MS = 900;
 /** Stage 2: each unit plate hangs in after the one before. */
 export const HANG_IN_MS = 420;
-/** Stage 2 → 3: the beat after the last lock, then the morph into the card. */
-export const CARD_BEAT_MS = 1_500;
+/**
+ * Stage 2 → 3: the beat after the last lock (about 1 s, the host's call), the
+ * morph into the card, then the called rows light up by themselves (pivot 4).
+ */
+export const CARD_BEAT_MS = 1_000;
 export const CARD_MORPH_MS = 1_200;
-export const CARD_BUSY_MS = CARD_BEAT_MS + CARD_MORPH_MS;
+/** From the card's arrival until its last row has hung (the scorecard: 500 ms, then 12 rows 70 ms apart, each 700 ms). */
+export const CARD_SETTLE_MS = 2_100;
+/** The last lock to the last lamp: the beat, the card settling, then the lamps top to bottom. */
+export const CARD_BUSY_MS = CARD_BEAT_MS + CARD_SETTLE_MS + LAMPS_MS;
 
-const ROWS_IN_WAVE = { 1: 3, 2: 4, 3: 4 } as const;
+/** How long a reveal batch takes on screen: its rows one at a time, then the last roll. */
+export function batchBusyMs(rows: number): number {
+  return rows * ROW_INTERVAL_MS + ROLL_MAX_MS;
+}
 
-/** How long a reveal wave takes on screen, holds and the last roll included. */
+/** Older logs only: a fixed wave's time (the server can still meet one in a log, never live). */
 export function waveBusyMs(wave: 1 | 2 | 3): number {
-  const hold = wave === 2 ? HOLD_BEFORE_SEVEN_MS : wave === 3 ? HOLD_BEFORE_EIGHT_MS : 0;
-  return ROWS_IN_WAVE[wave] * ROW_INTERVAL_MS + hold + ROLL_MAX_MS;
+  return batchBusyMs(wave === 1 ? 3 : 4);
 }

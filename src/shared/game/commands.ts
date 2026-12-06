@@ -9,7 +9,7 @@ import { canCallDrs } from '../scoring';
 import { MAX_UNITS, MIN_UNITS, UNIT_NAME_MAX, isUnitName } from '../vocab';
 import type { GameEvent, UnitInfo } from './events';
 import { callsOf, currentOver, type GameState } from './reducer';
-import { allowedCommands, unitIn } from './scenes';
+import { allowedCommands, nextStop, unitIn } from './scenes';
 
 type Cmd<T extends string, Body = object> = { type: T; seq: number } & Body;
 
@@ -29,7 +29,10 @@ export type Command =
   | Cmd<'timeOut', { unit: string }>
   | Cmd<'fixLock', { unit: string; text: string; rank: number | null; drs: boolean }>
   | Cmd<'lightUp'>
+  /** Older pages only: refused now that the reveal runs in batches (pivot 4). */
   | Cmd<'revealWave', { wave: number }>
+  /** The next batch of rows, to the next stop (`nextStop`). */
+  | Cmd<'revealBatch'>
   | Cmd<'showWides'>
   | Cmd<'closeOver'>
   | Cmd<'teaToss'>
@@ -38,8 +41,8 @@ export type Command =
   | Cmd<'startSuperBall'>
   | Cmd<'revealSuperBall'>
   | Cmd<'closePlay'>
-  | Cmd<'rainStart'>
-  | Cmd<'rainEnd'>;
+  | Cmd<'coversOn'>
+  | Cmd<'coversOff'>;
 
 export type CommandType = Command['type'];
 
@@ -153,6 +156,8 @@ export function decide(state: GameState, command: Command, env: Env): Decision {
       if (command.wave !== due) return reject(`wave ${due} comes next`);
       return accept({ type: 'waveRevealed', wave: due });
     }
+    case 'revealBatch':
+      return accept({ type: 'rowsRevealed', from: over!.revealed + 1, to: nextStop(over!) });
     case 'showWides':
       return accept({ type: 'widesShown' });
     case 'closeOver':
@@ -173,9 +178,9 @@ export function decide(state: GameState, command: Command, env: Env): Decision {
     case 'closePlay':
       return accept({ type: 'playClosed' });
 
-    case 'rainStart':
-      return accept({ type: 'rainStarted' });
-    case 'rainEnd':
-      return accept({ type: 'rainEnded' });
+    case 'coversOn':
+      return accept({ type: 'badLightCalled' });
+    case 'coversOff':
+      return accept({ type: 'playResumed' });
   }
 }

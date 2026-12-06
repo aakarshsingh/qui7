@@ -1,15 +1,20 @@
 /**
  * The answer entry for the unit in, or for fixing a lock-in. Type the team's
  * words and pick from the suggestions (ranks 1–11 and near misses, by answer
- * or alias), or drag a row from the key (on a phone, tap it). DRS is ticked
- * in the same entry, and a private note says what the call will score. Enter
- * (the phone keyboard's Go) locks it; nothing reaches the game before then. Timed out (−2) needs a second press, so it
- * can't be hit by accident.
+ * or alias), or click, tap or drag a row from the key. Once picked, the
+ * suggestions fold away (the note says the rank and runs); typing opens them
+ * again. Nothing is chosen from fewer than two letters unless it matches
+ * exactly. DRS is ticked in the same entry, or "DRS used" says it's spent, and
+ * a private note says what the call will score. Enter (the phone keyboard's
+ * Go) locks it; nothing reaches the game before then. Timed out (−2) needs a
+ * second press, so it can't be hit by accident. Beside the unit in, admin's
+ * own count of their time at the crease.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { serverNow } from '../client/socket';
 import type { CommandType } from '../shared/game/commands';
 import { resultOf } from '../shared/game/reducer';
-import { suggest, WIDE_OPTION, type Suggestion } from '../shared/match';
+import { fold, suggest, WIDE_OPTION, type Suggestion } from '../shared/match';
 import { runsFor } from '../shared/scoring';
 import { THALA_RANK, TOP_ORDER, XI } from '../shared/vocab';
 import { RANK_TYPE, signed, type KeyList } from './AnswerKey';
@@ -17,6 +22,15 @@ import type { Press } from './ControlBar';
 
 /** An armed Timed out stands down after this long. */
 const ARM_MS = 4_000;
+
+/** Letters needed before the top suggestion is chosen by itself (an exact match needs fewer). */
+const PICK_FROM = 2;
+
+/** A touch screen taps the key; a laptop clicks or drags it. */
+const PLACEHOLDER =
+  typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+    ? 'Type it, or tap the key'
+    : 'Type it, or click or drag from the key';
 
 const same = (a: Suggestion, b: Suggestion) =>
   a.kind === b.kind && (a.kind === 'wide' || a.rank === (b as Exclude<Suggestion, { kind: 'wide' }>).rank);
@@ -45,6 +59,21 @@ function worth(s: Suggestion, drs: boolean, powerplay: boolean): string {
   return `Rank ${s.rank}: ${saved}`;
 }
 
+/** Admin's count of the unit's time at the crease, m:ss on the server's clock. */
+function Crease({ since }: { since: number }) {
+  const [now, setNow] = useState(serverNow);
+  useEffect(() => {
+    const t = setInterval(() => setNow(serverNow()), 250);
+    return () => clearInterval(t);
+  }, []);
+  const s = Math.max(0, Math.floor((now - since) / 1000));
+  return (
+    <span class="crease" title="Time at the crease: only you see this">
+      {Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}
+    </span>
+  );
+}
+
 export interface EntryProps {
   unit: string;
   list: KeyList;
@@ -56,14 +85,18 @@ export interface EntryProps {
   fix?: { text: string; rank: number | null; drs: boolean; cancel: () => void };
   /** Which commands the server allows now. */
   allowed: readonly CommandType[];
-  /** The last key row tapped; a new tap fills the entry, one from before it opened doesn't. */
+  /** The last key row clicked or tapped; a new one fills the entry, one from before it opened doesn't. */
   tapped?: { rank: number; n: number } | null;
+  /** Server time the unit's turn began, for the crease count; none for a fix. */
+  since?: number | null;
 }
 
-export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, allowed, tapped = null }: EntryProps) {
+export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, allowed, tapped = null, since = null }: EntryProps) {
   const [text, setText] = useState(fix?.text ?? '');
+  /** The picked suggestion; while set, the list is folded away. */
   const [chosen, setChosen] = useState<Suggestion | null>(fix ? forRank(list, fix.rank) : null);
-  const [highlight, setHighlight] = useState(0);
+  /** A suggestion moved to with the arrow keys; null leaves it to the rules below. */
+  const [highlight, setHighlight] = useState<number | null>(null);
   const [drs, setDrs] = useState(fix?.drs ?? false);
   const [armed, setArmed] = useState(false);
   const [over, setOver] = useState(false);
@@ -77,20 +110,24 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
     return () => clearTimeout(t);
   }, [armed]);
 
-  const found = suggest(text, list);
-  const options = chosen && !found.some((s) => same(s, chosen)) ? [chosen, ...found] : found;
-  const selected = chosen ?? options[Math.min(highlight, options.length - 1)]!;
+  const q = fold(text);
+  const options = chosen ? [] : suggest(text, list);
+  const exact = [...list.ranks, ...list.nearMisses].some((e) => [e.answer, ...e.aliases].some((name) => fold(name) === q));
+  // Nothing is chosen by itself from an empty box or one letter, unless it matches exactly.
+  const at = highlight ?? (q.length >= PICK_FROM || (q !== '' && exact) ? 0 : null);
+  const selected = chosen ?? (at === null ? null : options[Math.min(at, options.length - 1)]!);
   const command: CommandType = fix ? 'fixLock' : 'lockAnswer';
-  const canLock = text.trim() !== '' && allowed.includes(command);
+  const canLock = selected !== null && text.trim() !== '' && allowed.includes(command);
   const out = signed(runsFor({ result: { kind: 'timedOut' }, drs: false }, { powerplay }));
 
   const type = (value: string) => {
     setText(value);
     setChosen(null);
-    setHighlight(0);
+    setHighlight(null);
   };
   const pick = (s: Suggestion) => {
     setChosen(s);
+    setHighlight(null);
     if (s.kind !== 'wide') setText(s.answer);
     box.current?.focus();
   };
@@ -100,6 +137,7 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
     if (s.kind === 'wide') return;
     setText(s.answer);
     setChosen(s);
+    setHighlight(null);
     box.current?.focus();
   };
   useEffect(() => {
@@ -109,10 +147,17 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
   }, [tapped?.n]);
 
   const lock = () => {
-    if (!canLock) return;
+    if (!canLock || !selected) return;
     const rank = rankOf(selected);
     const words = selected.kind === 'wide' ? text.trim() : selected.answer;
-    press({ type: command, unit, text: words, rank, drs: drsAllowed === null ? false : drs });
+    const withDrs = drsAllowed === null ? false : drs;
+    // A fix that changes nothing just closes: the call stands as it was.
+    if (fix && words === fix.text && rank === fix.rank && withDrs === fix.drs) return fix.cancel();
+    press({ type: command, unit, text: words, rank, drs: withDrs });
+  };
+  const clear = () => {
+    type('');
+    box.current?.focus();
   };
 
   return (
@@ -137,24 +182,26 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
         fillRank(rank);
       }}
     >
-      <span class="who-in">{fix ? `Fix ${unit}'s answer` : `${unit} are in`}</span>
+      <div class="entry-head">
+        <span class="who-in">{fix ? `Fix ${unit}'s answer` : `${unit} are in`}</span>
+        {!fix && since !== null ? <Crease since={since} /> : null}
+      </div>
       <input
         ref={box}
         class="answer"
         type="text"
         aria-label="Answer"
-        placeholder="Type what they said, or drag from the key"
+        placeholder={PLACEHOLDER}
         autocomplete="off"
         spellcheck={false}
         enterkeyhint="go"
         value={text}
         onInput={(e) => type(e.currentTarget.value)}
         onKeyDown={(e) => {
-          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && options.length) {
             e.preventDefault();
-            const at = options.findIndex((s) => same(s, selected));
-            const to = Math.max(0, Math.min(options.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)));
-            setChosen(options[to]!);
+            const from = at ?? -1;
+            setHighlight(Math.max(0, Math.min(options.length - 1, from + (e.key === 'ArrowDown' ? 1 : -1))));
           } else if (e.key === 'Escape' && fix) {
             fix.cancel();
           }
@@ -165,7 +212,7 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
           <li
             key={s.kind === 'wide' ? 'wide' : s.rank}
             role="option"
-            aria-selected={same(s, selected)}
+            aria-selected={selected !== null && same(s, selected)}
             class={s.wide ? 'wide' : ''}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => pick(s)}
@@ -183,14 +230,18 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
         ))}
       </ul>
       <div class="entry-foot">
-        {drsAllowed !== null ? (
-          <label class="switch" title={drsAllowed ? 'Any negative on this answer becomes 0' : `${unit} have used their DRS`}>
-            <input type="checkbox" checked={drs} disabled={!drsAllowed} onChange={(e) => setDrs(e.currentTarget.checked)} />
+        {drsAllowed === true ? (
+          <label class="switch" title="Any negative on this answer becomes 0">
+            <input type="checkbox" checked={drs} onChange={(e) => setDrs(e.currentTarget.checked)} />
             DRS
           </label>
+        ) : drsAllowed === false ? (
+          <span class="drs-used" title={`${unit} have used their DRS`}>
+            DRS used
+          </span>
         ) : null}
         <span class="will-score" title="Only you see this">
-          {text.trim() ? worth(selected, drsAllowed !== null && drs, powerplay) : ''}
+          {text.trim() && selected ? worth(selected, drsAllowed === true && drs, powerplay) : ''}
         </span>
       </div>
       <div class="entry-actions">
@@ -198,9 +249,14 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
           {fix ? 'Save fix' : 'Lock'}
         </button>
         {fix ? (
-          <button type="button" class="secondary" onClick={fix.cancel}>
-            Cancel
-          </button>
+          <span class="arm">
+            <button type="button" class="secondary" onClick={clear}>
+              Clear
+            </button>
+            <button type="button" class="secondary" onClick={fix.cancel}>
+              Cancel
+            </button>
+          </span>
         ) : allowed.includes('timeOut') ? (
           armed ? (
             <span class="arm">

@@ -4,6 +4,7 @@ import { decide, type Command } from '../../src/shared/game/commands';
 import type { GameEvent } from '../../src/shared/game/events';
 import { currentOver, initialState, reduce, replay, type GameState } from '../../src/shared/game/reducer';
 import { QuestionSetSchema } from '../../src/shared/schema';
+import { nextAction } from '../../src/shared/game/scenes';
 import { adminView, gameView } from '../../src/shared/views';
 
 // ---------------------------------------------------------------- driver (as in engine.test.ts)
@@ -51,9 +52,10 @@ class Driver {
     this.at += 20_000;
     this.send({ type: 'timeoutEnd' });
     for (const unit of currentOver(this.state)!.order) this.lock(unit, specs[unit]!);
-    this.send({ type: 'lightUp' });
-    for (const wave of [1, 2, 3] as const) this.send({ type: 'revealWave', wave });
-    return this.send({ type: 'showWides' }).send({ type: 'closeOver' });
+    // Next through the reveal: each batch, the Wides if any, then close.
+    while (nextAction(this.state)!.command === 'revealBatch') this.send({ type: 'revealBatch' });
+    if (nextAction(this.state)!.command === 'showWides') this.send({ type: 'showWides' });
+    return this.send({ type: 'closeOver' });
   }
 }
 
@@ -126,8 +128,9 @@ describe('the game feed', () => {
     d.send({ type: 'pickPowerplay', over: 6 }).send({ type: 'confirmPowerplay' });
     for (let i = 0; i < 3; i++) d.over({ GULLIES: 3, YORKERS: 1, BOUNCER: 4, SWEEPER: 5 });
     d.send({ type: 'closePlay' });
-    // 4 setup events, 13 per over, 2 at Tea, close of play: every one was checked.
-    expect(steps).toBe(4 + 7 * 13 + 2 + 1);
+    // Every event of the Test was checked: setup, each over's steps, Tea, close of play.
+    expect(steps).toBe(d.events.length);
+    expect(steps).toBeGreaterThan(4 + 7 * 10);
   });
 
   it('carries the Super Ball list only once it is revealed', () => {
@@ -142,6 +145,35 @@ describe('the game feed', () => {
     expect(JSON.stringify(gameView(d.state))).not.toContain(quoted(set.superBall!.ranks[3]!.answer));
     d.send({ type: 'revealSuperBall' });
     expect(JSON.stringify(gameView(d.state))).toContain(quoted(set.superBall!.ranks[3]!.answer));
+  });
+
+  it('carries the press the server is holding, for admin only', () => {
+    const d = new Driver().setup(['GULLIES']);
+    expect(adminView(d.state).held).toBeNull();
+    expect(adminView(d.state, null, 'Start over 1').held).toBe('Start over 1');
+    expect('held' in gameView(d.state)).toBe(false);
+  });
+
+  it('puts the Super Ball winner first on the final, alone on 1', () => {
+    const d = new Driver();
+    d.setup(['GULLIES', 'YORKERS']);
+    for (let i = 0; i < 4; i++) d.over({ GULLIES: 3, YORKERS: 3 });
+    d.send({ type: 'teaToss' }).send({ type: 'pickPowerplay', over: 5 }).send({ type: 'confirmPowerplay' });
+    for (let i = 0; i < 3; i++) d.over({ GULLIES: 3, YORKERS: 3 });
+    d.send({ type: 'startSuperBall' });
+    // YORKERS, second in the roster, call the higher rank and win.
+    for (const unit of d.state.superBall!.order) {
+      const rank = unit === 'YORKERS' ? 4 : 1;
+      d.send({ type: 'lockAnswer', unit, text: set.superBall!.ranks[rank - 1]!.answer, rank, drs: false });
+    }
+    d.send({ type: 'revealSuperBall' });
+    expect(d.state.result).toMatchObject({ kind: 'win', winner: 'YORKERS', by: 'superBall' });
+    for (const view of [gameView(d.state), adminView(d.state)]) {
+      expect(view.standings.map((s) => [s.name, s.position])).toEqual([
+        ['YORKERS', 1],
+        ['GULLIES', 2],
+      ]);
+    }
   });
 
   it('shows units by name only', () => {
@@ -165,13 +197,13 @@ describe('the game feed', () => {
     expect(gameView(d.state).order!.overs).toEqual(d.state.order!.overs);
   });
 
-  it('lamps rows only after Light up, without saying whose', () => {
+  it('lamps rows once every unit is in (Light up by itself), without saying whose', () => {
     const d = new Driver().setup(['GULLIES', 'YORKERS']);
     d.send({ type: 'openOver' }).send({ type: 'timeoutEnd' });
     const [a, b] = currentOver(d.state)!.order;
-    d.lock(a!, 2).lock(b!, 'W');
+    d.lock(a!, 2);
     expect(gameView(d.state).over!.rows.some((r) => r.lit)).toBe(false);
-    d.send({ type: 'lightUp' });
+    d.lock(b!, 'W');
     const rows = gameView(d.state).over!.rows;
     expect(rows.filter((r) => r.lit).map((r) => r.rank)).toEqual([2]);
     expect(rows.every((r) => !('hits' in r))).toBe(true);
@@ -181,12 +213,12 @@ describe('the game feed', () => {
     const d = new Driver().setup(['GULLIES', 'YORKERS']);
     d.send({ type: 'openOver' }).send({ type: 'timeoutEnd' });
     const [a, b] = currentOver(d.state)!.order;
-    d.lock(a!, 2).lock(b!, 6).send({ type: 'lightUp' });
+    d.lock(a!, 2).lock(b!, 6);
     const runs = () => Object.fromEntries(gameView(d.state).standings.map((s) => [s.name, s.runs]));
     expect(runs()).toEqual({ [a!]: 0, [b!]: 0 });
-    d.send({ type: 'revealWave', wave: 1 });
+    d.send({ type: 'revealBatch' }); // 1 to 2
     expect(runs()).toEqual({ [a!]: 2, [b!]: 0 });
-    d.send({ type: 'revealWave', wave: 2 });
+    d.send({ type: 'revealBatch' }); // 3 to 6
     expect(runs()).toEqual({ [a!]: 2, [b!]: 8 });
     expect(gameView(d.state).over!.rows[1]).toMatchObject({ revealed: true, hits: [{ unit: a, runs: 2 }] });
   });
@@ -253,7 +285,7 @@ describe('the over stage', () => {
     expect(gameView(replay(d.events.slice(0, -1))).overStage).toBe('answers');
   });
 
-  it('asks for Light up next, with no press in between', () => {
+  it('asks for the first batch next, with no press in between (Light up is by itself)', () => {
     const d = open();
     expect(adminView(d.state).next).toMatchObject({ command: 'timeoutPlay' });
     d.send({ type: 'timeoutPlay' });
@@ -264,7 +296,7 @@ describe('the over stage', () => {
     d.lock(a!, 3);
     expect(adminView(d.state).next).toMatchObject({ command: 'lockAnswer', unit: b });
     d.lock(b!, 5);
-    expect(adminView(d.state).next).toEqual({ command: 'lightUp', label: 'Light up' });
+    expect(adminView(d.state).next).toEqual({ command: 'revealBatch', label: 'Reveal 1 to 3' });
   });
 
   it('is null outside an over', () => {

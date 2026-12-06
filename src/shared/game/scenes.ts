@@ -3,9 +3,10 @@
  * action admin's Next button offers. Pure functions of the state.
  */
 import type { CommandType } from './commands';
+import type { GameEvent } from './events';
 import type { GameState, OverState, Scene } from './reducer';
-import { currentOver } from './reducer';
-import { OVERS, TEA_AFTER } from '../vocab';
+import { currentOver, hasWides } from './reducer';
+import { OVERS, TEA_AFTER, TOP_ORDER, XI } from '../vocab';
 
 export type { Scene };
 
@@ -21,6 +22,40 @@ export function overStage(over: OverState): OverStage {
   return over.order.every((unit) => over.calls[unit]) ? 'card' : 'answers';
 }
 
+// ---------------------------------------------------------------- the reveal in batches (pivot 4)
+
+/**
+ * Where the reveal stops: every row in the XI that someone called (once, however
+ * many called it), plus 7, so a batch never runs from the top order into the
+ * tail, plus 11. E.g. calls on 1, 7 and 11 → 1 · 2–7 · 8–11.
+ */
+export function batchStops(over: OverState): number[] {
+  const called = Object.values(over.calls).flatMap((c) => (c.result.kind === 'rank' ? [c.result.rank as number] : []));
+  return [...new Set([...called, TOP_ORDER, XI])].sort((a, b) => a - b);
+}
+
+/** The row the next batch runs to. */
+export function nextStop(over: OverState): number {
+  return batchStops(over).find((stop) => stop > over.revealed) ?? XI;
+}
+
+/** The whole over's batches, as [from, to] row pairs, revealed or not. */
+export function batches(over: OverState): [number, number][] {
+  let from = 1;
+  return batchStops(over).map((to) => {
+    const batch: [number, number] = [from, to];
+    from = to + 1;
+    return batch;
+  });
+}
+
+/** A batch in the host's words: "Reveal 1", "Reveal 2 to 7", "Reveal the tail". */
+export function batchLabel(from: number, to: number): string {
+  if (from === to) return `Reveal ${to}`;
+  if (from === TOP_ORDER + 1 && to === XI) return 'Reveal the tail';
+  return `Reveal ${from} to ${to}`;
+}
+
 /** The stage of the over on screen, or null outside an over. */
 export function stageOf(state: GameState): OverStage | null {
   const over = currentOver(state);
@@ -31,9 +66,15 @@ export function stageOf(state: GameState): OverStage | null {
 export const unitIn = (order: readonly string[], calls: Record<string, unknown>): string | null =>
   order.find((unit) => !calls[unit]) ?? null;
 
+/**
+ * Bad light is the host's one pause: on a running clock it is the clock's own
+ * pause (`timeoutPause`); anywhere else it puts the covers on (`coversOn`), and
+ * then only Resume play (`coversOff`) gets through.
+ */
 export function allowedCommands(state: GameState): CommandType[] {
-  if (state.rain) return ['rainEnd'];
-  return [...sceneCommands(state), 'rainStart'];
+  if (state.covers) return ['coversOff'];
+  const here = sceneCommands(state);
+  return here.includes('timeoutPause') ? here : [...here, 'coversOn'];
 }
 
 function sceneCommands(state: GameState): CommandType[] {
@@ -58,9 +99,10 @@ function sceneCommands(state: GameState): CommandType[] {
         return over.timeout.status === 'running' ? ['timeoutPause', 'timeoutEnd'] : ['timeoutPlay', 'timeoutEnd'];
       }
       if (stage === 'answers') return ['lockAnswer', 'timeOut', 'fixLock'];
-      if (!over.lit) return ['fixLock', 'lightUp'];
-      if (over.revealed < 11) return ['fixLock', 'revealWave'];
-      return over.wides ? ['closeOver'] : ['fixLock', 'showWides'];
+      // The card: it came in lit by itself; then the batches, the Wides if any, and close.
+      if (over.revealed < XI) return ['fixLock', 'revealBatch'];
+      if (hasWides(over) && !over.wides) return ['fixLock', 'showWides'];
+      return ['closeOver'];
     }
     case 'tea': {
       const pp = state.powerplay!;
@@ -90,7 +132,7 @@ export interface NextAction {
 
 /** Admin's one Next action, in plain words. */
 export function nextAction(state: GameState): NextAction | null {
-  if (state.rain) return { command: 'rainEnd', label: 'Resume play' };
+  if (state.covers) return { command: 'coversOff', label: 'Resume play' };
   switch (state.scene) {
     case 'setup':
       if (!state.set) return { command: 'loadSet', label: 'Load a question set' };
@@ -114,11 +156,11 @@ export function nextAction(state: GameState): NextAction | null {
         const unit = unitIn(over.order, over.calls)!;
         return { command: 'lockAnswer', label: `Lock ${unit}'s answer`, unit };
       }
-      if (!over.lit) return { command: 'lightUp', label: 'Light up' };
-      if (over.revealed === 0) return { command: 'revealWave', label: 'Reveal 1 to 3', wave: 1 };
-      if (over.revealed === 3) return { command: 'revealWave', label: 'Reveal 4 to 7', wave: 2 };
-      if (over.revealed === 7) return { command: 'revealWave', label: 'Reveal the tail', wave: 3 };
-      if (!over.wides) return { command: 'showWides', label: 'Show the Wides' };
+      if (over.revealed < XI) {
+        const to = nextStop(over);
+        return { command: 'revealBatch', label: batchLabel(over.revealed + 1, to) };
+      }
+      if (hasWides(over) && !over.wides) return { command: 'showWides', label: 'Show the Wides' };
       if (over.n === TEA_AFTER) return { command: 'closeOver', label: 'Take Tea' };
       if (over.n === OVERS) return { command: 'closeOver', label: 'To the result' };
       return { command: 'closeOver', label: `Close over ${over.n}` };
@@ -142,5 +184,71 @@ export function nextAction(state: GameState): NextAction | null {
     }
     case 'closed':
       return null;
+  }
+}
+
+const WAVE_LABEL = { 1: 'Reveal 1 to 3', 2: 'Reveal 4 to 7', 3: 'Reveal the tail' } as const;
+
+/** What Undo would take back, in the host's words; null when there is nothing to undo. */
+export function undoLabel(state: GameState): string | null {
+  const e: GameEvent | null = state.last;
+  if (!e) return null;
+  const n = state.overs.length;
+  switch (e.type) {
+    case 'setLoaded':
+      return 'The question set';
+    case 'unitsPicked':
+      return 'The teams';
+    case 'seriesSet':
+      return 'The series switch';
+    case 'orderSet':
+      return 'The order of play';
+    case 'tossed':
+      return 'The toss';
+    case 'conditionsShown':
+      return 'Playing conditions';
+    case 'conditionsHidden':
+      return 'Back to the order of play';
+    case 'overOpened':
+      return `Start over ${n}`;
+    case 'timeoutPlayed':
+      return 'Play';
+    case 'timeoutPaused':
+    case 'badLightCalled':
+    case 'rainStarted':
+      return 'Bad light';
+    case 'timeoutEnded':
+      return 'The end of the timeout';
+    case 'answerLocked':
+      return `${e.unit}'s answer`;
+    case 'timedOut':
+      return `${e.unit} Timed out`;
+    case 'lockFixed':
+      return `The fix to ${e.unit}'s answer`;
+    case 'litUp':
+      return 'Light up';
+    case 'rowsRevealed':
+      return batchLabel(e.from, e.to);
+    case 'waveRevealed':
+      return WAVE_LABEL[e.wave];
+    case 'widesShown':
+      return 'Show the Wides';
+    case 'overClosed':
+      return n === TEA_AFTER ? 'Take Tea' : n === OVERS ? 'To the result' : `Close over ${n}`;
+    case 'teaTossed':
+      return 'The toss at Tea';
+    case 'powerplayPicked':
+      return 'The Powerplay pick';
+    case 'powerplayConfirmed':
+      return 'Confirm the Powerplay';
+    case 'superBallStarted':
+      return 'Start the Super Ball';
+    case 'superBallRevealed':
+      return 'The Super Ball reveal';
+    case 'playClosed':
+      return 'Close of play';
+    case 'playResumed':
+    case 'rainEnded':
+      return 'Resume play';
   }
 }

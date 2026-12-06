@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { decide, type Command } from '../../src/shared/game/commands';
 import type { GameEvent } from '../../src/shared/game/events';
 import { currentOver, initialState, reduce, replay, tallies, type GameState } from '../../src/shared/game/reducer';
+import { allowedCommands, nextAction, undoLabel } from '../../src/shared/game/scenes';
 import { QuestionSetSchema, type QuestionSet } from '../../src/shared/schema';
 
 // ---------------------------------------------------------------- driver
@@ -62,11 +63,22 @@ class Driver {
     return this;
   }
 
+  /** Next through the reveal as the host presses it: each batch, the Wides if any, then close. */
   reveal() {
-    this.send({ type: 'lightUp' });
-    for (const wave of [1, 2, 3] as const) this.send({ type: 'revealWave', wave });
-    this.send({ type: 'showWides' });
+    while (nextAction(this.state)!.command === 'revealBatch') this.send({ type: 'revealBatch' });
+    if (nextAction(this.state)!.command === 'showWides') this.send({ type: 'showWides' });
     return this.send({ type: 'closeOver' });
+  }
+
+  /** The batches the host steps through, as [from, to] row pairs. */
+  batchesPressed(): [number, number][] {
+    const out: [number, number][] = [];
+    while (nextAction(this.state)!.command === 'revealBatch') {
+      const from = currentOver(this.state)!.revealed + 1;
+      this.send({ type: 'revealBatch' });
+      out.push([from, currentOver(this.state)!.revealed]);
+    }
+    return out;
   }
 
   over(specs: Record<string, Spec>) {
@@ -156,7 +168,7 @@ describe('guards', () => {
     const d = new Driver();
     expect(d.try({ type: 'openOver' }).ok).toBe(false);
     d.setup(['GULLIES', 'YORKERS']).send({ type: 'openOver' });
-    expect(d.try({ type: 'lightUp' }).ok).toBe(false); // still in the question stage
+    expect(d.try({ type: 'revealBatch' }).ok).toBe(false); // still in the question stage
     expect(d.try({ type: 'lockAnswer', unit: 'GULLIES', text: 'x', rank: 1, drs: false }).ok).toBe(false);
     expect(d.try({ type: 'pickPowerplay', over: 5 }).ok).toBe(false);
   });
@@ -234,25 +246,106 @@ describe('answers and DRS', () => {
   });
 });
 
-describe('the reveal', () => {
-  it('runs the waves in order, then Wides, then closes the over', () => {
-    const d = new Driver().setup(['GULLIES']).answer({ GULLIES: 4 });
-    expect(d.try({ type: 'revealWave', wave: 1 }).ok).toBe(false); // not lit yet
-    d.send({ type: 'lightUp' });
-    expect(d.try({ type: 'revealWave', wave: 2 }).ok).toBe(false);
-    d.send({ type: 'revealWave', wave: 1 });
-    expect(currentOver(d.state)!.revealed).toBe(3);
-    expect(d.try({ type: 'showWides' }).ok).toBe(false);
-    d.send({ type: 'revealWave', wave: 2 }).send({ type: 'revealWave', wave: 3 });
-    expect(currentOver(d.state)!.revealed).toBe(11);
-    expect(d.try({ type: 'closeOver' }).ok).toBe(false);
-    d.send({ type: 'showWides' }).send({ type: 'closeOver' });
-    expect(d.state.scene).toBe('board');
+describe('the reveal in batches (pivot 4)', () => {
+  const THREE = ['GULLIES', 'YORKERS', 'BOUNCER'];
+  /** Answers with these calls, one unit each, in batting order. */
+  const withCalls = (calls: Spec[]) => {
+    const names = THREE.slice(0, calls.length);
+    const d = new Driver().setup(names);
+    d.send({ type: 'openOver' }).send({ type: 'timeoutPlay' }).send({ type: 'timeoutEnd' });
+    currentOver(d.state)!.order.forEach((unit, i) => d.lock(unit, calls[i]!));
+    return d;
+  };
+
+  it('stops at each called row, never runs into the tail, and ends at 11', () => {
+    expect(withCalls([1, 7, 11]).batchesPressed()).toEqual([[1, 1], [2, 7], [8, 11]]);
+    expect(withCalls([2, 11]).batchesPressed()).toEqual([[1, 2], [3, 7], [8, 11]]);
+    expect(withCalls([1, 2]).batchesPressed()).toEqual([[1, 1], [2, 2], [3, 7], [8, 11]]);
+    expect(withCalls(['W', 'T']).batchesPressed()).toEqual([[1, 7], [8, 11]]);
+    expect(withCalls([8, 'T']).batchesPressed()).toEqual([[1, 7], [8, 8], [9, 11]]);
+    expect(withCalls([5, 5]).batchesPressed()).toEqual([[1, 5], [6, 7], [8, 11]]); // one stop for a row called twice
   });
 
-  it('runs all three waves even when every unit misses', () => {
+  it('names each batch on Next', () => {
+    const d = withCalls([1, 7, 11]);
+    const labels: string[] = [];
+    while (nextAction(d.state)!.command === 'revealBatch') {
+      labels.push(nextAction(d.state)!.label);
+      d.send({ type: 'revealBatch' });
+    }
+    expect(labels).toEqual(['Reveal 1', 'Reveal 2 to 7', 'Reveal the tail']);
+    expect(withCalls([8, 'T']).batchesPressed().length).toBe(3);
+    const tail = withCalls([8, 'T']);
+    tail.send({ type: 'revealBatch' });
+    expect(nextAction(tail.state)!.label).toBe('Reveal 8');
+    tail.send({ type: 'revealBatch' });
+    expect(nextAction(tail.state)!.label).toBe('Reveal 9 to 11');
+    expect(undoLabel(tail.state)).toBe('Reveal 8');
+  });
+
+  it('lights up by itself with the last lock: the host never presses Light up', () => {
+    const d = withCalls([4]);
+    expect(currentOver(d.state)!.lit).toBe(true);
+    expect(allowedCommands(d.state)).not.toContain('lightUp');
+    expect(d.try({ type: 'lightUp' }).ok).toBe(false);
+    expect(nextAction(d.state)).toMatchObject({ command: 'revealBatch', label: 'Reveal 1 to 4' });
+    const early = new Driver().setup(['GULLIES', 'YORKERS']);
+    early.send({ type: 'openOver' }).send({ type: 'timeoutPlay' }).send({ type: 'timeoutEnd' });
+    early.lock(currentOver(early.state)!.order[0]!, 3);
+    expect(currentOver(early.state)!.lit, 'not before every unit is in').toBe(false);
+  });
+
+  it('has a Wides step only when the over has Wides', () => {
+    const none = withCalls([4, 'T']);
+    none.batchesPressed();
+    expect(allowedCommands(none.state)).toEqual(['closeOver', 'coversOn']); // Bad light is always there
+    expect(nextAction(none.state)!.label).toBe('Close over 1');
+    const some = withCalls([4, 'W']);
+    some.batchesPressed();
+    expect(allowedCommands(some.state)).toContain('showWides');
+    expect(some.try({ type: 'closeOver' }).ok).toBe(false);
+    some.send({ type: 'showWides' });
+    expect(allowedCommands(some.state)).toEqual(['closeOver', 'coversOn']);
+  });
+
+  it('lands a Timed out with the last step: the Wides when there are any, else the last batch', () => {
+    const shown = (d: Driver) => Object.fromEntries(tallies(d.state, { shownOnly: true }).map((t) => [t.name, t.runs]));
+    const noWides = withCalls([4, 'T']);
+    const [, timedOut] = currentOver(noWides.state)!.order;
+    noWides.send({ type: 'revealBatch' }).send({ type: 'revealBatch' });
+    expect(shown(noWides)[timedOut!]).toBe(0);
+    noWides.send({ type: 'revealBatch' });
+    expect(currentOver(noWides.state)!.revealed).toBe(11);
+    expect(shown(noWides)[timedOut!]).toBe(-2);
+
+    const withWides = withCalls([4, 'T', 'W']);
+    const late = currentOver(withWides.state)!.order[1]!;
+    withWides.batchesPressed();
+    expect(shown(withWides)[late]).toBe(0);
+    withWides.send({ type: 'showWides' });
+    expect(shown(withWides)[late]).toBe(-2);
+  });
+
+  it('every unit missing: nothing lamps in the XI, 1–7 and the tail, then the Wides', () => {
     const d = new Driver().setup(['GULLIES', 'YORKERS']).over({ GULLIES: 'W', YORKERS: 'T' });
     expect(runsOf(d.state)).toEqual({ GULLIES: -2, YORKERS: -2 });
+  });
+
+  it('replays an old log, with Light up and three waves, to the same state', () => {
+    const d = new Driver().setup(['GULLIES', 'YORKERS']).answer({ GULLIES: 4, YORKERS: 'W' });
+    const old: GameEvent[] = [
+      ...d.events,
+      { type: 'litUp' },
+      { type: 'waveRevealed', wave: 1 },
+      { type: 'waveRevealed', wave: 2 },
+      { type: 'waveRevealed', wave: 3 },
+      { type: 'widesShown' },
+    ] as GameEvent[];
+    const state = replay(old);
+    expect(currentOver(state)).toMatchObject({ lit: true, revealed: 11, wides: true });
+    d.batchesPressed();
+    d.send({ type: 'showWides' });
+    expect(tallies(state, { shownOnly: true })).toEqual(tallies(d.state, { shownOnly: true }));
   });
 });
 
@@ -331,13 +424,63 @@ describe('the final', () => {
   });
 });
 
-describe('Rain stops play', () => {
-  it('blocks everything but its own end', () => {
-    const d = new Driver().setup(['GULLIES']).send({ type: 'rainStart' });
-    expect(d.state.rain).toBe(true);
-    expect(d.try({ type: 'openOver' }).ok).toBe(false);
-    d.send({ type: 'rainEnd' }).send({ type: 'openOver' });
+describe("Bad light: the host's one pause", () => {
+  it('puts the covers on before the order of play and between overs; only Resume play gets through', () => {
+    const d = new Driver();
+    d.send({ type: 'coversOn' });
+    expect(d.state.covers).toBe(true);
+    expect(allowedCommands(d.state)).toEqual(['coversOff']);
+    expect(nextAction(d.state)).toEqual({ command: 'coversOff', label: 'Resume play' });
+    d.send({ type: 'coversOff' }).setup(['GULLIES']);
+    d.send({ type: 'coversOn' });
+    for (const body of [{ type: 'openOver' }, { type: 'showConditions' }, { type: 'coversOn' }] as Body[]) {
+      expect(d.try(body).ok, body.type).toBe(false);
+    }
+    d.send({ type: 'coversOff' }).send({ type: 'openOver' });
     expect(d.state.scene).toBe('over');
+  });
+
+  it('pauses a running clock as before; the covers wait until the clock is stopped', () => {
+    const d = new Driver().setup(['GULLIES']).send({ type: 'openOver' }).send({ type: 'timeoutPlay' });
+    expect(allowedCommands(d.state)).toContain('timeoutPause');
+    expect(allowedCommands(d.state)).not.toContain('coversOn');
+    d.send({ type: 'timeoutPause' });
+    expect(allowedCommands(d.state)).toContain('coversOn');
+  });
+
+  it('the host can no longer call Rain stops play: it means a lost connection now', () => {
+    const d = new Driver().setup(['GULLIES']);
+    for (const type of ['rainStart', 'rainEnd']) expect(d.try({ type } as unknown as Body).ok).toBe(false);
+  });
+
+  it("replays an old log's Rain stops play as the covers", () => {
+    const d = new Driver().setup(['GULLIES']);
+    const old = [...d.events, { type: 'rainStarted' } as GameEvent];
+    expect(replay(old).covers).toBe(true);
+    expect(replay([...old, { type: 'rainEnded' } as GameEvent]).covers).toBe(false);
+  });
+});
+
+describe('Undo says what it will undo', () => {
+  it('names the last step', () => {
+    const d = new Driver();
+    expect(undoLabel(d.state)).toBeNull();
+    d.setup(['GULLIES', 'YORKERS']);
+    expect(undoLabel(d.state)).toBe('The toss');
+    d.send({ type: 'openOver' });
+    expect(undoLabel(d.state)).toBe('Start over 1');
+    d.send({ type: 'timeoutPlay' }).send({ type: 'timeoutPause' });
+    expect(undoLabel(d.state)).toBe('Bad light');
+    d.send({ type: 'timeoutEnd' });
+    const [first, second] = currentOver(d.state)!.order;
+    d.lock(first!, 3);
+    expect(undoLabel(d.state)).toBe(`${first}'s answer`);
+    d.send({ type: 'timeOut', unit: second! });
+    expect(undoLabel(d.state)).toBe(`${second} Timed out`);
+    d.send({ type: 'revealBatch' });
+    expect(undoLabel(d.state)).toBe('Reveal 1 to 3');
+    d.send({ type: 'coversOn' });
+    expect(undoLabel(d.state)).toBe('Bad light');
   });
 });
 

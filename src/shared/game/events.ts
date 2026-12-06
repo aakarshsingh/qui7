@@ -34,6 +34,9 @@ export type GameEvent =
   | { type: 'answerLocked'; unit: string; text: string; rank: number | null; drs: boolean }
   | { type: 'timedOut'; unit: string }
   | { type: 'lockFixed'; unit: string; text: string; rank: number | null; drs: boolean }
+  /** Rows `from` to `to` turned, one batch (pivot 4). */
+  | { type: 'rowsRevealed'; from: number; to: number }
+  /** Older logs only: Light up was a press, and the reveal ran in three waves. */
   | { type: 'litUp' }
   | { type: 'waveRevealed'; wave: 1 | 2 | 3 }
   | { type: 'widesShown' }
@@ -47,6 +50,10 @@ export type GameEvent =
   | { type: 'superBallRevealed' }
   | { type: 'playClosed' }
   // safety
+  /** Bad light outside the clock: the covers go on (Phase 13C). */
+  | { type: 'badLightCalled' }
+  | { type: 'playResumed' }
+  /** Older logs only: the host's Rain stops play, replayed as the covers. */
   | { type: 'rainStarted' }
   | { type: 'rainEnded' };
 

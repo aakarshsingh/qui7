@@ -18,8 +18,9 @@ import { Store } from '../../src/server/store';
 import type { Command } from '../../src/shared/game/commands';
 import type { UnitInfo } from '../../src/shared/game/events';
 import { currentOver, type GameState } from '../../src/shared/game/reducer';
+import { nextAction } from '../../src/shared/game/scenes';
 import { runsFor } from '../../src/shared/scoring';
-import { CARD_BUSY_MS, FLIP_MS, ROLL_MAX_MS } from '../../src/shared/motion';
+import { batchBusyMs, CARD_BUSY_MS, FLIP_MS, ROLL_MAX_MS } from '../../src/shared/motion';
 import { OVERS, TEA_AFTER } from '../../src/shared/vocab';
 
 type Body = Command extends infer C ? (C extends Command ? Omit<C, 'seq'> : never) : never;
@@ -84,9 +85,9 @@ function playOver(send: Send, state: () => GameState, rank: number) {
   for (const u of currentOver(state())!.order) {
     send({ type: 'lockAnswer', unit: u, text: `Call ${rank}`, rank, drs: false });
   }
-  send({ type: 'lightUp' });
-  for (const wave of [1, 2, 3] as const) send({ type: 'revealWave', wave });
-  send({ type: 'showWides' });
+  // Next through the reveal: the batches, then the Wides if there are any.
+  while (nextAction(state())!.command === 'revealBatch') send({ type: 'revealBatch' });
+  if (nextAction(state())!.command === 'showWides') send({ type: 'showWides' });
   send({ type: 'closeOver' });
 }
 
@@ -137,7 +138,7 @@ async function watchPlate(game: Page, name: string) {
 }
 
 test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, then the card by itself', async ({ page, context }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   const { server, state } = await serve((send, state) => {
     setUp(send, THREE);
     const at = state().order!.overs.indexOf(GEOGRAPHY) + 1;
@@ -155,7 +156,13 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
 
   const game = await context.newPage();
   const gameFrames: string[] = [];
-  game.on('websocket', (ws) => ws.on('framereceived', (f) => gameFrames.push(String(f.payload))));
+  // Views only: the link's heartbeat (`pong`, Phase 13B) carries no game data.
+  game.on('websocket', (ws) =>
+    ws.on('framereceived', (f) => {
+      const payload = String(f.payload);
+      if (JSON.parse(payload).type === 'view') gameFrames.push(payload);
+    }),
+  );
   await game.goto(`${server.url}/game/`);
   await expect(game.locator('[data-stage="question"]')).toBeVisible();
 
@@ -189,23 +196,45 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
 
   await test.step('"jabal" suggests rank 9; nothing reaches the game before the lock; answer and DRS arrive together', async () => {
     const entry = turn.getByRole('form', { name: `Answer for ${first}` });
+    const box = entry.getByLabel('Answer');
+    const lockButton = entry.getByRole('button', { name: 'Lock', exact: true });
     const framesBefore = gameFrames.length;
-    await entry.getByLabel('Answer').fill('jabal');
+    expect(await box.getAttribute('placeholder')).toContain('click or drag');
+    // The crease count runs from the timeout's end, for admin only.
+    await expect(entry.locator('.crease')).toHaveText(/^0:0\d$/);
+    // An empty box picks nothing, not even the Wide option; one letter picks nothing either.
+    await expect(entry.getByRole('option', { selected: true })).toHaveCount(0);
+    await expect(lockButton).toBeDisabled();
+    await box.fill('j');
+    await expect(entry.getByRole('option').first()).toBeVisible();
+    await expect(entry.getByRole('option', { selected: true })).toHaveCount(0);
+    await expect(lockButton).toBeDisabled();
+    await box.press('Enter');
+    await box.fill('jabal');
     const top = entry.getByRole('option').first();
     await expect(top).toContainText('9');
     await expect(top).toContainText(answerOf(GEOGRAPHY, 9));
     await expect(top).toHaveAttribute('aria-selected', 'true');
     await expect(entry.getByRole('option').last()).toHaveText('Not on the list (Wide)');
     await expect(entry.locator('.will-score')).toContainText('−5');
+    // Picking folds the list away; the note already says the rank and runs. Typing opens it again.
+    await top.click();
+    await expect(entry.getByRole('option')).toHaveCount(0);
+    await expect(box).toHaveValue(answerOf(GEOGRAPHY, 9));
+    await expect(entry.locator('.will-score')).toContainText('Rank 9');
     await entry.getByLabel('DRS').check();
     await expect(entry.locator('.will-score')).toContainText('0');
+    await box.press('End');
+    await box.press('Backspace');
+    await expect(entry.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
+    await expect(entry.getByRole('option').first()).toContainText(answerOf(GEOGRAPHY, 9));
     await page.waitForTimeout(300);
     expect(sent).toHaveLength(3);
     expect(gameFrames.length).toBe(framesBefore);
     expect(await game.content()).not.toContain(answerOf(GEOGRAPHY, 9));
 
     const snaps = await watchPlate(game, first);
-    await entry.getByLabel('Answer').press('Enter');
+    await box.press('Enter');
     await expect.poll(() => over().calls[first]).toEqual({ text: answerOf(GEOGRAPHY, 9), result: { kind: 'rank', rank: 9 }, drs: true });
     const plate = game.locator(`.unit[data-unit="${first}"]`);
     await expect(plate.locator('.unit-said')).toHaveText(answerOf(GEOGRAPHY, 9));
@@ -213,11 +242,32 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
     for (const s of await snaps()) if (s.said) expect(s.drs, 'the words never show without their DRS').toBe(1);
   });
 
-  await test.step('dragging a row from the key fills the entry', async () => {
+  await test.step('the crease count restarts with each turn, survives a reload and never reaches the game', async () => {
+    const seconds = async () => {
+      const [m, s] = (await turn.locator('.entry .crease').textContent())!.split(':').map(Number);
+      return m! * 60 + s!;
+    };
+    await expect(turn.getByRole('form', { name: `Answer for ${second}` }).locator('.crease')).toHaveText(/^0:0[0-2]$/);
+    await expect.poll(seconds, { timeout: 5_000 }).toBeGreaterThanOrEqual(3);
+    const before = await seconds();
+    await page.reload();
+    await openAdmin(page, server.url);
+    await expect(turn.locator('.entry .crease')).toBeVisible();
+    expect(await seconds(), 'counted from the server, not the reload').toBeGreaterThanOrEqual(before);
+    expect(gameFrames.length).toBeGreaterThan(0);
+    for (const frame of gameFrames) expect(frame).not.toContain('turnSince');
+    await expect(game.locator('.crease')).toHaveCount(0);
+  });
+
+  await test.step('a click or a drag from the key fills the entry and folds the list', async () => {
     const entry = turn.getByRole('form', { name: `Answer for ${second}` });
+    await key.locator('.key-row[data-rank="5"]').click();
+    await expect(entry.getByLabel('Answer')).toHaveValue(answerOf(GEOGRAPHY, 5));
+    await expect(entry.getByRole('option')).toHaveCount(0);
+    await expect(entry.locator('.will-score')).toContainText('Rank 5');
     await key.locator('.key-row[data-rank="3"]').dragTo(entry.getByLabel('Answer'));
     await expect(entry.getByLabel('Answer')).toHaveValue(answerOf(GEOGRAPHY, 3));
-    await expect(entry.locator('[role="option"][aria-selected="true"]')).toContainText(answerOf(GEOGRAPHY, 3));
+    await expect(entry.getByRole('option')).toHaveCount(0);
     await expect(entry.locator('.will-score')).toContainText('+3');
     expect(sent).toHaveLength(4);
     await entry.getByRole('button', { name: 'Lock', exact: true }).click();
@@ -232,12 +282,47 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
     const before = sent.length;
     await entry.getByRole('button', { name: 'Confirm Timed out (−2)' }).click();
     await expect.poll(() => over().calls[third]?.result).toEqual({ kind: 'timedOut' });
-    await expect(next).toHaveText('Light up');
+    // The card lights up by itself; Next names the first batch (calls on 9 and 3: 1 to 3).
+    await expect(next).toHaveText('Reveal 1 to 3');
     await expect(game.locator('[data-stage="card"]')).toBeVisible({ timeout: CARD_BUSY_MS + 2_000 });
     expect(sent.slice(before), 'nothing between the last lock and the card').toEqual(['timeOut']);
     expect(runsFor(over().calls[third]!, over())).toBe(-2);
     await expect(turn.locator(`.bat-row[data-unit="${third}"] .worth`)).toHaveText('−2');
     await page.waitForTimeout(CARD_BUSY_MS);
+  });
+
+  await test.step('Fix with no change just closes; Clear empties the box', async () => {
+    const fixes = () => sent.filter((c) => c === 'fixLock').length;
+    const open = async () => {
+      await turn.locator(`.bat-row[data-unit="${second}"]`).getByRole('button', { name: 'Fix' }).click();
+      return turn.getByRole('form', { name: `Fix ${second}'s answer` });
+    };
+    let fix = await open();
+    await fix.getByRole('button', { name: 'Save fix' }).click();
+    await expect(fix).toHaveCount(0);
+    fix = await open();
+    await fix.getByRole('button', { name: 'Clear' }).click();
+    await expect(fix.getByLabel('Answer')).toHaveValue('');
+    await expect(fix.getByLabel('Answer')).toBeFocused();
+    // A few letters that pick the same answer again: still no change.
+    await fix.getByLabel('Answer').fill(answerOf(GEOGRAPHY, 3).slice(0, 5));
+    await fix.getByRole('option', { name: new RegExp(answerOf(GEOGRAPHY, 3)) }).click();
+    await fix.getByRole('button', { name: 'Save fix' }).click();
+    await expect(fix).toHaveCount(0);
+    expect(fixes(), 'an unchanged fix sends nothing').toBe(0);
+  });
+
+  await test.step('a tap never selects a control\'s words; the answer box stays selectable', async () => {
+    await turn.locator(`.bat-row[data-unit="${second}"]`).getByRole('button', { name: 'Fix' }).click();
+    const fix = turn.getByRole('form', { name: `Fix ${second}'s answer` });
+    const select = (css: string) =>
+      page.locator(css).first().evaluate((el) => getComputedStyle(el).userSelect || getComputedStyle(el).webkitUserSelect);
+    for (const css of ['.control-bar', '.steps', '.batting', '.key-list', '.suggestions', 'button.next']) {
+      expect(await select(css), css).toBe('none');
+    }
+    expect(await fix.getByLabel('Answer').evaluate((el) => getComputedStyle(el).userSelect)).not.toBe('none');
+    await fix.getByRole('button', { name: 'Cancel' }).click();
+    await expect(fix).toHaveCount(0);
   });
 
   await test.step('Fix changes the game text once', async () => {
@@ -252,19 +337,48 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
     await expect(game.locator(`.unit[data-unit="${second}"] .unit-said`)).toHaveText('Nobody on it');
     expect((await snaps()).map((s) => s.said)).toEqual(['Nobody on it']);
     expect(sent.filter((c) => c === 'fixLock')).toHaveLength(1);
-    await expect(next).toHaveText('Light up');
+    // The fix moved a stop: now the calls are 9, a Wide and Timed out.
+    await expect(next).toHaveText('Reveal 1 to 7');
   });
 
-  await test.step('the reveal steps follow Next', async () => {
+  await test.step("the reveal steps are this over's batches; a press during a batch is held and runs after", async () => {
     const steps = turn.locator('.steps li');
-    await expect(steps).toHaveCount(6);
+    // Geography's over is wherever the order of play put it.
+    const n = over().n;
+    const close = n === TEA_AFTER ? 'Take Tea' : n === OVERS ? 'To the result' : `Close over ${n}`;
+    await expect(steps).toHaveText(['Reveal 1 to 7', 'Reveal 8 to 9', 'Reveal 10 to 11', 'Show the Wides', close]);
     await expect(steps.nth(0)).toHaveClass(/now/);
+    expect(over().lit, 'lit by itself, no Light up').toBe(true);
     await next.click();
-    await expect.poll(() => over().lit).toBe(true);
+    await expect.poll(() => over().revealed).toBe(7);
     await expect(steps.nth(0)).toHaveClass(/done/);
     await expect(steps.nth(1)).toHaveClass(/now/);
-    await expect(next).toHaveText('Reveal 1 to 3');
+    // Rows 1 to 7 are still turning on the game: this press is held, not refused.
+    await next.click();
+    await expect(next).toHaveText('Reveal 8 to 9 · on its way');
+    await expect(page.locator('.notice')).toHaveCount(0);
+    await expect.poll(() => over().revealed, { timeout: batchBusyMs(7) + 2_000 }).toBe(9);
+    await expect(steps.nth(2)).toHaveClass(/now/);
+    await expect(next).toHaveText('Reveal 10 to 11');
   });
+});
+
+test('a team that has used its DRS sees "DRS used" in words', async ({ page }) => {
+  const { server, state } = await serve((send, state) => {
+    setUp(send, TWO);
+    send({ type: 'openOver' });
+    send({ type: 'timeoutEnd' });
+    for (const u of currentOver(state())!.order) send({ type: 'lockAnswer', unit: u, text: 'Nobody', rank: null, drs: true });
+    while (nextAction(state())!.command === 'revealBatch') send({ type: 'revealBatch' });
+    if (nextAction(state())!.command === 'showWides') send({ type: 'showWides' });
+    send({ type: 'closeOver' });
+    send({ type: 'openOver' });
+    send({ type: 'timeoutEnd' });
+  });
+  await openAdmin(page, server.url);
+  const entry = page.getByRole('form', { name: `Answer for ${currentOver(state())!.order[0]}` });
+  await expect(entry.locator('.drs-used')).toHaveText('DRS used');
+  await expect(entry.getByLabel('DRS')).toHaveCount(0);
 });
 
 test('Tea: the leaders, the toss, the pick and the confirm; the Powerplay doubles its over', async ({ page }) => {
@@ -368,4 +482,30 @@ test('Playing conditions from the order of play, and back with Next', async ({ p
   await next.click();
   await expect.poll(() => state().scene).toBe('board');
   await expect(next).toHaveText('Start over 1');
+});
+
+test('Bad light: the covers between overs, Resume play once as Next; the clock pause in the timeout; Undo names its step', async ({ page }) => {
+  const { server, state } = await serve((send) => setUp(send, TWO));
+  await openAdmin(page, server.url);
+  const bar = page.locator('.control-bar');
+  await expect(bar.getByRole('button', { name: /Rain stops play/ })).toHaveCount(0);
+  await expect(bar.locator('.undo')).toContainText('The toss');
+
+  await bar.getByRole('button', { name: 'Bad light' }).click();
+  await expect.poll(() => state().covers).toBe(true);
+  await expect(bar.getByRole('button', { name: 'Resume play' })).toHaveCount(1);
+  await expect(bar.locator('.next')).toHaveText('Resume play');
+  await expect(bar.locator('.undo')).toBeDisabled();
+  await bar.locator('.next').click();
+  await expect.poll(() => state().covers).toBe(false);
+  await expect(bar.locator('.undo')).toContainText('Resume play');
+
+  // In the over, with the clock running, Bad light is the clock's own pause: no covers.
+  await bar.locator('.next').click(); // Start over 1
+  await bar.locator('.next').click(); // Play
+  await expect.poll(() => currentOver(state())?.timeout.status).toBe('running');
+  await bar.getByRole('button', { name: 'Bad light' }).click();
+  await expect.poll(() => currentOver(state())!.timeout.status).toBe('paused');
+  expect(state().covers).toBe(false);
+  await expect(bar.locator('.undo')).toContainText('Bad light');
 });

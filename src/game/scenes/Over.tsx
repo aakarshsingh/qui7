@@ -4,17 +4,19 @@
  *   1. question: the question at centre stage with the strategic timeout;
  *   2. answers:  at time's up the screen flashes, the pieces scatter, and the
  *                units hang in one by one; answers fill their plates as locked;
- *   3. card:     after a short beat, everything morphs into the card;
- *   then Light up (red lamps, no names), the three waves (rows turn one at a
- *   time, holds before 7 and 8; runs chips, rolling totals, the panel
- *   re-sorting), and the Wides.
+ *   3. card:     after a short beat, everything morphs into the card, and
+ *                once it settles its called rows light up by themselves (no
+ *                names; the Wides line too when the over has Wides);
+ *   then the batches (rows turn one at a time; runs chips, a DRS save struck
+ *   through, rolling totals, the panel re-sorting), and the Wides if any.
+ *   Timed out lands on its plate with the over's last step.
  * A stage seen on arrival is drawn still; only changes seen live move.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { OverStage } from '../../shared/game/scenes';
-import { CARD_BEAT_MS, HOLD_BEFORE_EIGHT_MS, HOLD_BEFORE_SEVEN_MS, ROW_INTERVAL_MS } from '../../shared/motion';
-import type { GameView, RowView, WideView } from '../../shared/views';
-import { OVERS, TEA_AFTER, THALA_RANK } from '../../shared/vocab';
+import { CARD_BEAT_MS, ROW_INTERVAL_MS } from '../../shared/motion';
+import type { GameView, RowView, TimedOutView, WideView } from '../../shared/views';
+import { OVERS, TEA_AFTER, THALA_RANK, XI } from '../../shared/vocab';
 import { AnswersPanel, type Chip } from '../../ui/AnswersPanel';
 import { BallIcon } from '../../ui/icons';
 import { useMorph } from '../../ui/morph';
@@ -85,17 +87,9 @@ function useShownStage(stage: OverStage, live: boolean) {
   return { shown, flash, entered: entered.current };
 }
 
-/** When each row turns, from the first row after `from` to `to`: one per interval, with holds before 7 and 8. */
+/** When each row turns, from the first row after `from` to `to`: one per interval, no holds (pivot 4). */
 export function flipTimes(from: number, to: number): [rank: number, atMs: number][] {
-  const times: [number, number][] = [];
-  let at = 0;
-  for (let rank = from + 1; rank <= to; rank += 1) {
-    if (rank > from + 1) at += ROW_INTERVAL_MS;
-    if (rank === 7) at += HOLD_BEFORE_SEVEN_MS;
-    if (rank === 8) at += HOLD_BEFORE_EIGHT_MS;
-    times.push([rank, at]);
-  }
-  return times;
+  return Array.from({ length: Math.max(0, to - from) }, (_, i) => [from + 1 + i, i * ROW_INTERVAL_MS]);
 }
 
 /**
@@ -138,8 +132,15 @@ export function useCameOnLive(value: boolean, live: boolean): boolean {
   return seen.current;
 }
 
-/** Runs and Thalas as the room has seen them: the view's totals less rows not yet turned on screen. */
-function shownTotals(standings: Standing[], rows: RowView[], flipped: number) {
+/** A Timed out's runs land with the over's last step on screen: the Wides when there are any, else row 11 turning. */
+const timedOutLanded = (widesLit: boolean, widesShown: boolean, flipped: number) => (widesLit ? widesShown : flipped >= XI);
+
+/**
+ * Runs and Thalas as the room has seen them: the view's totals less rows not
+ * yet turned on screen, and less a Timed out the server counts but the screen
+ * hasn't reached.
+ */
+function shownTotals(standings: Standing[], rows: RowView[], flipped: number, timedOut: TimedOutView[], landed: boolean, counted: boolean) {
   const runs: Record<string, number> = {};
   const thalas: Record<string, number> = {};
   for (const s of standings) {
@@ -153,16 +154,18 @@ function shownTotals(standings: Standing[], rows: RowView[], flipped: number) {
       if (row.rank === THALA_RANK) thalas[hit.unit] = (thalas[hit.unit] ?? 0) - 1;
     }
   }
+  if (counted && !landed) for (const t of timedOut) runs[t.unit] = (runs[t.unit] ?? 0) - t.runs;
   return { runs, thalas };
 }
 
-function chipsOf(rows: RowView[], flipped: number, wides: WideView[], widesShown: boolean): Record<string, Chip[]> {
+function chipsOf(rows: RowView[], flipped: number, wides: WideView[], widesShown: boolean, timedOut: TimedOutView[], landed: boolean): Record<string, Chip[]> {
   const chips: Record<string, Chip[]> = {};
   const add = (unit: string, chip: Chip) => (chips[unit] ??= []).push(chip);
   for (const row of rows) {
-    if (row.revealed && row.rank <= flipped) for (const hit of row.hits ?? []) add(hit.unit, { key: `r${row.rank}`, runs: hit.runs });
+    if (row.revealed && row.rank <= flipped) for (const hit of row.hits ?? []) add(hit.unit, { key: `r${row.rank}`, runs: hit.runs, cost: hit.cost });
   }
-  if (widesShown) for (const w of wides) add(w.unit, { key: 'wide', runs: w.runs });
+  if (widesShown) for (const w of wides) add(w.unit, { key: 'wide', runs: w.runs, cost: w.cost });
+  if (landed) for (const t of timedOut) add(t.unit, { key: 'out', runs: t.runs });
   return chips;
 }
 
@@ -176,7 +179,10 @@ export function Over({ view, live }: { view: GameView; live: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   useMorph(root, shown, live);
 
-  const { runs, thalas } = shownTotals(view.standings, over.rows, flipped);
+  // Does the server count the Timed out yet? (At the last step: the Wides, or row 11.)
+  const counted = timedOutLanded(over.widesLit, over.widesShown, over.revealed);
+  const landed = timedOutLanded(over.widesLit, over.widesShown, flipped);
+  const { runs, thalas } = shownTotals(view.standings, over.rows, flipped, over.timedOut, landed, counted);
   const revealing = shown === 'card' && (flipped > 0 || over.widesShown);
   const bat = new Map(over.order.map((u, i) => [u, i]));
   const order = revealing
@@ -210,6 +216,7 @@ export function Over({ view, live }: { view: GameView; live: boolean }) {
           measure={q.measure}
           wides={over.wides}
           widesShown={over.widesShown}
+          widesLit={over.widesLit}
           powerplay={over.powerplay}
           flipped={flipped}
           hang={entered.card}
@@ -225,7 +232,7 @@ export function Over({ view, live }: { view: GameView; live: boolean }) {
           unitIn={shown === 'answers' ? over.unitIn : null}
           runs={runs}
           thalas={thalas}
-          chips={chipsOf(over.rows, flipped, over.wides, over.widesShown)}
+          chips={chipsOf(over.rows, flipped, over.wides, over.widesShown, over.timedOut, landed)}
           hang={entered.answers}
           live={live}
         />

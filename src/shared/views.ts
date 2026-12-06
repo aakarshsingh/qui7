@@ -8,8 +8,8 @@
  */
 import { stillToPlay } from './game/order';
 import type { LockedCall, OverState, GameState, SuperBallState } from './game/reducer';
-import { currentOver, tallies } from './game/reducer';
-import { allowedCommands, nextAction, stageOf, unitIn } from './game/scenes';
+import { currentOver, hasWides, tallies } from './game/reducer';
+import { allowedCommands, nextAction, stageOf, undoLabel, unitIn } from './game/scenes';
 import type { ListEntry, Question, Roster } from './schema';
 import { runsFor, standings, type SeriesRow } from './scoring';
 import { POWERPLAY_FACTOR, RUNS_TAIL, RUNS_TOP, TEA_AFTER, XI } from './vocab';
@@ -53,20 +53,40 @@ export function alreadyPlayed(played: readonly Played[], setId: string, players:
   return out;
 }
 
+/** Who won the Super Ball, once it has decided the Test; they lead the table. */
+function superBallWinner(state: GameState): string | undefined {
+  const r = state.result;
+  return r?.kind === 'win' && r.by === 'superBall' ? r.winner : undefined;
+}
+
 // ---------------------------------------------------------------- admin
 
 /** Everything, plus the store when the server has one. */
-export function adminView(state: GameState, store: StoreView | null = null) {
+/**
+ * `held`: the press the server is holding through a roll, in the host's words (pivot 4).
+ * `turnSince`: server time the unit in began its turn, for admin's time at the crease; never on the game.
+ */
+export function adminView(
+  state: GameState,
+  store: StoreView | null = null,
+  held: string | null = null,
+  turnSince: number | null = null,
+) {
   return {
     ...state,
+    held,
+    turnSince,
+    // The last event stays on the server (it can be a whole question set); Undo gets its name instead.
+    last: null,
     store,
+    undoLabel: undoLabel(state),
     overStage: stageOf(state),
     next: nextAction(state),
     allowed: allowedCommands(state),
     /** The true scoreboard, including rows not yet revealed. */
-    standings: standings(tallies(state)),
+    standings: standings(tallies(state), superBallWinner(state)),
     /** What the room sees right now. */
-    shownStandings: standings(tallies(state, { shownOnly: true })),
+    shownStandings: standings(tallies(state, { shownOnly: true }), superBallWinner(state)),
   };
 }
 
@@ -84,6 +104,8 @@ export interface Hit {
   unit: string;
   runs: number;
   drs: boolean;
+  /** When DRS turned a negative into 0: what it would have cost (F4). */
+  cost?: number;
 }
 
 /** One row of the XI. `answer`, `figure`, `unit` and `hits` exist only once the row is revealed. */
@@ -102,8 +124,22 @@ export interface RowView {
 export interface WideView {
   unit: string;
   text: string;
-  timedOut: boolean;
   runs: number;
+  /** When DRS turned a negative into 0: what it would have cost, shown struck through (F4). */
+  cost?: number;
+}
+
+/** A Timed out call: on its team's plate only, never the Wides line (F16); its runs land with the over's last step. */
+export interface TimedOutView {
+  unit: string;
+  runs: number;
+}
+
+/** What a DRS call would have cost without DRS, when DRS saved it; else undefined. */
+function saved(call: LockedCall, powerplay: boolean): number | undefined {
+  if (!call.drs) return undefined;
+  const raw = runsFor({ ...call, drs: false }, { powerplay });
+  return raw < 0 ? raw : undefined;
 }
 
 const ladder = (rank: number) => (rank <= RUNS_TOP.length ? RUNS_TOP[rank - 1]! : RUNS_TAIL[rank - RUNS_TOP.length - 1]!);
@@ -135,7 +171,10 @@ function rows(
       row.answer = entry.answer;
       row.figure = entry.figure;
       row.unit = entry.unit;
-      row.hits = here.map(([unit, c]) => ({ unit, runs: runsFor(c, { powerplay }), drs: c.drs }));
+      row.hits = here.map(([unit, c]) => {
+        const cost = saved(c, powerplay);
+        return { unit, runs: runsFor(c, { powerplay }), drs: c.drs, ...(cost === undefined ? {} : { cost }) };
+      });
     }
     return row;
   });
@@ -153,9 +192,15 @@ function overView(state: GameState, over: OverState) {
   const q = state.set!.questions[over.theme]!;
   const wides: WideView[] = over.wides
     ? Object.entries(over.calls)
-        .filter(([, c]) => c.result.kind !== 'rank')
-        .map(([unit, c]) => ({ unit, text: c.text, timedOut: c.result.kind === 'timedOut', runs: runsFor(c, over) }))
+        .filter(([, c]) => c.result.kind === 'wide')
+        .map(([unit, c]) => {
+          const cost = saved(c, over.powerplay);
+          return { unit, text: c.text, runs: runsFor(c, over), ...(cost === undefined ? {} : { cost }) };
+        })
     : [];
+  const timedOut: TimedOutView[] = Object.entries(over.calls)
+    .filter(([, c]) => c.result.kind === 'timedOut')
+    .map(([unit, c]) => ({ unit, runs: runsFor(c, over) }));
   return {
     n: over.n,
     theme: over.theme,
@@ -169,6 +214,9 @@ function overView(state: GameState, over: OverState) {
     revealed: over.revealed,
     wides,
     widesShown: over.wides,
+    /** The over has Wides: the Wides line lamps with the rows, and there will be a Wides step (F9). */
+    widesLit: over.lit && hasWides(over),
+    timedOut,
     rows: rows(q.ranks, over.calls, { lit: over.lit, revealed: over.revealed, powerplay: over.powerplay }),
   };
 }
@@ -198,7 +246,8 @@ export function gameView(state: GameState, seriesRows: readonly SeriesRow[] | nu
   return {
     seq: state.seq,
     scene: state.scene,
-    rain: state.rain,
+    /** Bad light's covers are on. (Rain stops play, a lost connection, is the page's own business.) */
+    covers: state.covers,
     units: state.units.map(({ name, kind }) => ({ name, kind })),
     series: { ...state.series, table: state.series.on && atEnd ? [...(seriesRows ?? [])] : null },
     order: state.order
@@ -211,7 +260,7 @@ export function gameView(state: GameState, seriesRows: readonly SeriesRow[] | nu
     /** The locked themes, shuffled so none lines up with its over; gone once the Powerplay is confirmed. */
     stillToPlay: state.order && !confirmed ? stillToPlay(state.order.overs.slice(TEA_AFTER), state.stillSeed) : null,
     toss: state.toss,
-    standings: standings(tallies(state, { shownOnly: true })),
+    standings: standings(tallies(state, { shownOnly: true }), superBallWinner(state)),
     overStage: stageOf(state),
     over: over ? overView(state, over) : null,
     powerplay: pp

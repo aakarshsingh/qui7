@@ -25,13 +25,17 @@ import { saveSet } from './sets';
 export type ServerMessage =
   | { type: 'view'; role: 'admin'; view: AdminView; now: number }
   | { type: 'view'; role: 'game'; view: GameView; now: number }
-  | { type: 'rejected'; reason: string };
+  | { type: 'rejected'; reason: string }
+  /** The answer to a page's `ping`: the link is alive. */
+  | { type: 'pong' };
 
 /** Page → server. A roster edit is a `RosterEdit` (src/server/store.ts), checked by the store. */
 export type ClientMessage =
   | { type: 'command'; command: unknown }
   | { type: 'undo'; seq: number }
-  | { type: 'roster'; edit: unknown };
+  | { type: 'roster'; edit: unknown }
+  /** Any page may ping; the server answers `pong` at once. */
+  | { type: 'ping' };
 
 /** Biggest message a page may send; commands are small. */
 const MAX_MESSAGE_BYTES = 64 * 1024;
@@ -111,7 +115,7 @@ export function createHttp({
   const send = (ws: WebSocket, message: ServerMessage) => ws.send(JSON.stringify(message));
   const viewFor = (role: Role, state: GameState): ServerMessage =>
     role === 'admin'
-      ? { type: 'view', role, view: adminView(state, session.storeView()), now: Date.now() }
+      ? { type: 'view', role, view: adminView(state, session.storeView(), session.heldLabel(), session.turnSince()), now: Date.now() }
       : { type: 'view', role, view: gameView(state, session.seriesRows()), now: Date.now() };
 
   const reply = (res: ServerResponse, status: number, body: Record<string, unknown>) =>
@@ -197,6 +201,7 @@ export function createHttp({
           send(ws, { type: 'rejected', reason: 'bad message' });
           return;
         }
+        if (message?.type === 'ping') return send(ws, { type: 'pong' });
         const outcome =
           message?.type === 'command'
             ? session.command(message.command, role)

@@ -72,7 +72,9 @@ function closeness(query: string, name: string): number | undefined {
 
 /**
  * Up to `limit` suggestions, best first (ties in rank order), always
- * followed by the "Not on the list (Wide)" option.
+ * followed by the "Not on the list (Wide)" option. An exact match leads;
+ * after it, ranks 1–11 come before near misses, so a near miss never sits
+ * above a real rank.
  */
 export function suggest(
   query: string,
@@ -90,7 +92,9 @@ export function suggest(
     }
     if (best !== undefined) scored.push({ score: best, entry });
   }
-  scored.sort((a, b) => a.score - b.score || a.entry.rank - b.entry.rank);
+  // An exact match leads; otherwise every rank on the list comes before any near miss (F1).
+  const group = ({ score, entry }: { score: number; entry: ListEntry }) => (score === 0 ? 0 : entry.rank <= XI ? 1 : 2);
+  scored.sort((a, b) => group(a) - group(b) || a.score - b.score || a.entry.rank - b.entry.rank);
   const out: Suggestion[] = scored.slice(0, limit).map(({ entry }) =>
     entry.rank <= XI
       ? { kind: 'rank', rank: entry.rank, answer: entry.answer, wide: false }

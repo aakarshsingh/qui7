@@ -69,6 +69,13 @@
   background: linear-gradient(var(--red), var(--red-deep));
   border-color: var(--red-edge);
 }
+/* a lamp on the card (pivot 4): a bulb white, clear of the tail's red and the hit's gold,
+   so a lamp turning gold still reads as a hit. (A called tail row keeps the red `.lit` above.) */
+.plate.lamp.lit {
+  background: linear-gradient(#f1efe6, #c9c4b4);
+  border-color: #fbf9f1;
+  color: var(--ink);
+}
 /* a hit: gold */
 .plate.hit {
   background: linear-gradient(var(--gold-light), var(--gold-deep));

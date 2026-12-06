@@ -2,8 +2,8 @@
  * The answer key, for the host only: the question, ranks 1–11 with their
  * figures, aliases, runs on offer (doubled in the Powerplay) and who called
  * each one, then the near misses, which count as Wides. Rows already turned on
- * the game are marked. Any row can be dragged into the answer entry, or on a
- * touch screen tapped into it. A mouse click does nothing, as before.
+ * the game are marked. Any row can be dragged into the answer entry, or
+ * clicked or tapped into it (13F: a mouse click fills it too).
  */
 import type { LockedCall } from '../shared/game/reducer';
 import { resultOf } from '../shared/game/reducer';
@@ -13,9 +13,6 @@ import { TOP_ORDER, XI } from '../shared/vocab';
 
 /** What a drag from the key carries: the rank. */
 export const RANK_TYPE = 'application/x-qui7-rank';
-
-/** How the last press on a key row began; only a touch or pen tap fills the entry. */
-let lastPointer = 'mouse';
 
 /** Runs as the host reads them: +3, −5, 0. */
 export const signed = (runs: number) => (runs > 0 ? `+${runs}` : runs < 0 ? `−${-runs}` : '0');
@@ -52,11 +49,8 @@ function Row({
       class={cls}
       data-rank={entry.rank}
       draggable
-      title="Drag into the answer box"
-      onPointerDown={(e) => (lastPointer = e.pointerType)}
-      onClick={() => {
-        if (lastPointer !== 'mouse') onTap?.(entry.rank);
-      }}
+      title="Click or drag into the answer box"
+      onClick={() => onTap?.(entry.rank)}
       onDragStart={(e) => {
         e.dataTransfer?.setData(RANK_TYPE, String(entry.rank));
         e.dataTransfer?.setData('text/plain', entry.answer);
@@ -102,7 +96,7 @@ export function AnswerKey({
   powerplay: boolean;
   /** Ranks 1 to this are turned on the game. */
   revealed: number;
-  /** A key row tapped on a touch screen. */
+  /** A key row clicked or tapped. */
   onTap?: (rank: number) => void;
 }) {
   const at = (rank: number) =>
@@ -120,7 +114,7 @@ export function AnswerKey({
         </p>
         <p class="small">{list.smallPrint}</p>
         <span class="sub">
-          {list.measure} · drag a row into the answer box
+          {list.measure} · click or drag a row into the answer box
         </span>
       </div>
       <ol class="key-list" aria-label="The XI">

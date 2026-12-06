@@ -99,6 +99,24 @@ describe('standings', () => {
       ['SWEEPER', 3],
     ]);
   });
+
+  it('put a Super Ball winner first, alone on 1, ahead of the units level with it', () => {
+    const rows = standings(
+      [
+        { name: 'JAI', runs: 18, thalas: 1 },
+        { name: 'YJ', runs: 18, thalas: 1 },
+        { name: 'SAIKI', runs: 12, thalas: 1 },
+        { name: 'FRANCE', runs: 18, thalas: 1 },
+      ],
+      'YJ',
+    );
+    expect(rows.map((r) => [r.name, r.position])).toEqual([
+      ['YJ', 1],
+      ['JAI', 2],
+      ['FRANCE', 2],
+      ['SAIKI', 4],
+    ]);
+  });
 });
 
 describe('the Powerplay leader at Tea', () => {

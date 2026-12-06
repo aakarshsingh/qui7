@@ -4,9 +4,11 @@
  * is drawn still, so a reload never replays motion. The screen is drawn at
  * 1280×720 and scaled to the window.
  *
- * Safety: Rain stops play covers the screen while the host calls it, and the
- * page puts it up by itself for any undo (the state number going back), so
- * the change is drawn still under the covers and nothing un-flips in view.
+ * Safety, the covers (Phase 13C): Bad light while the host calls it; the
+ * Third umpire, put up by the page itself for any undo (the state number going
+ * back), so the change is drawn still under it and nothing un-flips in view;
+ * and Rain stops play when the page loses the server for more than a moment,
+ * off with the first view after the link is back.
  */
 import '../styles/tokens.css';
 import '../styles/game.css';
@@ -21,7 +23,7 @@ import { OrderOfPlay } from './scenes/OrderOfPlay';
 import { Over } from './scenes/Over';
 import { PlayingConditions } from './scenes/PlayingConditions';
 import { Powerplay, PP_HOLD_MS } from './scenes/Powerplay';
-import { RainStopsPlay } from './scenes/RainStopsPlay';
+import { RainStopsPlay, type CoverKind } from './scenes/RainStopsPlay';
 import { Header, SetOrder } from './scenes/SetOrder';
 
 const STAGE_W = 1280;
@@ -30,6 +32,8 @@ const STAGE_H = 720;
 const UNDO_COVER_MS = 2_500;
 /** The covers fade away over this. */
 const COVER_FADE_MS = 400;
+/** Without the server for this long, the covers go on. */
+const NO_SERVER_MS = 2_000;
 /** After the Super Ball reveal, its rows stay up this long before the result. */
 const SUPER_BALL_HOLD_MS = 4_000;
 
@@ -38,6 +42,9 @@ const live = signal(false);
 /** Bumped by an undo, so every scene redraws still. */
 const epoch = signal(0);
 const undoCover = signal(false);
+/** The link to the server has been down for more than NO_SERVER_MS. */
+const noServer = signal(false);
+let noServerTimer: ReturnType<typeof setTimeout> | undefined;
 /** A scene held on screen a moment after the state moved on, so the room sees its ending. */
 const holding = signal<'tea' | 'superBall' | null>(null);
 
@@ -76,7 +83,20 @@ function onView(v: GameView, isLive: boolean) {
   });
 }
 
-connect('game', { onView });
+connect('game', {
+  onView: (v, isLive) => {
+    clearTimeout(noServerTimer);
+    noServerTimer = undefined;
+    batch(() => {
+      noServer.value = false;
+      onView(v, isLive);
+    });
+  },
+  onStatus: (s) => {
+    if (s === 'open') return; // the covers come off with the next view
+    if (noServerTimer === undefined && !noServer.value) noServerTimer = setTimeout(() => (noServer.value = true), NO_SERVER_MS);
+  },
+});
 
 const fit = () => Math.min(innerWidth / STAGE_W, innerHeight / STAGE_H);
 
@@ -96,16 +116,16 @@ function Stage({ children }: { children: ComponentChildren }) {
   );
 }
 
-function Holding({ scene }: { scene: 'setup' | 'waiting' }) {
+function Holding() {
   return (
-    <div class="scene holding" data-scene={scene}>
+    <div class="scene holding" data-scene="setup">
       <Header />
       <div class="holding-card">
         <span class="wm big">
           QUI<i>7</i> FOR A REASON
         </span>
         <hr class="ribbon" />
-        <span class="holding-line">{scene === 'waiting' ? 'Waiting for the scorer' : 'Play will start shortly'}</span>
+        <span class="holding-line">Play will start shortly</span>
       </div>
     </div>
   );
@@ -115,10 +135,11 @@ function Scene() {
   const v = view.value;
   const isLive = live.value;
   const k = epoch.value;
-  if (!v) return <Holding scene="waiting" />;
+  // Until the first view arrives, the plain ground: a reload shouldn't flash a holding card.
+  if (!v) return <div class="scene blank" aria-hidden="true" />;
   switch (holding.value ?? v.scene) {
     case 'setup':
-      return <Holding key={k} scene="setup" />;
+      return <Holding key={k} />;
     case 'order':
       return <SetOrder key={k} view={v} live={isLive} />;
     case 'board':
@@ -137,9 +158,13 @@ function Scene() {
   }
 }
 
-/** The covers: up while it rains or just after an undo; they fade away when play resumes. */
+/** The covers: up in Bad light, just after an undo, or while the server is gone; they fade away when play resumes. */
 function Covers() {
-  const up = (view.value?.rain ?? false) || undoCover.value;
+  const kind: CoverKind | null = noServer.value ? 'rain' : undoCover.value ? 'umpire' : view.value?.covers ? 'badLight' : null;
+  const up = kind !== null;
+  // The kind last shown, so the fade away keeps its words.
+  const shown = useRef<CoverKind>('badLight');
+  if (kind) shown.current = kind;
   const wasUp = useRef(up);
   const instant = useRef(true);
   const [fading, setFading] = useState(false);
@@ -154,8 +179,8 @@ function Covers() {
     const t = setTimeout(() => setFading(false), COVER_FADE_MS);
     return () => clearTimeout(t);
   }, [up]);
-  if (up) return <RainStopsPlay instant={instant.current} />;
-  return leaving ? <RainStopsPlay leaving /> : null;
+  if (up) return <RainStopsPlay kind={shown.current} instant={instant.current} />;
+  return leaving ? <RainStopsPlay kind={shown.current} leaving /> : null;
 }
 
 render(

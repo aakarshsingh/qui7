@@ -51,6 +51,37 @@ describe('answer matching', () => {
     expect(suggest('zzzzzz', geography)).toHaveLength(1);
   });
 
+  it('puts every rank on the list before a near miss: "S" gives 1 and 4 before 14 (F1)', () => {
+    const history = set.questions['SAMPLE History & Politics']!;
+    const ranks = suggest('s', history).flatMap((s) => (s.kind === 'wide' ? [] : [s.rank]));
+    expect(ranks).toContain(14);
+    expect(ranks.indexOf(1)).toBeLessThan(ranks.indexOf(14));
+    expect(ranks.indexOf(4)).toBeLessThan(ranks.indexOf(14));
+    // Among the ranks, the order is as before: a name that starts with "s" first.
+    expect(ranks.slice(0, 2)).toEqual([4, 1]);
+  });
+
+  it('lets an exact near miss lead, so a fully typed near miss is still picked', () => {
+    const history = set.questions['SAMPLE History & Politics']!;
+    expect(top('Sunil Sketch', history)).toMatchObject({ kind: 'nearMiss', rank: 14 });
+  });
+
+  it('never puts a near miss above a rank unless it matches exactly', () => {
+    for (const [theme, q] of Object.entries(set.questions)) {
+      for (const entry of [...q.ranks, ...q.nearMisses]) {
+        for (const query of [entry.answer.slice(0, 1), entry.answer.slice(0, 2), entry.answer.slice(0, 4), entry.answer]) {
+          const out = suggest(query, q).filter((s) => s.kind !== 'wide');
+          const exact = (s: (typeof out)[number]) =>
+            [...q.ranks, ...q.nearMisses].find((e) => 'rank' in s && e.rank === s.rank)!
+              .answer.toLowerCase() === query.toLowerCase();
+          const firstNear = out.findIndex((s) => s.kind === 'nearMiss' && !exact(s));
+          if (firstNear === -1) continue;
+          expect(out.slice(firstNear).some((s) => s.kind === 'rank'), `${theme} "${query}"`).toBe(false);
+        }
+      }
+    }
+  });
+
   it('caps the suggestions and keeps rank order among equals', () => {
     const out = suggest('i', geography, 3);
     expect(out).toHaveLength(4); // 3 + the Wide option

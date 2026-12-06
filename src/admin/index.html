@@ -32,6 +32,12 @@ body { min-height: 100vh; }
 .lock-screen .choices { display: flex; gap: 12px; }
 .lock-screen .choices button { min-width: 96px; }
 .lock-screen .hint { font-size: 13px; color: var(--cream-faint); }
+.lock-screen .refused { color: var(--red); font-weight: 600; }
+/* A tap or long-press on a control never selects its words (Android's dictionary sheet covered Next). Typing boxes stay selectable. */
+/* Undo names what it will undo on a small second line, cut short so it never crowds Next. */
+.control-bar .undo { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.15; }
+.control-bar .undo-what { display: block; max-width: 9.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .72em; opacity: .8; }
+button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggestions, .pp-picks, .entry-foot, .entry-actions { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 
 /* the control bar */
 .control-bar { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: auto 1fr; grid-template-areas: "where actions" "strip strip"; align-items: center; gap: 10px 18px; padding: 10px 18px; background: var(--plate); border-bottom: 3px solid transparent; border-image: var(--ribbon) 3; }
@@ -57,7 +63,6 @@ body { min-height: 100vh; }
 .control-bar .next { min-width: 220px; }
 /* a step done on the screen below: still says what it is, plainly */
 .admin .control-bar .next.waiting { background: transparent; color: var(--gold); border: 1px dashed var(--gold-dim); opacity: 1; }
-.control-bar .rain.on { border-color: var(--red-edge); color: #fff; background: var(--red-deep); }
 .conn { width: 11px; height: 11px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 2px var(--plate-edge); }
 .conn[data-status=open] { background: #3fb36b; }
 .conn[data-status=connecting] { background: var(--gold); }
@@ -171,6 +176,9 @@ body { min-height: 100vh; }
 .entry.fix { border-color: var(--red-edge); background: rgba(179, 32, 47, .1); }
 .entry.drop-over { outline: 2px dashed var(--gold); outline-offset: 2px; }
 .entry .who-in { font: 700 15px var(--plate-font); letter-spacing: .04em; }
+.entry-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.entry .crease { font: 700 15px var(--plate-font); font-variant-numeric: tabular-nums; color: var(--cream-dim); }
+.drs-used { font: 15px var(--plate-font); color: var(--cream-faint); border: 1px solid var(--line); border-radius: 3px; padding: 1px 8px; }
 .admin .entry input.answer { width: 100%; font-size: 18px; padding: 9px 12px; }
 .suggestions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .suggestions li { display: flex; align-items: baseline; gap: 10px; padding: 6px 10px; border: 1px solid transparent; border-radius: 4px; cursor: pointer; font-size: 15px; }

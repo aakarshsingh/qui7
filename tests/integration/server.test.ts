@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import type { Command } from '../../src/shared/game/commands';
 import { currentOver } from '../../src/shared/game/reducer';
-import { CARD_BUSY_MS, waveBusyMs } from '../../src/shared/motion';
+import { batchBusyMs, CARD_BUSY_MS } from '../../src/shared/motion';
+import { stageOf } from '../../src/shared/game/scenes';
 import { startServer, type RunningServer } from '../../src/server/index';
 import { Session } from '../../src/server/session';
 import { SetLibrary } from '../../src/server/sets';
@@ -72,45 +73,85 @@ describe('the session', () => {
     expect(s.command({ type: 'timeoutPause', seq: seq - 3 }, 'admin')).toMatchObject({ ok: false, reason: 'stale press' });
   });
 
-  it('rejects a press during a roll, and accepts it once the roll is done', () => {
-    let t = 1_000;
-    const s = session(() => t);
+  /** An over whose units all called rank 1: the card arrives lit, and the batches are 1 · 2–7 · 8–11. */
+  const toCard = (t: { now: number }) => {
+    const s = session(() => t.now);
     toOver(s);
     send(s, { type: 'timeoutEnd' });
-    t += 5_000;
+    t.now += 5_000;
     for (const unit of currentOver(s.state)!.order) send(s, { type: 'lockAnswer', unit, text: 'Gappur', rank: 1, drs: false });
-    t += CARD_BUSY_MS;
-    expect(send(s, { type: 'lightUp' }).ok).toBe(true);
-    t += 5_000;
-    expect(send(s, { type: 'revealWave', wave: 1 }).ok).toBe(true);
-    expect(send(s, { type: 'revealWave', wave: 2 })).toMatchObject({ ok: false, reason: 'busy' });
-    t += waveBusyMs(1);
-    expect(send(s, { type: 'revealWave', wave: 2 }).ok).toBe(true);
+    return s;
+  };
+
+  it('holds one press made during a roll, says so to admin, and runs it when the roll ends', () => {
+    const t = { now: 1_000 };
+    const s = toCard(t);
+    expect(currentOver(s.state)!.lit).toBe(true);
+    const seq = s.state.seq;
+    expect(send(s, { type: 'revealBatch' })).toEqual({ ok: true });
+    expect(s.state.seq, 'held, not run').toBe(seq);
+    expect(s.heldLabel()).toBe('Reveal 1');
+    expect(send(s, { type: 'revealBatch' }), 'a second press while one is held').toMatchObject({ ok: false, reason: 'held' });
+    t.now += CARD_BUSY_MS - 1;
+    s.tick();
+    expect(currentOver(s.state)!.revealed).toBe(0);
+    t.now += 1;
+    s.tick();
+    expect(currentOver(s.state)!.revealed).toBe(1);
+    expect(s.heldLabel()).toBeNull();
   });
 
-  it('rejects Light up during the card beat and morph', () => {
-    let t = 1_000;
-    const s = session(() => t);
-    toOver(s);
-    send(s, { type: 'timeoutEnd' });
-    t += 5_000;
-    const [a, b] = currentOver(s.state)!.order;
-    send(s, { type: 'lockAnswer', unit: a!, text: 'x', rank: 2, drs: false });
-    send(s, { type: 'lockAnswer', unit: b!, text: 'y', rank: 5, drs: false });
-    expect(send(s, { type: 'lightUp' })).toMatchObject({ ok: false, reason: 'busy' });
-    t += CARD_BUSY_MS - 1;
-    expect(send(s, { type: 'lightUp' })).toMatchObject({ ok: false, reason: 'busy' });
-    t += 1;
-    expect(send(s, { type: 'lightUp' }).ok).toBe(true);
+  it('times each batch by its rows: a press after the window runs at once', () => {
+    const t = { now: 1_000 };
+    const s = toCard(t);
+    t.now += CARD_BUSY_MS;
+    expect(send(s, { type: 'revealBatch' }).ok).toBe(true);
+    expect(currentOver(s.state)!.revealed).toBe(1);
+    t.now += batchBusyMs(1) - 1;
+    send(s, { type: 'revealBatch' });
+    expect(currentOver(s.state)!.revealed, 'held through the one-row window').toBe(1);
+    t.now += 1;
+    s.tick();
+    expect(currentOver(s.state)!.revealed).toBe(7);
+    t.now += batchBusyMs(6);
+    expect(send(s, { type: 'revealBatch' }).ok).toBe(true);
+    expect(currentOver(s.state)!.revealed).toBe(11);
   });
 
-  it('lets Rain stops play through a busy window', () => {
+  it('lets Undo or Bad light cancel a held press', () => {
+    const t = { now: 1_000 };
+    const s = toCard(t);
+    send(s, { type: 'revealBatch' });
+    const seq = s.state.seq;
+    expect(s.undo(seq).ok).toBe(true);
+    expect(s.state.seq, 'Undo only took back the held press').toBe(seq);
+    expect(s.heldLabel()).toBeNull();
+    send(s, { type: 'revealBatch' });
+    expect(send(s, { type: 'coversOn' }).ok).toBe(true);
+    expect(s.heldLabel()).toBeNull();
+    t.now += CARD_BUSY_MS;
+    s.tick();
+    expect(currentOver(s.state)!.revealed).toBe(0);
+  });
+
+  it('holds an Undo pressed during a roll, and runs it after', () => {
+    const t = { now: 1_000 };
+    const s = toCard(t);
+    expect(s.undo(s.state.seq).ok).toBe(true);
+    expect(s.heldLabel()).toMatch(/^Undo: .+'s answer$/);
+    t.now += CARD_BUSY_MS;
+    s.tick();
+    expect(stageOf(s.state)).toBe('answers');
+  });
+
+  it('lets Bad light put the covers on through a busy window, and take them off', () => {
     let t = 1_000;
     const s = session(() => t);
     toOver(s);
     send(s, { type: 'timeoutEnd' });
     for (const unit of currentOver(s.state)!.order) send(s, { type: 'timeOut', unit });
-    expect(send(s, { type: 'rainStart' }).ok).toBe(true);
+    expect(send(s, { type: 'coversOn' }).ok).toBe(true);
+    expect(send(s, { type: 'coversOff' }).ok).toBe(true);
   });
 
   it('undoes the last event, in memory and in the log', () => {
@@ -280,6 +321,16 @@ describe('the server', () => {
     expect(gameText).not.toContain('Player');
     admin.ws.close();
     game.ws.close();
+  });
+
+  it('answers a ping from either page with a pong, and nothing else', async () => {
+    for (const role of ['admin', 'game']) {
+      const page = await connect(server, role);
+      await page.next((m) => m.type === 'view');
+      page.ws.send(JSON.stringify({ type: 'ping' }));
+      expect(await page.next((m) => m.type !== 'view')).toEqual({ type: 'pong' });
+      page.ws.close();
+    }
   });
 
   it('ignores a message that is not JSON or not a command', async () => {

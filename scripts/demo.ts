@@ -4,8 +4,8 @@
  * a temp folder for the event log, so a real night's log is never touched.
  *
  *   npm run demo:over   the order of play, then over 1 up to its card
- *   npm run demo:test   the whole Test: every over and its reveal, Tea and the
- *                       Powerplay, Rain stops play, an undo, and the result
+ *   npm run demo:test   the whole Test: every over and its reveal in batches, Tea and the
+ *                       Powerplay, Bad light, an undo, and the result
  *
  * Open the game page from `npm run dev` (it talks to this server on 7777),
  * or from this server itself after `npm run build`.
@@ -17,7 +17,7 @@ import { createInterface } from 'node:readline';
 import { startServer, DEFAULTS, type RunningServer } from '../src/server/index';
 import type { Command } from '../src/shared/game/commands';
 import { currentOver } from '../src/shared/game/reducer';
-import { stageOf } from '../src/shared/game/scenes';
+import { nextAction, stageOf } from '../src/shared/game/scenes';
 
 type Body = Command extends infer C ? (C extends Command ? Omit<C, 'seq'> : never) : never;
 
@@ -173,21 +173,26 @@ for (let n = 1; n <= 7; n += 1) {
     await untilTimeUp();
   });
   await lockIns((unit) => ({ c: PLAN[unit]?.[n - 1] ?? 1, drs: DRS[unit] === n }));
-  await step('Light up: red lamps on the called rows, top to bottom, no names.', () => send({ type: 'lightUp' }));
-  await step('Reveal 1 to 3.', () => send({ type: 'revealWave', wave: 1 }));
-  if (n === 2) {
-    await step('Undo that wave: Rain stops play covers the screen, and nothing turns back in view.', async () => {
-      while (!session.undo(session.state.seq).ok) await new Promise((ok) => setTimeout(ok, 200));
-    });
-    await step('Reveal 1 to 3 again.', () => send({ type: 'revealWave', wave: 1 }));
+  // The card comes in and lights up by itself (no names); then a batch per press, to each called row, the tail apart.
+  let batch = 0;
+  while (nextAction(session.state)?.command === 'revealBatch') {
+    const label = nextAction(session.state)!.label;
+    await step(`${label}.`, () => send({ type: 'revealBatch' }));
+    batch += 1;
+    if (n === 2 && batch === 1) {
+      await step('Undo that batch: the Third umpire covers the screen, and nothing turns back in view.', async () => {
+        while (!session.undo(session.state.seq).ok) await new Promise((ok) => setTimeout(ok, 200));
+      });
+      await step(`${label} again.`, () => send({ type: 'revealBatch' }));
+    }
+    if (n === 3 && batch === 2) {
+      await step('Bad light (the host calls it): the covers go on.', () => send({ type: 'coversOn' }));
+      await step('Resume play.', () => send({ type: 'coversOff' }));
+    }
   }
-  await step('Reveal 4 to 7: a hold before 7, the Thala beat.', () => send({ type: 'revealWave', wave: 2 }));
-  if (n === 3) {
-    await step('Rain stops play (the host calls it).', () => send({ type: 'rainStart' }));
-    await step('Resume play.', () => send({ type: 'rainEnd' }));
+  if (nextAction(session.state)?.command === 'showWides') {
+    await step('Show the Wides: the off-list answers, −2 each.', () => send({ type: 'showWides' }));
   }
-  await step('Reveal the tail: a hold before 8.', () => send({ type: 'revealWave', wave: 3 }));
-  await step('Show the Wides: off-list answers and Timed out, −2 each.', () => send({ type: 'showWides' }));
   await step(n === 4 ? 'Take Tea.' : n === 7 ? 'To the result.' : `Close over ${n}.`, () => send({ type: 'closeOver' }));
 }
 

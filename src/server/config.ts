@@ -2,7 +2,8 @@
  * Where the server runs, in one place. Three modes:
  * - `local` (the default): this laptop only, on 127.0.0.1; admin needs no key.
  * - `lan` (`--lan`): every network interface, so a phone in the room can
- *   join; a fresh admin key each start, printed with its pairing link.
+ *   join; a fresh admin key each start, printed with its pairing link
+ *   (`QUI7_ADMIN_KEY`, when set, is kept instead: the run wrapper's restarts).
  * - `hosted` (`QUI7_MODE=hosted`, e.g. Railway): every interface, with
  *   `PORT`, `QUI7_DATA_DIR` and `QUI7_ADMIN_KEY` from the environment. It
  *   won't start without a key of at least 16 characters.
@@ -54,7 +55,10 @@ export function loadConfig(argv: readonly string[] = process.argv.slice(2), env:
     return { mode, host: LOCAL_HOST, port: DEFAULT_PORT, dataDir: resolve('data'), adminKey: null };
   }
   if (mode === 'lan') {
-    return { mode, host: ALL_INTERFACES, port: DEFAULT_PORT, dataDir: resolve('data'), adminKey: newAdminKey() };
+    // A key handed in is kept: `scripts/run.ts` restarts a crashed server with the same one.
+    const kept = env.QUI7_ADMIN_KEY?.trim();
+    if (kept && kept.length < MIN_KEY_LENGTH) throw new Error(`QUI7_ADMIN_KEY must be at least ${MIN_KEY_LENGTH} characters.`);
+    return { mode, host: ALL_INTERFACES, port: DEFAULT_PORT, dataDir: resolve('data'), adminKey: kept || newAdminKey() };
   }
   const key = env.QUI7_ADMIN_KEY?.trim() ?? '';
   if (!key) throw new Error('Hosted mode needs QUI7_ADMIN_KEY set.');

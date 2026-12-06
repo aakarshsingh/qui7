@@ -34,6 +34,8 @@ import { TestSetup } from './screens/TestSetup';
 
 /** A refusal stays on screen this long. */
 const NOTICE_MS = 6_000;
+/** A press with no answer by now is let go, so the bar never stays dead (F6). */
+const REPLY_MS = 4_000;
 
 const unlocked = signal(false);
 const view = signal<AdminView | null>(null);
@@ -43,6 +45,8 @@ const waitingOn = signal<number | null>(null);
 const notice = signal<string | null>(null);
 /** The server refused this device's admin key; the lock screen asks for it. */
 const keyRefused = signal(false);
+/** The key being tried was typed on the lock screen, so a refusal means it didn't match. */
+const keyTyped = signal(false);
 
 const KEY_STORE = 'qui7-admin-key';
 
@@ -64,12 +68,13 @@ function keepKey(key: string | null) {
 }
 
 /** Takes the key from a pairing link and clears it from the address bar before anything is drawn. */
-function takeKeyFromLink() {
+function takeKeyFromLink(): string | null {
   const fragment = new URLSearchParams(location.hash.slice(1));
-  if (!fragment.has('key')) return;
-  const key = fragment.get('key')?.trim();
+  if (!fragment.has('key')) return null;
+  const key = fragment.get('key')?.trim() || null;
   if (key) keepKey(key);
   history.replaceState(history.state, '', location.pathname + location.search);
+  return key;
 }
 takeKeyFromLink();
 
@@ -83,7 +88,8 @@ const WORDS: Record<string, string> = {
 };
 
 function say(reason: string) {
-  if (reason === 'stale press') return;
+  // A stale press is a double press; a held one is already on its way: nothing to say about either.
+  if (reason === 'stale press' || reason === 'held') return;
   clearTimeout(noticeTimer);
   notice.value = WORDS[reason] ?? reason.charAt(0).toUpperCase() + reason.slice(1);
   noticeTimer = setTimeout(() => (notice.value = null), NOTICE_MS);
@@ -95,7 +101,9 @@ function unlock() {
   link = connect('admin', {
     onView: (v) =>
       batch(() => {
-        if (v.seq !== waitingOn.value) waitingOn.value = null;
+        keyTyped.value = false;
+        // A new state, or the server holding the press through a roll, answers it.
+        if (v.seq !== waitingOn.value || v.held !== null) waitingOn.value = null;
         view.value = v;
       }),
     onStatus: (s) =>
@@ -119,8 +127,26 @@ function unlock() {
 /** A key typed on the lock screen; the share check was answered before the refusal. */
 function enterKey(key: string) {
   keepKey(key);
+  keyTyped.value = true;
   unlock();
 }
+
+/**
+ * A pairing link opened in this same tab changes only the fragment, so the
+ * page doesn't load again: take its key, and reconnect with it if the server
+ * refused the old one or admin is already connected.
+ */
+addEventListener('hashchange', () => {
+  const key = takeKeyFromLink();
+  if (!key) return;
+  if (keyRefused.value) {
+    keyRefused.value = false;
+    unlock();
+  } else if (unlocked.value) {
+    link?.close();
+    unlock();
+  }
+});
 
 function lock() {
   link?.close();
@@ -134,16 +160,29 @@ function lock() {
   });
 }
 
+let replyTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Waits for the server's answer to a press from `seq`; lets go after REPLY_MS. */
+function awaitReply(seq: number) {
+  waitingOn.value = seq;
+  clearTimeout(replyTimer);
+  replyTimer = setTimeout(() => {
+    if (waitingOn.value !== seq) return;
+    waitingOn.value = null;
+    say('No answer from the server; try again.');
+  }, REPLY_MS);
+}
+
 const press: Press = (body) => {
   const v = view.value;
   if (!v || !link || waitingOn.value !== null) return;
-  if (link.send({ type: 'command', command: { ...body, seq: v.seq } })) waitingOn.value = v.seq;
+  if (link.send({ type: 'command', command: { ...body, seq: v.seq } })) awaitReply(v.seq);
 };
 
 function undo() {
   const v = view.value;
   if (!v || !link || waitingOn.value !== null) return;
-  if (link.send({ type: 'undo', seq: v.seq })) waitingOn.value = v.seq;
+  if (link.send({ type: 'undo', seq: v.seq })) awaitReply(v.seq);
 }
 
 function edit(e: RosterEdit) {
@@ -199,7 +238,7 @@ function Screen({ v }: { v: AdminView }) {
 
 function App() {
   useEnterForNext();
-  if (!unlocked.value) return <Lock onUnlock={unlock} askKey={keyRefused.value} onKey={enterKey} />;
+  if (!unlocked.value) return <Lock onUnlock={unlock} askKey={keyRefused.value} onKey={enterKey} mismatch={keyTyped.value} />;
   const v = view.value;
   return (
     <div class="app">

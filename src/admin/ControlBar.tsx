@@ -1,12 +1,12 @@
 /**
  * Always on top of admin: where the Test is, the order of play (the themes
  * behind 5–7 shown to the host, each marked with a lock), the connection
- * light, Undo, Rain stops play, Lock admin, and the one Next button, labelled
+ * light, Undo (naming what it undoes), Bad light, Lock admin, and the one Next button, labelled
  * with what it will do. Enter presses Next (see main.tsx).
  *
  * On a phone (admin/index.html, max-width 640px) the scene and stage share one
  * line with the light and Lock admin; the strip folds to the current over
- * behind an "Order of play" toggle; and Undo, Rain stops play and Next are
+ * behind an "Order of play" toggle; and Undo, Bad light and Next are
  * pinned to the bottom of the screen. On a wider screen the toggle is hidden
  * and the two button groups lay out exactly as one row.
  */
@@ -113,7 +113,11 @@ export function ControlBar({
 }) {
   const offline = status !== 'open';
   const ready = nextReady(view);
-  const label = view.next?.label ?? 'Nothing left to do';
+  // Not connected: say so where the host is looking, not only with the small dot (F6).
+  // A press the server is holding through a roll: say it's taken (F10).
+  const label = offline ? 'Reconnecting…' : view.held ? `${view.held} · on its way` : (view.next?.label ?? 'Nothing left to do');
+  const why = offline ? 'Not connected to the server: reconnecting by itself' : undefined;
+  const badLight = view.allowed.includes('timeoutPause') ? 'timeoutPause' : 'coversOn';
   const stage = view.overStage ? STAGE[view.overStage] : null;
   return (
     <header class="control-bar">
@@ -133,21 +137,32 @@ export function ControlBar({
           </button>
         </div>
         <div class="drive">
-          <button class="secondary" onClick={undo} disabled={offline || waiting || view.rain || view.seq === 0} title="Undo the last step">
-            Undo
-          </button>
           <button
-            class={`secondary rain ${view.rain ? 'on' : ''}`}
-            onClick={() => press({ type: view.rain ? 'rainEnd' : 'rainStart' })}
-            disabled={offline || waiting}
+            class="secondary undo"
+            onClick={undo}
+            disabled={offline || waiting || view.covers || view.undoLabel === null}
+            title={why ?? (view.undoLabel ? `Undo: ${view.undoLabel}` : 'Nothing to undo')}
           >
-            {view.rain ? 'Resume play' : 'Rain stops play'}
+            Undo
+            {view.undoLabel ? <span class="undo-what">{view.undoLabel}</span> : null}
           </button>
+          {/* Bad light, the one pause: the clock's own pause while it runs, the covers anywhere else.
+              While the covers are on, Next is the one Resume play. */}
+          {view.covers ? null : (
+            <button
+              class="secondary bad-light"
+              onClick={() => press({ type: badLight })}
+              disabled={offline || waiting || !view.allowed.includes(badLight)}
+              title={why ?? (badLight === 'timeoutPause' ? 'Pause the strategic timeout' : 'Covers on: pause the show')}
+            >
+              Bad light
+            </button>
+          )}
           <button
             class={`next ${ready ? '' : 'waiting'}`}
             onClick={() => press(nextBody(view))}
-            disabled={offline || waiting || !ready}
-            title={ready ? 'Enter' : 'Do this on the screen below'}
+            disabled={offline || waiting || !ready || view.held !== null}
+            title={why ?? (ready ? 'Enter' : 'Do this on the screen below')}
           >
             {label}
           </button>

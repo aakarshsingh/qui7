@@ -15,7 +15,8 @@ import { Session } from '../../src/server/session';
 import { SetLibrary } from '../../src/server/sets';
 import type { Command } from '../../src/shared/game/commands';
 import { currentOver, tallies, type GameState } from '../../src/shared/game/reducer';
-import { CARD_BUSY_MS, FLIP_MS, LAMP_WARM_MS, ROLL_MAX_MS, waveBusyMs } from '../../src/shared/motion';
+import { nextAction } from '../../src/shared/game/scenes';
+import { batchBusyMs, CARD_BUSY_MS, FLIP_MS, ROLL_MAX_MS } from '../../src/shared/motion';
 import { standings } from '../../src/shared/scoring';
 
 type Body = Command extends infer C ? (C extends Command ? Omit<C, 'seq'> : never) : never;
@@ -90,10 +91,14 @@ function playOver(send: Send, state: () => GameState, call: Call) {
     if (c === 'out') send({ type: 'timeOut', unit });
     else send({ type: 'lockAnswer', unit, text: c === null ? 'Off the list' : `Call ${c}`, rank: c, drs: false });
   }
-  send({ type: 'lightUp' });
-  for (const wave of [1, 2, 3]) send({ type: 'revealWave', wave });
-  send({ type: 'showWides' });
+  revealAll(send, state);
   send({ type: 'closeOver' });
+}
+
+/** Next through the reveal: each batch, then the Wides if there are any. */
+function revealAll(send: Send, state: () => GameState) {
+  while (nextAction(state())!.command === 'revealBatch') send({ type: 'revealBatch' });
+  if (nextAction(state())!.command === 'showWides') send({ type: 'showWides' });
 }
 
 /** GULLIES lead clearly: a Thala every over. */
@@ -123,7 +128,7 @@ const panel = (page: Page) =>
 
 const trueRuns = (state: GameState) => Object.fromEntries(standings(tallies(state)).map((s) => [s.name, s.runs]));
 
-test('the reveal: lamps, waves, runs, the Thala, Wides, and an undo behind Rain stops play', async ({ page }) => {
+test('the reveal: the card lights up by itself, batches to each call, runs, the Thala, DRS struck, Wides, and an undo', async ({ page }) => {
   test.setTimeout(120_000);
   const { server, send, state } = await serve((send, state) => {
     setUp(send);
@@ -139,14 +144,13 @@ test('the reveal: lamps, waves, runs, the Thala, Wides, and an undo behind Rain 
   send({ type: 'lockAnswer', unit: order[1]!, text: 'Deep in the tail', rank: 9, drs: true });
   send({ type: 'lockAnswer', unit: order[2]!, text: 'Off the list', rank: null, drs: false });
   send({ type: 'lockAnswer', unit: order[3]!, text: 'Safe second', rank: 2, drs: false });
-  await expect(page.locator('[data-stage="card"]')).toBeVisible({ timeout: CARD_BUSY_MS + 2_000 });
-  await page.waitForTimeout(CARD_BUSY_MS);
 
-  await test.step('Light up: lamps on the called rows, with no team names', async () => {
-    send({ type: 'lightUp' });
-    await page.waitForTimeout(LAMP_WARM_MS + 200);
-    const lit = await page.locator('.sc-row .plate.lit').evaluateAll((els) => els.map((e) => e.closest('.sc-row')!.getAttribute('data-rank')));
+  await test.step('The card arrives and lights up by itself: lamps on the called rows and the Wides line, no names', async () => {
+    await expect(page.locator('[data-stage="card"]')).toBeVisible({ timeout: CARD_BUSY_MS + 2_000 });
+    await expect(page.locator('.sc-row .plate.lamp.lit')).toHaveCount(3);
+    const lit = await page.locator('.sc-row .plate.lamp.lit').evaluateAll((els) => els.map((e) => e.closest('.sc-row')!.getAttribute('data-rank')));
     expect(lit.sort()).toEqual(['2', '7', '9']);
+    await expect(page.locator('.sc-wides .plate.lamp.lit')).toHaveCount(1);
     const card = (await page.locator('.scorecard').textContent())!;
     for (const name of NAMES) expect(card).not.toContain(name);
     for (const answer of ANSWERS) expect(card).not.toContain(answer);
@@ -158,26 +162,47 @@ test('the reveal: lamps, waves, runs, the Thala, Wides, and an undo behind Rain 
     return rows;
   };
 
-  await test.step('Waves: rows flip, hits turn gold, the panel re-sorts, the Thala earns a jersey', async () => {
-    send({ type: 'revealWave', wave: 1 });
-    await page.waitForTimeout(waveBusyMs(1));
+  await test.step('Batches: 1 to 2; 3 to 7 pressed early and held (the Thala); 8 to 9 (DRS struck); the rest of the tail', async () => {
+    await page.waitForTimeout(CARD_BUSY_MS);
+    send({ type: 'revealBatch' });
+    // Pressed while rows 1 to 2 turn: held, and run as soon as they're done.
+    send({ type: 'revealBatch' });
+    expect(server.session.heldLabel()).toBe('Reveal 3 to 7');
+    await page.waitForTimeout(400);
     await expect(page.locator('.sc-row[data-rank="2"] .plate.hit')).toHaveCount(1);
-    await expect(page.locator('.sc-row[data-rank="4"] .sc-answer')).toHaveCount(0);
+    await expect(page.locator('.sc-row[data-rank="3"] .sc-answer')).toHaveCount(0);
     expect((await sortedByRuns())[0]!.unit).toBe(order[3]);
+    // The lamps' colour candidates for the architect, on the real card (the first is the one shipped).
+    for (const [name, css] of [
+      ['a-shipped', ''],
+      ['b-warm-white', '.plate.lamp.lit{background:linear-gradient(#f4e7c6,#d9c497)!important;border-color:#f8eed6!important}'],
+      ['c-cool-blue', '.plate.lamp.lit{background:linear-gradient(#cfe3f0,#93b4c9)!important;border-color:#e4f0f7!important}'],
+    ] as const) {
+      const tag = css ? await page.addStyleTag({ content: css }) : null;
+      await page.locator('.scorecard').screenshot({ path: `test-results/screens/lamp-${name}.png` });
+      await tag?.evaluate((el) => (el as unknown as HTMLElement).remove());
+    }
 
-    send({ type: 'revealWave', wave: 2 });
-    await page.waitForTimeout(waveBusyMs(2));
-    await expect(page.locator('.sc-row[data-rank="7"] .plate.hit')).toHaveCount(1);
+    await expect(page.locator('.sc-row[data-rank="7"] .plate.hit')).toHaveCount(1, { timeout: batchBusyMs(2) + batchBusyMs(5) });
+    expect(server.session.heldLabel()).toBeNull();
+    await page.waitForTimeout(ROLL_MAX_MS);
     await expect(page.locator(`.answers-panel .unit[data-unit="${thala}"] .jersey`)).toHaveCount(1);
     expect((await sortedByRuns())[0]!.unit).toBe(thala);
 
-    send({ type: 'revealWave', wave: 3 });
-    await page.waitForTimeout(waveBusyMs(3));
+    send({ type: 'revealBatch' });
+    await page.waitForTimeout(batchBusyMs(2));
+    await expect(page.locator('.sc-row .sc-answer')).toHaveCount(9);
+    const chip = page.locator(`.answers-panel .unit[data-unit="${order[1]}"] .chip`);
+    await expect(chip.locator('s')).toHaveText('−5');
+    await expect(chip).toContainText('0');
+
+    send({ type: 'revealBatch' });
+    await page.waitForTimeout(batchBusyMs(2));
     await expect(page.locator('.sc-row .sc-answer')).toHaveCount(11);
     await sortedByRuns();
   });
 
-  await test.step('Undo after a reveal: Rain stops play covers it, and no row un-flips in view', async () => {
+  await test.step('Undo after a reveal: the Third umpire covers it, and no row un-flips in view', async () => {
     await page.evaluate(() => {
       const w = window as unknown as { unflips: boolean[] };
       w.unflips = [];
@@ -190,17 +215,19 @@ test('the reveal: lamps, waves, runs, the Thala, Wides, and an undo behind Rain 
     });
     expect(server.session.undo(server.session.state.seq).ok).toBe(true);
     await expect(page.locator('.rain-cover')).toBeVisible();
-    await expect(page.locator('.rain-cover')).toContainText('Rain stops play');
+    await expect(page.locator('.rain-cover')).toHaveAttribute('data-cover', 'umpire');
+    await expect(page.locator('.rain-cover')).toContainText('Third umpire');
+    await page.screenshot({ path: 'test-results/screens/game-third-umpire-1920.png' });
     await expect(page.locator('.rain-cover')).toHaveCount(0, { timeout: 8_000 });
-    await expect(page.locator('.sc-row .sc-answer')).toHaveCount(7);
+    await expect(page.locator('.sc-row .sc-answer')).toHaveCount(9);
     const unflips = await page.evaluate(() => (window as unknown as { unflips: boolean[] }).unflips);
     expect(unflips.length).toBeGreaterThan(0);
     expect(unflips.every(Boolean)).toBe(true);
   });
 
-  await test.step('The tail again, then the Wides line; totals equal the scoring module', async () => {
-    send({ type: 'revealWave', wave: 3 });
-    await page.waitForTimeout(waveBusyMs(3));
+  await test.step('The rest of the tail again, then the Wides line; totals equal the scoring module', async () => {
+    send({ type: 'revealBatch' });
+    await page.waitForTimeout(batchBusyMs(2));
     send({ type: 'showWides' });
     await page.waitForTimeout(ROLL_MAX_MS + 300);
     await expect(page.locator('.sc-wides')).toContainText('Off the list');
@@ -209,6 +236,36 @@ test('the reveal: lamps, waves, runs, the Thala, Wides, and an undo behind Rain 
     expect(shown).toEqual(trueRuns(state()));
     expect(shown[order[1]!]).toBe(0); // DRS turned the tail into 0
   });
+});
+
+test('Timed out stays on its plate, off the Wides line; with no Wides there is no Wides step, and its −2 lands with the last batch', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { server, send, state } = await serve((send, state) => {
+    setUp(send);
+    send({ type: 'openOver' });
+    send({ type: 'timeoutEnd' });
+    const o = currentOver(state())!.order;
+    send({ type: 'lockAnswer', unit: o[0]!, text: 'Call 3', rank: 3, drs: false });
+    send({ type: 'timeOut', unit: o[1]! });
+    send({ type: 'lockAnswer', unit: o[2]!, text: 'Call 5', rank: 5, drs: false });
+    send({ type: 'lockAnswer', unit: o[3]!, text: 'Call 1', rank: 1, drs: false });
+    for (let i = 0; i < 4; i += 1) send({ type: 'revealBatch' }); // 1 · 2–3 · 4–5 · 6–7
+  });
+  await page.goto(`${server.url}/game/`);
+  const out = currentOver(state())!.order[1]!;
+  const runsOf = async (unit: string) => (await panel(page)).find((r) => r.unit === unit)!.runs;
+  await expect(page.locator('.sc-row .sc-answer')).toHaveCount(7);
+  await expect(page.locator(`.answers-panel .unit[data-unit="${out}"] .unit-said`)).toHaveText('Timed out');
+  expect(await runsOf(out)).toBe(0);
+  await expect(page.locator('.sc-wides .plate.lamp.lit')).toHaveCount(0);
+
+  send({ type: 'revealBatch' }); // the tail, the last step: 8, 9, 10, then 11
+  await page.waitForTimeout(400);
+  expect(await runsOf(out), 'not while the tail is still turning').toBe(0);
+  await page.waitForTimeout(batchBusyMs(4));
+  expect(await runsOf(out)).toBe(-2);
+  await expect(page.locator('.sc-wides')).not.toContainText('Timed out');
+  expect(nextAction(state())).toMatchObject({ command: 'closeOver' });
 });
 
 test('Tea: the Powerplay is picked blind, then all three themes turn over', async ({ page }) => {
@@ -291,9 +348,11 @@ test('Rules: /rules and Playing conditions say the same, offline, with no answer
   });
 
   await page.goto(`${server.url}/game/`);
-  send({ type: 'rainStart' });
-  await expect(page.locator('.rain-cover')).toBeVisible();
-  send({ type: 'rainEnd' });
+  // Bad light before the first over: the covers go on, and come off on Resume play.
+  send({ type: 'coversOn' });
+  await expect(page.locator('.rain-cover[data-cover="badLight"]')).toBeVisible();
+  await expect(page.locator('.rain-cover')).toContainText('Bad light');
+  send({ type: 'coversOff' });
   await expect(page.locator('.rain-cover')).toHaveCount(0);
 
   send({ type: 'showConditions' });

@@ -18,6 +18,7 @@ import { Store } from '../../src/server/store';
 import type { Command } from '../../src/shared/game/commands';
 import type { UnitInfo } from '../../src/shared/game/events';
 import { currentOver, type GameState } from '../../src/shared/game/reducer';
+import { nextAction } from '../../src/shared/game/scenes';
 import { CARD_BUSY_MS } from '../../src/shared/motion';
 import { OVERS, TEA_AFTER } from '../../src/shared/vocab';
 
@@ -102,9 +103,9 @@ function playOver(send: Send, state: () => GameState, rank: number) {
   send({ type: 'openOver' });
   send({ type: 'timeoutEnd' });
   for (const u of currentOver(state())!.order) send({ type: 'lockAnswer', unit: u, text: `Call ${rank}`, rank, drs: false });
-  send({ type: 'lightUp' });
-  for (const wave of [1, 2, 3] as const) send({ type: 'revealWave', wave });
-  send({ type: 'showWides' });
+  // Next through the reveal: the batches, then the Wides if there are any.
+  while (nextAction(state())!.command === 'revealBatch') send({ type: 'revealBatch' });
+  if (nextAction(state())!.command === 'showWides') send({ type: 'showWides' });
   send({ type: 'closeOver' });
 }
 
@@ -220,16 +221,30 @@ test('an over on a phone: the turn first, tap to fill, Go locks, each stage fits
 
   const first = currentOver(state())!.order[0]!;
   const third = sample.questions[theme].ranks[2].answer as string;
+  // The placeholder says "tap" and fits the box.
+  const hint = await box.evaluate((el: HTMLInputElement) => {
+    const style = getComputedStyle(el);
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    return { text: el.placeholder, fits: ctx.measureText(el.placeholder).width <= room };
+  });
+  expect(hint.text).toMatch(/tap/);
+  expect(hint.text).not.toMatch(/drag|click/);
+  expect(hint.fits, `"${hint.text}" fits the box`).toBe(true);
+
   await page.locator('.key-row[data-rank="3"]').tap();
   await expect(box).toHaveValue(third);
-  await expect(page.getByRole('option', { selected: true })).toContainText(third);
+  // Picked: the list folds away and the note says the rank.
+  await expect(page.getByRole('option')).toHaveCount(0);
+  await expect(page.locator('.entry .will-score')).toContainText('Rank 3');
   await box.press('Enter');
   await expect.poll(() => currentOver(state())!.calls[first]).toMatchObject({ text: third, result: { kind: 'rank', rank: 3 } });
 
   // Stage 3: the card arrives by itself once every unit is in.
   for (const u of currentOver(state())!.order.slice(1)) send({ type: 'lockAnswer', unit: u, text: 'Nobody', rank: null, drs: false });
   await expect(page.locator('.turn[data-stage="card"]')).toBeVisible({ timeout: CARD_BUSY_MS + 5_000 });
-  await expect(page.locator('.control-bar .next')).toHaveText('Light up');
+  await expect(page.locator('.control-bar .next')).toHaveText(/^Reveal 1 to \d+$/); // the card lights up by itself
   await screenOk(page, 'the card');
 });
 

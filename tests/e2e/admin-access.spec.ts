@@ -67,6 +67,7 @@ test('a wrong kept key brings the key prompt; the right key connects', async ({ 
   await unlock(page);
   const prompt = page.getByRole('form', { name: 'Admin key' });
   await expect(prompt).toBeVisible();
+  await expect(prompt).not.toContainText("That key didn't match");
   await expect(page.locator('.conn')).toHaveCount(0);
   expect(await page.evaluate((k) => localStorage.getItem(k), KEY_STORE)).toBeNull();
 
@@ -75,11 +76,50 @@ test('a wrong kept key brings the key prompt; the right key connects', async ({ 
   // Kept on the device when entered, forgotten once the server refuses it.
   await expect.poll(() => page.evaluate((k) => localStorage.getItem(k), KEY_STORE)).toBeNull();
   await expect(page.getByRole('form', { name: 'Admin key' })).toBeVisible();
+  await expect(page.getByRole('form', { name: 'Admin key' })).toContainText("That key didn't match");
 
   await page.getByRole('textbox', { name: 'Admin key' }).fill(key);
   await page.getByRole('textbox', { name: 'Admin key' }).press('Enter');
   await connected(page);
   expect(await page.evaluate((k) => localStorage.getItem(k), KEY_STORE)).toBe(key);
+});
+
+test('after a LAN restart, the new key typed into the old page connects it (F13)', async ({ page }) => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'qui7-data-'));
+  const first = loadConfig(['--lan'], {}).adminKey!;
+  let s = await startServer({ host: '0.0.0.0', port: 0, adminKey: first, dataDir, staticRoot: out, setDirs: [SAMPLE_DIR] });
+  const port = s.port;
+  const at = (lanAddresses()[0] ?? '127.0.0.1');
+  try {
+    await page.goto(`http://${at}:${port}/admin/#key=${encodeURIComponent(first)}`);
+    await unlock(page);
+    await connected(page);
+
+    // Ctrl+C, then `npm run serve:lan` again: same port, a new key.
+    await s.close();
+    const second = loadConfig(['--lan'], {}).adminKey!;
+    s = await startServer({ host: '0.0.0.0', port, adminKey: second, dataDir, staticRoot: out, setDirs: [SAMPLE_DIR] });
+    const prompt = page.getByRole('form', { name: 'Admin key' });
+    await expect(prompt).toBeVisible({ timeout: 15_000 });
+
+    await prompt.getByRole('textbox', { name: 'Admin key' }).fill(second);
+    await prompt.getByRole('button', { name: 'Connect' }).click();
+    await connected(page);
+    expect(await page.evaluate((k) => localStorage.getItem(k), KEY_STORE)).toBe(second);
+
+    // Another restart, and this time the new pairing link is opened in the same tab.
+    await s.close();
+    const third = loadConfig(['--lan'], {}).adminKey!;
+    s = await startServer({ host: '0.0.0.0', port, adminKey: third, dataDir, staticRoot: out, setDirs: [SAMPLE_DIR] });
+    await expect(prompt).toBeVisible({ timeout: 15_000 });
+    await page.goto(`http://${at}:${port}/admin/#key=${encodeURIComponent(third)}`);
+    await connected(page);
+    expect(page.url(), 'the key leaves the address bar').toBe(`http://${at}:${port}/admin/`);
+    expect(await page.evaluate((k) => localStorage.getItem(k), KEY_STORE)).toBe(third);
+  } finally {
+    await s.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
 });
 
 test('with no key at all, admin asks for it and the game page needs none', async ({ page, context }) => {

@@ -101,6 +101,13 @@ describe('config', () => {
     expect(b.adminKey).not.toBe(a.adminKey);
   });
 
+  it('LAN mode keeps a key it is handed (an automatic restart), but never a short one', () => {
+    const key = 'kept-across-a-restart-123';
+    expect(loadConfig(['--lan'], { QUI7_ADMIN_KEY: key }).adminKey).toBe(key);
+    expect(loadConfig(['--lan'], { QUI7_ADMIN_KEY: '  ' }).adminKey).toHaveLength(24);
+    expect(() => loadConfig(['--lan'], { QUI7_ADMIN_KEY: 'short' })).toThrow(/QUI7_ADMIN_KEY/);
+  });
+
   it('hosted refuses to start without QUI7_ADMIN_KEY, or with a short one, and never echoes it', () => {
     expect(() => loadConfig([], { QUI7_MODE: 'hosted' })).toThrow(/QUI7_ADMIN_KEY/);
     expect(() => loadConfig([], { QUI7_MODE: 'hosted', QUI7_ADMIN_KEY: '   ' })).toThrow(/QUI7_ADMIN_KEY/);

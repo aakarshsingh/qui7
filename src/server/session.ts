@@ -12,14 +12,8 @@
 import { decide, type Command, type Env } from '../shared/game/commands';
 import type { GameEvent } from '../shared/game/events';
 import { currentOver, reduce, replay, tallies, type GameState } from '../shared/game/reducer';
-import { stageOf } from '../shared/game/scenes';
-import {
-  CARD_BUSY_MS,
-  FLIP_MS,
-  LAMP_WARM_MS,
-  ROLL_MAX_MS,
-  waveBusyMs,
-} from '../shared/motion';
+import { nextAction, stageOf, undoLabel, unitIn } from '../shared/game/scenes';
+import { batchBusyMs, CARD_BUSY_MS, FLIP_MS, LAMP_WARM_MS, ROLL_MAX_MS, waveBusyMs } from '../shared/motion';
 import type { SeriesRow } from '../shared/scoring';
 import type { StoreView } from '../shared/views';
 import { TimeoutClock } from './clock';
@@ -49,14 +43,16 @@ const localDate = (ms: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-/** Commands that must work even mid-roll. */
-const ALWAYS = new Set(['rainStart', 'rainEnd']);
+/** Commands that must work even mid-roll: Bad light's covers, on and off. */
+const ALWAYS = new Set(['coversOn', 'coversOff']);
 
 /** How long the room is watching something move after this event; presses wait it out. */
 export function busyMs(before: GameState, after: GameState, event: GameEvent): number {
   switch (event.type) {
     case 'litUp':
       return LAMP_WARM_MS;
+    case 'rowsRevealed':
+      return batchBusyMs(event.to - event.from + 1);
     case 'waveRevealed':
       return waveBusyMs(event.wave);
     case 'widesShown':
@@ -66,16 +62,25 @@ export function busyMs(before: GameState, after: GameState, event: GameEvent): n
       return FLIP_MS;
     case 'answerLocked':
     case 'timedOut':
-      // The last lock of an over: the beat, then the card morphs in.
+      // The last lock of an over: the beat, the card morphs in, and its lamps light.
       return stageOf(before) === 'answers' && stageOf(after) === 'card' ? CARD_BUSY_MS : 0;
     default:
       return 0;
   }
 }
 
+/**
+ * A press made while the room watches something move (pivot 4): held, one at
+ * a time, and run as soon as the roll ends, so a slow animation never slows
+ * the host down.
+ */
+type Held = { kind: 'command'; command: Command; label: string } | { kind: 'undo'; seq: number; label: string };
+
 export class Session {
   state: GameState;
   private busyUntil = 0;
+  private held: Held | null = null;
+  private heldTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly log: EventLog;
   private readonly now: () => number;
   private readonly random: () => number;
@@ -102,7 +107,12 @@ export class Session {
     if (!isCommandShape(raw)) return { ok: false, reason: 'bad message' };
     let command = raw as Command;
     if (command.seq !== this.state.seq) return { ok: false, reason: 'stale press' };
-    if (this.now() < this.busyUntil && !ALWAYS.has(command.type)) return { ok: false, reason: 'busy' };
+    if (ALWAYS.has(command.type)) this.dropHeld();
+    else if (this.now() < this.busyUntil) {
+      if (this.held) return { ok: false, reason: 'held' };
+      const next = nextAction(this.state);
+      return this.hold({ kind: 'command', command, label: next?.command === command.type ? next.label : 'Your press' });
+    }
     if (command.type === 'loadSet') {
       // The server reads the set from disk; a page never supplies one.
       const set = typeof command.setId === 'string' ? this.options.sets.load(command.setId) : null;
@@ -115,10 +125,20 @@ export class Session {
     return { ok: true };
   }
 
-  /** Drops the last event, if the press is current and nothing is mid-roll. */
+  /**
+   * Drops the last event, if the press is current. With a press held, Undo only
+   * takes that back; during a roll, the Undo itself is held.
+   */
   undo(seq: unknown): Outcome {
     if (seq !== this.state.seq) return { ok: false, reason: 'stale press' };
-    if (this.now() < this.busyUntil) return { ok: false, reason: 'busy' };
+    if (this.held) {
+      this.dropHeld();
+      return { ok: true };
+    }
+    if (this.now() < this.busyUntil) {
+      const what = undoLabel(this.state);
+      return this.hold({ kind: 'undo', seq, label: what ? `Undo: ${what}` : 'Undo' });
+    }
     const wasClosed = this.state.scene === 'closed';
     const id = this.testId();
     if (!this.log.dropLast()) return { ok: false, reason: 'nothing to undo' };
@@ -187,9 +207,68 @@ export class Session {
     };
   }
 
+  /** The held press in the host's words ("Reveal 2 to 7"), or null. */
+  heldLabel(): string | null {
+    return this.held?.label ?? null;
+  }
+
+  /**
+   * When the unit in began its turn, on the server's clock (admin's time at the crease):
+   * the timeout's end for the first, the last lock or Timed out for the rest, the
+   * Super Ball's start there. Read from the log, so Undo and a reload keep it. Null
+   * when nobody is in.
+   */
+  turnSince(): number | null {
+    const s = this.state;
+    const turn = s.scene === 'superBall' ? s.superBall : stageOf(s) === 'answers' ? currentOver(s) : null;
+    if (!turn || !unitIn(turn.order, turn.calls)) return null;
+    for (let i = this.log.entries.length - 1; i >= 0; i -= 1) {
+      const { at, event } = this.log.entries[i]!;
+      if (TURN_STARTS.has(event.type)) return at;
+    }
+    return null;
+  }
+
+  /** Runs a held press whose roll has ended. Its timer calls this; so may a test with its own clock. */
+  tick(): void {
+    const h = this.held;
+    if (!h) return;
+    if (this.now() < this.busyUntil) return this.schedule();
+    this.held = null;
+    this.clearHeldTimer();
+    // Pressed from this state: if anything moved since, the press is stale and simply goes.
+    const outcome = h.kind === 'command' ? this.command(h.command, 'admin') : this.undo(h.seq);
+    if (!outcome.ok) this.changed();
+  }
+
   close(): void {
     this.clock.stop();
+    this.clearHeldTimer();
     this.listeners.clear();
+  }
+
+  private hold(held: Held): Outcome {
+    this.held = held;
+    this.schedule();
+    this.changed();
+    return { ok: true };
+  }
+
+  private schedule(): void {
+    this.clearHeldTimer();
+    this.heldTimer = setTimeout(() => this.tick(), Math.max(0, this.busyUntil - this.now()));
+  }
+
+  private dropHeld(): void {
+    if (!this.held) return;
+    this.held = null;
+    this.clearHeldTimer();
+    this.changed();
+  }
+
+  private clearHeldTimer(): void {
+    if (this.heldTimer) clearTimeout(this.heldTimer);
+    this.heldTimer = null;
   }
 
   private env(): Env {
@@ -222,6 +301,9 @@ export class Session {
     for (const listener of this.listeners) listener(this.state, { storeOnly });
   }
 }
+
+/** Events after which the next unit is in. */
+const TURN_STARTS: ReadonlySet<GameEvent['type']> = new Set(['timeoutEnded', 'answerLocked', 'timedOut', 'superBallStarted']);
 
 function isCommandShape(raw: unknown): raw is { type: string; seq: number } {
   return (

@@ -4,7 +4,8 @@
  * together, only once locked. The bat marks the unit in. In stage 2 the
  * plates stand in a column in batting order; in stage 3 the same plates
  * slide right and become the scoreboard. During the reveal each plate gets a
- * runs chip per row, its total rolls, and the panel re-sorts by runs (the
+ * runs chip per row (a DRS save shows its cost struck through, then 0), its
+ * total rolls, and the panel re-sorts by runs (the
  * caller passes the order), sliding the plates to their new places.
  * With `hang`, plates hang in one by one; with `live`, changes move.
  */
@@ -25,6 +26,8 @@ const RESORT_MS = 600;
 export interface Chip {
   key: string;
   runs: number;
+  /** DRS saved this call: what it would have cost, shown struck through before the 0 (F4). */
+  cost?: number;
 }
 
 export interface AnswersPanelProps {
@@ -76,7 +79,8 @@ export function AnswersPanel({ order, calls, unitIn, runs, thalas = {}, chips = 
               <span class="unit-said">{call ? (call.timedOut ? 'Timed out' : call.text) : ''}</span>
               {call?.drs ? <span class="drs">DRS</span> : null}
               {(chips[unit] ?? []).map((c) => (
-                <span key={c.key} class={`chip ${c.runs > 0 ? 'up' : c.runs < 0 ? 'down' : 'zero'} ${live ? 'chip-in' : ''}`}>
+                <span key={c.key} class={`chip ${c.runs > 0 ? 'up' : c.runs < 0 ? 'down' : 'zero'} ${c.cost ? 'saved' : ''} ${live ? 'chip-in' : ''}`}>
+                  {c.cost ? <s class="chip-cost">{runsText(c.cost)}</s> : null}
                   {runsText(c.runs)}
                 </span>
               ))}

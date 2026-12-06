@@ -49,7 +49,7 @@ The laptop shows the game, and your phone runs admin over the room's Wi-Fi.
 
 - The terminal prints an admin link with a fresh **admin key** and a **QR code** of it. Scan it with the phone: admin opens with the key, keeps it on the phone, and clears it from the address bar.
 - The terminal shows the key, so keep the terminal off the shared screen.
-- **Every start makes a new key.** After a restart the phone is refused and asks for the key; scan the new QR code.
+- **Every start makes a new key.** After a restart the phone is refused and asks for the key; scan the new QR code. If the server crashes, `show` and `show:lan` restart it by themselves (up to 3 times in 5 minutes) with the same key, so the phone stays paired.
 - **Venue Wi-Fi that keeps devices apart:** if the phone can't reach the link, join the laptop to the phone's hotspot (or the reverse), restart, and scan again.
 - Windows may ask whether Node can use the network the first time. Allow it on private networks.
 
@@ -81,7 +81,7 @@ Each Railway environment has its own volume, so upload sets in each one you use.
 3. **Test setup:** pick the question set, tick 1 to 5 entries (4 is the sweet spot) and press **Use these**. Admin warns if anyone has already played that set. Turn on **Count towards a series** and name it if this Test counts.
 4. From here, press **Next** (or Enter). It always names its step: setting the order of play, the toss, each over, Tea, the result.
 5. **An over** has three stages. The question goes up with the 77 s strategic timeout paused: explain, then **Play** (**Bad light** pauses it). When it ends, the teams answer in batting order. Type what they said and pick the suggestion, or drag a key row (tap it on the phone); tick **DRS** if they call it, then **Lock**. Nothing reaches the game before Lock. **Timed out** (−2) needs a second press. Once everyone is in, the card arrives by itself and Next walks the reveal: Light up, 1 to 3, 4 to 7, the tail, the Wides.
-6. **Fix** corrects a lock-in quietly; say so aloud. **Undo** steps back one press; if the room has already seen it, the game shows **Rain stops play** first. **Rain stops play** also pauses the show any time.
+6. **Fix** corrects a lock-in quietly; say so aloud. **Undo** steps back one press and says which ("Undo: JAI's answer"); if the room has already seen it, the game shows the **Third umpire** first. **Bad light** is your one pause: while the 77 runs it pauses the clock; anywhere else it puts the covers on the game until **Resume play**. **Rain stops play** shows on the game by itself if it loses the server, and lifts when the server is back.
 7. **Tea:** the leaders pick 5, 6 or 7 blind for the Powerplay (everything doubled). **Confirm** turns all three plates over.
 8. **The result:** one table. A level finish goes to most Thalas, then the **Super Ball** (one answer each on the backup list), then a **Tied Test**. **Close of play** saves the Test to history.
 

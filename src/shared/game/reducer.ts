@@ -49,9 +49,10 @@ export interface OverState {
   order: string[];
   timeout: Timeout;
   calls: Record<string, LockedCall>;
+  /** The called rows are lamped: set by itself with the over's last lock (pivot 4). */
   lit: boolean;
-  /** Rows revealed so far: 0, then 3, 7, 11. */
-  revealed: 0 | 3 | 7 | 11;
+  /** Rows turned so far, 0 to 11, a batch at a time. */
+  revealed: number;
   wides: boolean;
   closed: boolean;
 }
@@ -75,7 +76,10 @@ export interface GameState {
   /** Number of events applied; every command must carry it. */
   seq: number;
   scene: Scene;
-  rain: boolean;
+  /** Bad light's covers are on the game; only Resume play gets through. */
+  covers: boolean;
+  /** The last event applied, so Undo can say what it will undo; null at the start. */
+  last: GameEvent | null;
   setId: string | null;
   set: QuestionSet | null;
   units: UnitInfo[];
@@ -94,7 +98,8 @@ export interface GameState {
 export const initialState = (): GameState => ({
   seq: 0,
   scene: 'setup',
-  rain: false,
+  covers: false,
+  last: null,
   setId: null,
   set: null,
   units: [],
@@ -117,10 +122,19 @@ export function resultOf(rank: number | null): CallResult {
   return rank !== null && rank >= 1 && rank <= XI ? { kind: 'rank', rank: rank as Rank } : { kind: 'wide' };
 }
 
-/** Whether a call's runs are on the scoreboard yet: rows as they flip, Wides and Timed out at the Wides step. */
+/** Whether anyone's call in this over is a Wide (a near miss counts): only then is there a Wides step. */
+export const hasWides = (over: OverState): boolean => Object.values(over.calls).some((c) => c.result.kind === 'wide');
+
+/**
+ * Whether a call's runs are on the scoreboard yet: rows as they turn, Wides at
+ * the Wides step, and Timed out with the over's last step (the Wides step when
+ * there is one, else the last batch).
+ */
 export function isShown(over: OverState, call: LockedCall): boolean {
   if (over.closed) return true;
-  return call.result.kind === 'rank' ? call.result.rank <= over.revealed : over.wides;
+  if (call.result.kind === 'rank') return call.result.rank <= over.revealed;
+  if (call.result.kind === 'wide') return over.wides;
+  return hasWides(over) ? over.wides : over.revealed >= XI;
 }
 
 /** Runs and Thalas per unit, in pick order. `shownOnly` counts only what the room has seen. */
@@ -207,10 +221,17 @@ function apply(state: GameState, event: GameEvent): GameState {
         const sb = state.superBall!;
         return { ...state, superBall: { ...sb, calls: { ...sb.calls, [event.unit]: call } } };
       }
-      return updateOver(state, (o) => ({ calls: { ...o.calls, [event.unit]: call } }));
+      return updateOver(state, (o) => {
+        const calls = { ...o.calls, [event.unit]: call };
+        // The last unit in: the card comes in lit (pivot 4). A Fix changes nothing here.
+        const allIn = event.type !== 'lockFixed' && o.order.every((unit) => calls[unit]);
+        return allIn ? { calls, lit: true } : { calls };
+      });
     }
     case 'litUp':
       return updateOver(state, () => ({ lit: true }));
+    case 'rowsRevealed':
+      return updateOver(state, () => ({ revealed: event.to }));
     case 'waveRevealed':
       return updateOver(state, () => ({ revealed: REVEALED[event.wave - 1]! }));
     case 'widesShown':
@@ -254,17 +275,19 @@ function apply(state: GameState, event: GameEvent): GameState {
     case 'playClosed':
       return { ...state, scene: 'closed' };
 
+    case 'badLightCalled':
     case 'rainStarted':
-      return { ...state, rain: true };
+      return { ...state, covers: true };
+    case 'playResumed':
     case 'rainEnded':
-      return { ...state, rain: false };
+      return { ...state, covers: false };
   }
 }
 
 export function reduce(state: GameState, event: GameEvent): GameState {
   const next = apply(state, event);
   const seq = state.seq + 1;
-  return { ...next, seq, stillSeed: next.scene === state.scene ? next.stillSeed : seq };
+  return { ...next, seq, last: event, stillSeed: next.scene === state.scene ? next.stillSeed : seq };
 }
 
 export const replay = (events: readonly GameEvent[]): GameState => events.reduce(reduce, initialState());

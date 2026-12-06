@@ -198,13 +198,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #160508; }
 /* ---------------------------------------------------------------- Playing conditions */
 .playing-conditions .pc-scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; }
 
-/* ---------------------------------------------------------------- Rain stops play */
+/* ---------------------------------------------------------------- The covers: Bad light, Third umpire, Rain stops play */
 .rain-cover { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
   background: linear-gradient(var(--g-field), var(--g-field2)); animation: cover-on 400ms ease-out both; }
 .rain-cover.instant { animation: none; }
 .rain-cover.leaving { animation: cover-off 400ms ease-in both; }
 @keyframes cover-on { from { opacity: 0; } to { opacity: 1; } }
 @keyframes cover-off { from { opacity: 1; } to { opacity: 0; } }
+/* Bad light: the covers are drawn across the ground from the left, then the words settle in. */
+.rain-cover[data-cover="badLight"]:not(.instant):not(.leaving) { animation: covers-across 700ms cubic-bezier(.3, .7, .2, 1) both; }
+.rain-cover[data-cover="badLight"]:not(.instant):not(.leaving) > * { animation: cover-on 300ms 550ms ease-out both; }
+@keyframes covers-across { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 .rain-cover .wm { font-size: 22px; }
 .rain-icon { font-size: 54px; color: var(--cream-dim); }
 .rain-title { font: 700 52px var(--plate-font); letter-spacing: .14em; text-transform: uppercase; }
@@ -212,7 +216,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #160508; }
 .rain-line { font-size: 20px; color: var(--cream-dim); font-style: italic; }
 
 @media (prefers-reduced-motion: reduce) {
-  .chip.chip-in, .icon.jersey.pop, .rain-cover, .rain-cover.leaving { animation: none; }
+  .chip.chip-in, .icon.jersey.pop, .rain-cover, .rain-cover.leaving, .rain-cover[data-cover], .rain-cover[data-cover] > * { animation: none !important; }
 }
 </style>
 </head>

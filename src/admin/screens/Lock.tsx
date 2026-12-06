@@ -13,9 +13,11 @@ interface LockProps {
   /** The server refused the key: ask for it. */
   askKey?: boolean;
   onKey?: (key: string) => void;
+  /** The last key was typed here and the server refused it. */
+  mismatch?: boolean;
 }
 
-function KeyPrompt({ onKey }: { onKey: (key: string) => void }) {
+function KeyPrompt({ onKey, mismatch }: { onKey: (key: string) => void; mismatch: boolean }) {
   const [key, setKey] = useState('');
   return (
     <form
@@ -29,6 +31,11 @@ function KeyPrompt({ onKey }: { onKey: (key: string) => void }) {
     >
       <strong>Enter the admin key</strong>
       <p>The server needs its admin key. Scan the QR code it printed, or type the key from its link.</p>
+      {mismatch ? (
+        <p class="refused" role="alert">
+          That key didn't match. Check it against the terminal and try again.
+        </p>
+      ) : null}
       <input
         name="admin-key"
         aria-label="Admin key"
@@ -50,7 +57,7 @@ function KeyPrompt({ onKey }: { onKey: (key: string) => void }) {
   );
 }
 
-export function Lock({ onUnlock, askKey = false, onKey }: LockProps) {
+export function Lock({ onUnlock, askKey = false, onKey, mismatch = false }: LockProps) {
   const [asking, setAsking] = useState(false);
   return (
     <main class="lock-screen">
@@ -60,7 +67,7 @@ export function Lock({ onUnlock, askKey = false, onKey }: LockProps) {
       <LockIcon class="lock-mark" />
       <h1>Admin is locked</h1>
       {askKey && onKey ? (
-        <KeyPrompt onKey={onKey} />
+        <KeyPrompt onKey={onKey} mismatch={mismatch} />
       ) : asking ? (
         <div class="ask" role="dialog" aria-label="Unlock admin">
           <strong>Is this window being shared?</strong>

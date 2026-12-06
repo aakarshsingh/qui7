@@ -10,7 +10,8 @@
  */
 import { useEffect, useState } from 'preact/hooks';
 import { serverNow } from '../../client/socket';
-import { callsOf, TIMEOUT_MS, type LockedCall } from '../../shared/game/reducer';
+import { callsOf, hasWides, TIMEOUT_MS, type LockedCall } from '../../shared/game/reducer';
+import { batches, batchLabel } from '../../shared/game/scenes';
 import { canCallDrs, runsFor } from '../../shared/scoring';
 import type { AdminView } from '../../shared/views';
 import { OVERS, TEA_AFTER, XI } from '../../shared/vocab';
@@ -19,13 +20,20 @@ import { AnswerEntry } from '../AnswerEntry';
 import { AnswerKey, signed, type KeyList } from '../AnswerKey';
 import type { Press } from '../ControlBar';
 
-/** The steps after the card is up, in order; Next names each one. */
+/**
+ * The steps after the card is up, in order; Next names each one. The card
+ * lights up by itself, so the list is this over's batches (to each called row,
+ * the tail apart), the Wides only if there are any, then close (pivot 4).
+ */
 function steps(view: AdminView): { labels: string[]; at: number } | null {
   const over = view.overs.at(-1);
   if (view.scene !== 'over' || !over || view.overStage !== 'card') return null;
   const close = over.n === TEA_AFTER ? 'Take Tea' : over.n === OVERS ? 'To the result' : `Close over ${over.n}`;
-  const labels = ['Light up', 'Reveal 1 to 3', 'Reveal 4 to 7', 'Reveal the tail', 'Show the Wides', close];
-  const at = !over.lit ? 0 : over.revealed === 0 ? 1 : over.revealed === 3 ? 2 : over.revealed === 7 ? 3 : !over.wides ? 4 : 5;
+  const runs = batches(over);
+  const wides = hasWides(over);
+  const labels = [...runs.map(([from, to]) => batchLabel(from, to)), ...(wides ? ['Show the Wides'] : []), close];
+  const done = runs.filter(([, to]) => to <= over.revealed).length;
+  const at = done < runs.length ? done : wides && !over.wides ? runs.length : labels.length - 1;
   return { labels, at };
 }
 
@@ -229,6 +237,7 @@ export function OverScreen({ view, press }: { view: AdminView; press: Press }) {
               press={press}
               allowed={view.allowed}
               tapped={tapped}
+              since={view.turnSince}
             />
           ) : null}
           {flow ? (
