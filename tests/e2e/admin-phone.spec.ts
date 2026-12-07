@@ -337,7 +337,7 @@ test('the timeout shows the server’s seconds on pages whose clocks are 5 s off
   };
   const adminSeconds = Number(await page.locator('.clock-n').textContent());
   const s1 = serverSeconds();
-  const gameSeconds = Number(await game.locator('.timeout-n').textContent());
+  const gameSeconds = Number(await game.locator('.timeout-n .tins').getAttribute('aria-label'));
   const s2 = serverSeconds();
   expect(Math.abs(adminSeconds - s1), `admin ${adminSeconds}, server ${s1}`).toBeLessThanOrEqual(1);
   expect(Math.abs(gameSeconds - s2), `game ${gameSeconds}, server ${s2}`).toBeLessThanOrEqual(1);

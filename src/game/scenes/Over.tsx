@@ -13,6 +13,7 @@
  *   sorts, one board at a time. Timed out lands with the over's last step.
  * A stage seen on arrival is drawn still; only changes seen live move.
  */
+import { Fragment } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { boardMoves, everyScoreIn, sortBoard } from '../../shared/board';
 import type { OverStage } from '../../shared/game/scenes';
@@ -132,8 +133,28 @@ function useFlipped(revealed: number, live: boolean) {
   return { flipped, turned: turned.current };
 }
 
-/** The question on the card is never set smaller than this. */
-const QUESTION_MIN_PX = 20;
+/** The last two words stay on one line when they are this short together, so no word is left alone. */
+const LAST_PAIR = 20;
+
+/** The question's words: a hyphenated word never breaks, nor does a short last pair. */
+function Words({ text }: { text: string }) {
+  const words = text.split(' ');
+  const pair = words.slice(-2).join(' ');
+  if (words.length > 3 && pair.length <= LAST_PAIR) words.splice(-2, 2, pair);
+  return (
+    <>
+      {words.map((w, i) => (
+        <Fragment key={i}>
+          {i > 0 ? ' ' : ''}
+          {/[- ]/.test(w) ? <span class="whole">{w}</span> : w}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+/** The question is never set smaller than this: at centre stage, and on the card. */
+const QUESTION_MIN_PX = { question: 34, answers: 20, card: 20 };
 
 /** Whether `value` went from false to true while the room watched. */
 export function useCameOnLive(value: boolean, live: boolean): boolean {
@@ -259,8 +280,8 @@ export function Over({ view, live, review = false }: { view: GameView; live: boo
   const widesLive = useCameOnLive(over.widesShown, live);
   const root = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLDivElement>(null);
-  // A long question is set smaller on the card, so it stays clear of the board. Before the morph measures.
-  useFit(text, { on: shown !== 'question', minPx: QUESTION_MIN_PX, strict: true });
+  // A long question is set smaller, so it stays clear of the source or the board. Before the morph measures.
+  useFit(text, { minPx: QUESTION_MIN_PX[shown], strict: true });
   useMorph(root, shown, live);
 
   // Does the server count the Timed out yet? (At the last step: the Wides, or row 11.)
@@ -282,7 +303,7 @@ export function Over({ view, live, review = false }: { view: GameView; live: boo
       </div>
       <div class="o-text" ref={text} data-morph="text" data-morph-fade>
         <div class="q-text">
-          <b class="xi">Pick the XI</b> {q.text}
+          <b class="xi">Pick the XI</b> <Words text={q.text} />
         </div>
         <div class="q-small">{q.smallPrint}</div>
         {shown === 'question' ? <Timeout timeout={over.timeout} /> : null}

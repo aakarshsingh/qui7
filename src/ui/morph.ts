@@ -7,8 +7,8 @@
  *   squashes or stretches. Give pieces boxes that hug their text, so a box's
  *   edges are the text's edges.
  * - A piece marked `data-morph-fade` whose text reflows (new line breaks)
- *   cross-fades: a still copy of its old look travels with it and fades out
- *   as the new look fades in. If it leaves the layout, its copy fades where
+ *   cross-fades: a still copy of its old look travels with it and fades out,
+ *   then the new look fades in. If it leaves the layout, its copy fades where
  *   it stood.
  * - A new piece drops in once the others are on their way, unless it brings
  *   its own entrance (class `hang`).
@@ -20,7 +20,7 @@
  */
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { RefObject } from 'preact';
-import { CARD_MORPH_MS } from '../shared/motion';
+import { CARD_MORPH_MS, SORT_MOVE_MS } from '../shared/motion';
 
 interface Box {
   x: number;
@@ -38,6 +38,8 @@ interface Piece {
 export type Snapshot = Map<string, Piece>;
 
 const EASE = 'cubic-bezier(0.3, 0.1, 0.25, 1)';
+/** The board's sort slides a team's row from rest to rest. */
+const SORT_EASE = 'cubic-bezier(0.45, 0, 0.25, 1)';
 
 function boxOf(el: HTMLElement, root: HTMLElement): Box {
   let x = 0;
@@ -144,7 +146,7 @@ export function play(root: HTMLElement, before: Snapshot, durationMs = CARD_MORP
     root.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 250, easing: 'ease-out' });
     return;
   }
-  const glide = { duration: durationMs, easing: EASE };
+  const glide = { duration: durationMs, easing: durationMs === SORT_MOVE_MS ? SORT_EASE : EASE };
   const fade = { duration: durationMs, easing: 'linear' };
   const fadeOut = { ...fade, fill: 'forwards' as const }; // a copy holds at 0 until it is removed
   const present = new Set<string>();
@@ -178,8 +180,8 @@ export function play(root: HTMLElement, before: Snapshot, durationMs = CARD_MORP
 
     el.animate([{ ...origin, transform: `translate(${dx}px, ${dy}px) scale(${s})` }, { ...origin, transform: 'none' }], glide);
     if (reflows) {
-      // The old look travels with it and fades out; the new look fades in behind it.
-      el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1, offset: 0.8 }, { opacity: 1 }], fade);
+      // The old look travels with it and fades out; only then does the new look fade in.
+      el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1, offset: 0.85 }, { opacity: 1 }], fade);
       const g = place(root, was);
       g.animate([{ ...origin, transform: 'none' }, { ...origin, transform: `translate(${-dx}px, ${-dy}px) scale(${1 / s})` }], glide);
       g.animate([{ opacity: 1 }, { opacity: 0, offset: 0.5 }, { opacity: 0 }], fadeOut).finished.then(

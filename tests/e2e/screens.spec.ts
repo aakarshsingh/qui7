@@ -177,14 +177,15 @@ const SCENES: Record<string, (send: Send, state: () => GameState) => void> = {
   },
 };
 
-async function serve(script: (send: Send, state: () => GameState) => void) {
+/** `random` fixes the draws, so several servers share one order of play. */
+async function serve(script: (send: Send, state: () => GameState) => void, random?: () => number) {
   const data = mkdtempSync(join(tmpdir(), 'qui7-data-'));
   dirs.push(data);
   const store = new Store(join(data, 'store'));
   for (const t of TEAMS) store.edit({ op: 'saveEntry', name: t.name, players: t.players });
   store.close();
   let t = Date.now() - 86_400_000;
-  const s = new Session({ logPath: join(data, 'runs', 'current.jsonl'), sets: new SetLibrary([SAMPLE_DIR]), now: () => (t += 60_000) });
+  const s = new Session({ logPath: join(data, 'runs', 'current.jsonl'), sets: new SetLibrary([SAMPLE_DIR]), now: () => (t += 60_000), random });
   script((body) => {
     const outcome = s.command({ ...body, seq: s.state.seq }, 'admin');
     if (!outcome.ok) throw new Error(`prepare ${body.type}: ${outcome.reason}`);
@@ -504,6 +505,45 @@ test('the card fits every over of a night with five teams, the widest name, a tw
     await page.screenshot({ path: join(SHOTS, `card-fits-${server.session.state.overs[n - 1]!.theme.replace(/\W+/g, '-').toLowerCase()}.png`) });
   }
   await page.close();
+});
+
+test('the question: the hero, laid out as the demo; every theme fits above the source', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const themes = new Set<string>();
+  for (let n = 1; n <= 7; n += 1) {
+    const server = await serve((send, state) => {
+      setUp(send);
+      send({ type: 'toss' });
+      for (let i = 1; i < n; i += 1) {
+        if (i === 5) {
+          if (state().powerplay!.leader === null) send({ type: 'teaToss' });
+          send({ type: 'pickPowerplay', over: 6 });
+          send({ type: 'confirmPowerplay' });
+        }
+        playOver(send, state, varied);
+      }
+      if (n === 5) {
+        if (state().powerplay!.leader === null) send({ type: 'teaToss' });
+        send({ type: 'pickPowerplay', over: 6 });
+        send({ type: 'confirmPowerplay' });
+      }
+      send({ type: 'openOver' });
+    }, () => 0.4);
+    const page = await openGame(browser, server);
+    const theme = currentOver(server.session.state)!.theme;
+    themes.add(theme);
+    const box = (q: string) => page.locator(q).evaluate((el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), bottom: r.bottom }; });
+    expect(await box('.q-text'), theme).toMatchObject({ x: 150, y: 196, w: 980 });
+    expect(await box('.timeout-bar'), theme).toMatchObject({ x: 220, w: 761, h: 8 });
+    expect(await box('.timeout-n .tins'), theme).toMatchObject({ x: 1003, w: 57, h: 49 });
+    const [text, line, source] = [await box('.q-small'), await box('.timeout-n .tins'), await box('.q-source')];
+    expect(line.y - text.bottom, `${theme}: the line stands clear of the small print`).toBeGreaterThan(60);
+    expect(source.y - line.bottom, `${theme}: and of the source`).toBeGreaterThan(20);
+    expect(await page.locator('.q-text').evaluate((el) => parseFloat(getComputedStyle(el).fontSize)), `${theme}: still the hero`).toBeGreaterThanOrEqual(44);
+    await page.screenshot({ path: join(SHOTS, `question-${theme.replace(/\W+/g, '-').toLowerCase()}.png`) });
+    await page.close();
+  }
+  expect(themes.size).toBe(7);
 });
 
 test('the Wides line names every team, however many', async ({ browser }) => {

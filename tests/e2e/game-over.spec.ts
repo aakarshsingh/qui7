@@ -62,7 +62,9 @@ async function reloadStill(page: Page, stage: string) {
   expect(await running(page), `reload in ${stage} replays nothing`).toBe(0);
 }
 
-const count = async (page: Page) => Number(await page.locator('.timeout-n').textContent());
+/** The seconds on the countdown's tins, leaving out one that is dropping off. */
+const count = async (page: Page) => Number(await page.locator('.timeout-n .tin:not(.off)').evaluateAll((t) => t.map((e) => e.textContent).join('')));
+const tinColours = (page: Page) => page.locator('.timeout-n .tin:not(.off)').evaluateAll((t) => [...new Set(t.map((e) => getComputedStyle(e).backgroundColor))]);
 
 test('the order of play and an over in three stages', async ({ page }) => {
   test.setTimeout(180_000);
@@ -125,7 +127,17 @@ test('the order of play and an over in three stages', async ({ page }) => {
     await reloadStill(page, 'question');
   });
 
-  await test.step('the timeout counts on Play, holds on Bad light, turns gold for the last 7 and opens at 0', async () => {
+  await test.step('the timeout counts on Play, holds on Bad light, changes in place to 8, swings yellow for the last 7, and opens at 0', async () => {
+    // Two small claret tins; every swing is noted with the second it was for.
+    expect(await tinColours(page)).toEqual(['rgb(147, 32, 63)']);
+    await page.evaluate(() => {
+      const w = window as unknown as { swings: string[] };
+      w.swings = [];
+      document.addEventListener('animationstart', (e) => {
+        const el = e.target as Element;
+        if (el.closest('.timeout')) w.swings.push(`${e.animationName} ${el.textContent}`);
+      });
+    });
     await expect(page.locator('.timeout.bad-light')).toHaveCount(0);
     send({ type: 'timeoutPlay' });
     await expect.poll(() => count(page), { timeout: 4_000 }).toBeLessThan(77);
@@ -135,14 +147,30 @@ test('the order of play and an over in three stages', async ({ page }) => {
     await expect(page.locator('.timeout.bad-light')).toBeVisible();
     await expect(page.locator('.timeout-mark .icon title')).toHaveText('Bad light');
     await expect(page.locator('.timeout-label')).toHaveText('Bad light');
+    expect(await page.locator('.timeout-fill').evaluate((el) => getComputedStyle(el).filter)).not.toBe('');
     const held = await count(page);
-    await page.waitForTimeout(1_500);
+    // Every figure drawn from here on: Play after a wait goes on from the one shown.
+    await page.evaluate(() => {
+      const w = window as unknown as { figures: string[] };
+      w.figures = [];
+      const tins = document.querySelector('.timeout-n')!;
+      new MutationObserver(() => w.figures.push(tins.querySelector('.tins')!.getAttribute('aria-label')!)).observe(tins, { subtree: true, childList: true, characterData: true, attributes: true });
+    });
+    await page.waitForTimeout(3_500);
     expect(await count(page)).toBe(held);
     send({ type: 'timeoutPlay' });
+    await expect.poll(() => count(page)).toBeLessThan(held);
+    const figures = await page.evaluate(() => (window as unknown as { figures: string[] }).figures);
+    expect(figures.map(Number).filter((n) => n > held)).toEqual([]);
     await expect(page.locator('.timeout.bad-light')).toHaveCount(0);
     await expect(page.locator('.timeout-mark .icon')).toHaveCount(0);
     await expect(page.locator('.timeout.last')).toBeVisible({ timeout: 80_000 });
     expect(await count(page)).toBeLessThanOrEqual(7);
+    expect(await tinColours(page)).toEqual(['rgb(255, 203, 61)']);
+    await expect.poll(() => count(page), { timeout: 8_000 }).toBeLessThanOrEqual(1);
+    const swings = await page.evaluate(() => (window as unknown as { swings: string[] }).swings);
+    expect(swings.filter((s) => s.startsWith('tin-on')).slice(0, 6), 'still until 8, then one swing a second').toEqual([7, 6, 5, 4, 3, 2].map((n) => `tin-on ${n}`));
+    expect(swings.filter((s) => !s.startsWith('tin-')), 'nothing else moves, but Bad light saying so').toEqual(['arrive Bad light']);
     await expect(page.locator('[data-stage="answers"]')).toBeVisible({ timeout: 10_000 });
   });
 

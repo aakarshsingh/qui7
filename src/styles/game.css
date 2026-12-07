@@ -208,6 +208,12 @@
   border-width: 3px;
   font-size: 32px;
 }
+/* centred by its line, which the question's fading copy keeps (morph.ts) */
+.tins.count .tin {
+  display: block;
+  text-align: center;
+  line-height: 42px;
+}
 .tins.count .peg::after {
   top: -4px;
   left: 12px;
@@ -385,7 +391,7 @@
 
 /* ---------------------------------------------------------------- the timeout */
 
-/* The 77-second strategic timeout as a line: the red-and-gold rule, eaten from the
+/* The 77-second strategic timeout as a line: the stripe, eaten from the
    right as it runs, a small count at its end. The last 7 seconds turn yellow. */
 .timeout {
   display: flex;
@@ -418,9 +424,6 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
   color: var(--cream-dim);
-}
-.timeout.last .timeout-fill {
-  background: var(--gold);
 }
 .timeout.last .timeout-n {
   color: var(--gold);
