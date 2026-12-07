@@ -27,7 +27,7 @@ import { PlayingConditions } from './scenes/PlayingConditions';
 import { Powerplay, PP_HOLD_MS } from './scenes/Powerplay';
 import { RainStopsPlay, type CoverKind } from './scenes/RainStopsPlay';
 import { Review } from './scenes/Review';
-import { Header, SetOrder } from './scenes/SetOrder';
+import { SetOrder, Wordmark } from './scenes/SetOrder';
 import { soundOn, toggleSound } from './sound';
 
 const STAGE_W = 1280;
@@ -139,12 +139,8 @@ addEventListener('keydown', (e) => {
 function Holding() {
   return (
     <div class="scene holding" data-scene="setup">
-      <Header />
       <div class="holding-card">
-        <span class="wm big">
-          QUI<i>7</i> FOR A REASON
-        </span>
-        <hr class="ribbon" />
+        <Wordmark class="big" />
         <span class="holding-line">Play will start shortly</span>
         {soundOn.value ? (
           <span style={SOUND}>Sound is on. Press S to turn it off.</span>
@@ -192,12 +188,14 @@ function Covers() {
   const up = kind !== null;
   // The kind last shown, so the fade away keeps its words.
   const shown = useRef<CoverKind>('badLight');
+  const swapped = kind !== null && kind !== shown.current;
   if (kind) shown.current = kind;
   const wasUp = useRef(up);
   const instant = useRef(true);
   const [fading, setFading] = useState(false);
   // An undo's covers (or covers already up on arrival) go up at once, in the same drawing as the change beneath.
   if (up && !wasUp.current) instant.current = undoCover.value || !live.value;
+  else if (swapped) instant.current = true; // one kind for another: the board never shows between
   const leaving = !up && (wasUp.current || fading);
   useEffect(() => {
     const came = wasUp.current;

@@ -9,6 +9,7 @@
  * `leaving` fades it away; `instant` puts it up at once.
  */
 import { BadLightIcon } from '../../ui/icons';
+import { Wordmark } from './SetOrder';
 
 export type CoverKind = 'badLight' | 'umpire' | 'rain';
 
@@ -35,17 +36,35 @@ const ReplayIcon = () => (
   </svg>
 );
 
+/** Where the ropes hold the sheet; its edges sag between them. */
+const ROPES = [52, 248, 444, 640, 836, 1032, 1228];
+const sagging = (y: number, sag: number, xs: number[]) => xs.slice(1).map((x, i) => `Q${(x + xs[i]!) / 2} ${y + sag} ${x} ${y}`).join('');
+
+/** A groundsman's sheet roped up over the whole board, so nothing under it shows. */
+const Sheet = () => (
+  <svg class="cover-sheet" viewBox="0 0 1280 656" aria-hidden="true">
+    <path class="rope" d={ROPES.map((x) => `M${x} 0V46`).join('')} />
+    <path class="sheet" d={`M32 30H52${sagging(30, 22, ROPES)}H1248V612H1228${sagging(612, 26, [...ROPES].reverse())}H32Z`} />
+    <path class="seam" d="M248 30V612M1032 30V612" />
+    {ROPES.map((x) => (
+      <circle key={x} class="eyelet" cx={x} cy="46" r="7" />
+    ))}
+  </svg>
+);
+
 export function RainStopsPlay({ kind = 'rain', leaving = false, instant = false }: { kind?: CoverKind; leaving?: boolean; instant?: boolean }) {
   const { title, line } = WORDS[kind];
   return (
     <div class={`rain-cover ${leaving ? 'leaving' : ''} ${instant ? 'instant' : ''}`} data-cover={kind} role="status">
-      <span class="wm">
-        QUI<i>7</i> FOR A REASON
-      </span>
-      {kind === 'badLight' ? <BadLightIcon class="rain-icon" /> : kind === 'umpire' ? <ReplayIcon /> : <RainIcon />}
-      <span class="rain-title">{title}</span>
-      <hr class="ribbon" />
-      <span class="rain-line">{line}</span>
+      <div class="hd">
+        <Wordmark />
+      </div>
+      <Sheet />
+      <div class="cover-words">
+        {kind === 'badLight' ? <BadLightIcon class="rain-icon" /> : kind === 'umpire' ? <ReplayIcon /> : <RainIcon />}
+        <span class="rain-title">{title}</span>
+        <span class="rain-line">{line}</span>
+      </div>
     </div>
   );
 }

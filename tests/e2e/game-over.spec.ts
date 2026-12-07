@@ -71,7 +71,7 @@ test('the order of play and an over in three stages', async ({ page }) => {
   await page.goto(`${server.url}/game/`);
   await expect(page.locator('[data-scene="setup"]')).toBeVisible();
 
-  await test.step('setting the order of play: 1–4 face up, 5–7 locks, nothing of the locked themes', async () => {
+  await test.step('setting the order of play: 1–4 face up, 5–7 shuttered, nothing of the locked themes', async () => {
     send({ type: 'loadSet', setId: 'sample/test-sample' } as Body);
     send({ type: 'pickUnits', units: UNITS });
     send({ type: 'setOrder' });
@@ -84,9 +84,9 @@ test('the order of play and an over in three stages', async ({ page }) => {
       for (const theme of locked) expect(html).not.toContain(theme);
       await page.waitForTimeout(500);
     }
-    await expect(page.locator('.flap-row .flap.locked')).toHaveCount(3);
+    await expect(page.locator('.flap-row .shutter')).toHaveCount(3);
     for (const n of [5, 6, 7]) {
-      await expect(page.locator(`.flap-row[data-over="${n}"] .flap.locked`)).toHaveCount(1);
+      await expect(page.locator(`.flap-row[data-over="${n}"] .shutter`)).toHaveCount(1);
       expect((await page.locator(`.flap-row[data-over="${n}"]`).textContent())!.replace(/\d/g, '').trim()).toBe('');
     }
     for (const n of [1, 2, 3, 4]) {
@@ -96,13 +96,14 @@ test('the order of play and an over in three stages', async ({ page }) => {
     await expect(page.getByText('Inspired by')).toContainText("Ian Leighfield's YouTube quiz");
   });
 
-  await test.step('the order of play: locks in 5–7, the locked three only as an unordered list', async () => {
+  await test.step('the order of play: shutters on 5–7, the locked three only as an unordered list', async () => {
     send({ type: 'toss' });
     await expect(page.locator('[data-scene="board"]')).toBeVisible();
     const overs = state().order!.overs;
     for (const n of [5, 6, 7]) {
       const slot = page.locator(`.slot[data-over="${n}"]`);
-      await expect(slot.locator('.icon')).toHaveCount(1);
+      await expect(slot.locator('.shutter')).toHaveCount(1);
+      expect((await slot.textContent())!.trim()).toBe(String(n));
       for (const theme of overs.slice(4)) await expect(slot).not.toContainText(theme);
     }
     const still = await page.locator('.still-to-play .still').allTextContents();

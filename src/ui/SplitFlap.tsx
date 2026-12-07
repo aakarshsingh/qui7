@@ -1,11 +1,11 @@
 /**
  * A split-flap display, as on the old departure boards: each cell ticks
  * through letters and settles, left to right. A locked slot ticks through
- * plain letters and settles on the lock; it never shows its theme.
+ * plain letters, then a shutter comes down over it; it never shows its theme.
  */
 import { useEffect, useState } from 'preact/hooks';
 import { FLAP_SETTLE_MS, FLAP_TICK_MS } from '../shared/motion';
-import { LockIcon } from './icons';
+import { Shutter } from './Shutter';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ&';
 const randomLetter = () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]!;
@@ -54,13 +54,13 @@ export function SplitFlap({ text, locked = false, cells, animate = false, delayM
   const settled = shown === null;
   if (locked && settled) {
     return (
-      <span class="flap locked" aria-label="Locked">
-        <span class="cell">
-          <LockIcon class="lock" />
-        </span>
-        {Array.from({ length: cells - 1 }, (_, i) => (
+      <span class="flap locked" style={{ position: 'relative' }}>
+        {Array.from({ length: cells }, (_, i) => (
           <span key={i} class="cell space" />
         ))}
+        <span class={`flap-shutter ${animate ? 'down' : ''}`} style={{ position: 'absolute', inset: 0, display: 'grid' }}>
+          <Shutter />
+        </span>
       </span>
     );
   }

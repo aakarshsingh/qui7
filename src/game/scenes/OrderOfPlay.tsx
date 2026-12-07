@@ -1,15 +1,18 @@
 /**
- * The order of play between overs: what's been played, what's next, Tea, and
- * the three locks; the standings sorted by runs; the locked three only as an
- * unordered "Still to play" list; the bat on the unit who bats first next; ×2
- * on the Powerplay over once it is confirmed.
+ * The order of play between overs: played overs dark, the next one edged in
+ * white, Tea, and shutters over the three still locked; the standings with
+ * their totals on tins; the locked three only as an unordered "Still to play"
+ * list; the bat on the unit who bats first next; ×2 on the Powerplay over once
+ * it is confirmed.
  */
 import { Fragment } from 'preact';
 import { battingOrder } from '../../shared/game/batting';
-import { runsText } from '../../shared/runs';
 import type { GameView } from '../../shared/views';
 import { OVERS, TEA_AFTER } from '../../shared/vocab';
-import { BatIcon, JerseyIcon, LockIcon } from '../../ui/icons';
+import { BatIcon, Jerseys } from '../../ui/icons';
+import { Fit } from '../../ui/Scorecard';
+import { Shutter } from '../../ui/Shutter';
+import { Tins } from '../../ui/Tins';
 import { Header } from './SetOrder';
 
 export function OrderOfPlay({ view }: { view: GameView }) {
@@ -21,41 +24,40 @@ export function OrderOfPlay({ view }: { view: GameView }) {
   return (
     <div class="scene order-of-play" data-scene="board">
       <Header right={after} />
-      <div class="slots frame">
-        <span class="cap">Order of play</span>
+      <div class="slots">
         {order.overs.map((theme, i) => {
           const n = i + 1;
           const status = n <= order.played ? 'done' : n === next ? 'next' : '';
           return (
             <Fragment key={n}>
-              {i === TEA_AFTER ? <div class="slot-tea">Tea</div> : null}
-              <div class={`slot ${status} ${theme === null ? 'locked' : ''}`} data-over={n}>
+              {i === TEA_AFTER ? <div class="tea-line">Tea</div> : null}
+              <div class={`slot ${status}`} data-over={n}>
                 <span class="n">{n}</span>
-                <span class={`plate ${status === 'done' ? 'done' : status === 'next' ? 'now' : theme === null ? 'locked' : ''}`}>
-                  {theme ?? <LockIcon title="Locked until the Powerplay" />}
-                </span>
-                <span class="s">
-                  {n === double ? <b class="x2">×2</b> : null}
-                  {status === 'done' ? 'Played' : status === 'next' ? 'Next' : ''}
-                </span>
+                {theme === null ? (
+                  <Shutter label="Locked until the Powerplay" />
+                ) : (
+                  <span class={`plate ${status === 'done' ? 'done' : status === 'next' ? 'now' : ''}`}>
+                    {theme}
+                    <span class="s">
+                      {n === double ? <b class="x2">×2</b> : null}
+                      {status === 'next' ? <span>Next</span> : null}
+                    </span>
+                  </span>
+                )}
               </div>
             </Fragment>
           );
         })}
       </div>
-      <div class="standings frame">
-        <span class="cap">Standings</span>
+      <div class="standings">
         {view.standings.map((s) => (
-          <div class="plate srow" key={s.name} data-unit={s.name}>
-            <span class="pos">{s.position}</span>
-            <span class="nm">
-              <span class="nm-text">{s.name}</span>
-              {Array.from({ length: s.thalas }, (_, i) => (
-                <JerseyIcon key={i} title="Thala" />
-              ))}
+          <div class="srow" key={s.name} data-unit={s.name}>
+            <span class="board">
+              <Fit class="nm">{s.name}</Fit>
+              <Jerseys count={s.thalas} />
               {s.name === firstIn ? <BatIcon class="bat" title="Bats first" /> : null}
             </span>
-            <span class="tot">{runsText(s.runs, { plus: false })}</span>
+            <Tins value={s.runs} />
           </div>
         ))}
         {view.stillToPlay ? (

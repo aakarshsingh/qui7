@@ -622,9 +622,95 @@ test('layout: the between-overs screens use the stage, and fit with 1 team and w
       await page.close();
     };
     const list = [...units];
-    await at('board', (send) => (setUp(send, false, list), send({ type: 'toss' })), '.slot, .srow, .still-to-play', '.frame', 640);
-    await at('tea', (send, state) => toTea(send, state, varied, false, list), '.pp-slot, .pp-still .plate, .pp-leader', '.scene', 600);
-    await at('final', (send, state) => toFinal(send, state, varied, false, list), '.final-row, .result', '.frame', 600);
-    await at('final-series', (send, state) => toFinal(send, state, varied, true, list), '.final-row, .result, .series-row', '.frame', 600);
+    await at('order', (send) => setUp(send, false, list), '.flap-row, .tea-line, .credit', '.scene', 640);
+    await at('board', (send) => (setUp(send, false, list), send({ type: 'toss' })), '.slot, .srow, .still-to-play', '.scene', 640);
+    await at('tea', (send, state) => toTea(send, state, varied, false, list), '.pp-slot, .pp-still, .pp-leader', '.scene', 600);
+    await at('final', (send, state) => toFinal(send, state, varied, false, list), '.final-row, .result', '.scene', 600);
+    await at('final-series', (send, state) => toFinal(send, state, varied, true, list), '.final-row, .result, .series-row', '.scene', 600);
   }
+});
+
+/** No words or figures on the scene are cut, smaller than 15px, or outside the board they are on. */
+async function expectWordsFit(page: Page, label: string) {
+  const bad = await page.evaluate(() => {
+    const out: string[] = [];
+    const scene = document.querySelector('.scene')!;
+    const walk = document.createTreeWalker(scene, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const text = walk.currentNode.textContent!.trim();
+      const el = walk.currentNode.parentElement!;
+      if (!text || !el.getClientRects().length) continue;
+      if (parseFloat(getComputedStyle(el).fontSize) < 15) out.push(`under 15px: ${text}`);
+      const range = document.createRange();
+      range.selectNodeContents(walk.currentNode);
+      const a = range.getBoundingClientRect();
+      for (let b: Element | null = el; b; b = b.parentElement) {
+        if (b.matches('.plate, .cell, .tin, .board, .scene')) {
+          const box = b.getBoundingClientRect();
+          if (a.left < box.left - 0.5 || a.right > box.right + 0.5) out.push(`outside its board: ${text}`);
+        }
+        if (b === scene) break;
+        if (getComputedStyle(b).overflowX !== 'visible' && b.scrollWidth > b.clientWidth + 1) out.push(`cut: ${text}`);
+      }
+    }
+    return out;
+  });
+  expect(bad, label).toEqual([]);
+}
+
+test('the between-overs screens: five teams, the widest name in front with its Thalas, nothing cut', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const five = [WIDEST, ...FIVE.slice(1)];
+  const others = [1, 3, 9, 11];
+  /** The widest name calls row 7 every over; the rest share the other rows. */
+  const widestLeads = (state: () => GameState) => (_n: number, i: number) => {
+    const order = currentOver(state())!.order;
+    return order[i] === WIDEST.name ? 7 : others[order.filter((u) => u !== WIDEST.name).indexOf(order[i]!)]!;
+  };
+  const at = async (name: string, script: (send: Send, state: () => GameState) => void) => {
+    const page = await openGame(browser, await serve(script));
+    await page.screenshot({ path: join(SHOTS, `widest-${name}.png`) });
+    await expectWordsFit(page, name);
+    return page;
+  };
+  await (await at('holding', () => {})).close();
+  await (await at('order', (send) => setUp(send, false, five))).close();
+  const afterTwo = await at('board', (send, state) => {
+    setUp(send, false, five);
+    send({ type: 'toss' });
+    for (let n = 1; n <= 2; n += 1) playOver(send, state, widestLeads(state));
+  });
+  await expect(afterTwo.locator('.slot.done')).toHaveCount(2);
+  await expect(afterTwo.locator('.slot.next')).toContainText('Next');
+  await expect(afterTwo.locator('.srow').first()).toHaveAttribute('data-unit', WIDEST.name);
+  await expect(afterTwo.locator('.srow').first().locator('.jersey')).toHaveCount(2);
+  await afterTwo.close();
+
+  const tea = await at('tea', (send, state) => toTea(send, state, widestLeads(state), false, five));
+  await expect(tea.locator('.pp-leader')).toHaveText(WIDEST.name);
+  expect(await tea.locator('.pp-slot .face:first-child').evaluateAll((t) => t.map((e) => getComputedStyle(e).backgroundColor))).toEqual(Array(3).fill('rgb(246, 242, 232)'));
+  await tea.close();
+  await (await at('tea-level', (send, state) => toTea(send, state, level, false, five))).close();
+
+  for (const series of [false, true]) {
+    const end = await at(series ? 'final-series' : 'final', (send, state) => toFinal(send, state, widestLeads(state), series, five));
+    const winner = end.locator('.final-row.winner');
+    await expect(winner).toHaveAttribute('data-unit', WIDEST.name);
+    await expect(winner.locator('.jerseys-x')).toContainText('×7');
+    expect(await winner.locator('.board').evaluate((b) => getComputedStyle(b).backgroundColor)).toBe('rgb(255, 203, 61)');
+    if (series) {
+      // A long-running series: 24 players still fit.
+      const last = await end.locator('.series-table').evaluate((table: HTMLElement) => {
+        const row = table.querySelector('.series-row')!;
+        while (table.querySelectorAll('.series-row').length < 24) table.append(row.cloneNode(true));
+        table.classList.add('tight');
+        table.style.setProperty('--rows', '24');
+        return [...table.querySelectorAll('.series-row')].at(-1)!.getBoundingClientRect().bottom;
+      });
+      expect(last).toBeLessThanOrEqual(700);
+      await end.screenshot({ path: join(SHOTS, 'widest-final-series-24.png') });
+    }
+    await end.close();
+  }
+  await (await at('final-level', (send, state) => toFinal(send, state, level, false, five))).close();
 });

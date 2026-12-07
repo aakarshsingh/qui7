@@ -402,11 +402,12 @@ test('Tea: the Powerplay is picked blind, then all three themes turn over', asyn
     const slot = page.locator(`.pp-slot[data-over="${n}"]`);
     for (const theme of locked) expect((await slot.textContent())!).not.toContain(theme);
   }
-  const still = await page.locator('.pp-still .plate').allTextContents();
+  const still = await page.locator('.pp-still .still').allTextContents();
   expect([...still].sort()).toEqual([...locked].sort());
 
   send({ type: 'pickPowerplay', over: 6 });
   await expect(page.locator('.pp-slot[data-over="6"].pick .plate.hit')).toHaveCount(2);
+  await expect(page.locator('.pp-slot[data-over="6"] .face').first()).toContainText('Double');
   for (const theme of locked) expect(await page.locator('.pp-slot').allTextContents()).not.toContain(theme);
 
   send({ type: 'confirmPowerplay' });
@@ -417,7 +418,7 @@ test('Tea: the Powerplay is picked blind, then all three themes turn over', asyn
   for (const n of [5, 6, 7]) await expect(page.locator(`.slot[data-over="${n}"]`)).toContainText(overs[n - 1]!);
 });
 
-test('The final: one table, the winner larger, the result in words; series only when on', async ({ page }) => {
+test('The final: one board, the winner larger and yellow, totals on tins, the result in words; series only when on', async ({ page }) => {
   const finish = (series: boolean) => (send: Send, state: () => GameState) => {
     setUp(send, series);
     for (let n = 1; n <= 4; n += 1) playOver(send, state, usual);
@@ -434,7 +435,9 @@ test('The final: one table, the winner larger, the result in words; series only 
   await expect(page.locator('.result')).toHaveText(`GULLIES win by ${margin} runs`);
   await expect(page.locator('.final-row')).toHaveCount(UNITS.length);
   await expect(page.locator('.final-row.winner')).toHaveAttribute('data-unit', 'GULLIES');
-  await expect(page.locator('.final-row.winner .jersey')).toHaveCount(7);
+  await expect(page.locator('.final-row.winner .jerseys-x')).toContainText('×7');
+  expect(await page.locator('.final-row.winner .jersey').evaluateAll((js) => js.map((j) => j.clientWidth))).toEqual([60]);
+  await expect(page.locator('.final-row.winner .tins')).toHaveAttribute('aria-label', String(runs.GULLIES));
   await expect(page.locator('.series-table')).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText(/series/i);
 
@@ -461,6 +464,31 @@ test('A level final: the Super Ball, then a Tied Test', async ({ page }) => {
   // The room sees the list turn over, then the result.
   await expect(page.locator('[data-scene="superBall"] .sc-answer')).toHaveCount(11);
   await expect(page.locator('[data-scene="final"] .result')).toHaveText('Tied Test', { timeout: 8_000 });
+});
+
+test('Losing the server in Bad light swaps the covers at once: the board never shows between', async ({ page }) => {
+  const { server, send } = await serve((send) => setUp(send));
+  await page.goto(`${server.url}/game/`);
+  await expect(page.locator('[data-scene="board"]')).toBeVisible();
+  send({ type: 'coversOn' });
+  await expect(page.locator('.rain-cover[data-cover="badLight"]')).toBeVisible();
+  await page.waitForTimeout(900);
+  await server.close();
+  await expect(page.locator('.rain-cover')).toHaveAttribute('data-cover', 'rain', { timeout: 6_000 });
+  expect(await page.locator('.rain-cover').evaluate((c) => [getComputedStyle(c).opacity, c.getAnimations().length])).toEqual(['1', 0]);
+});
+
+test('With reduced motion the order of play is set still', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { server, send } = await serve((send) => {
+    send({ type: 'loadSet', setId: 'sample/test-sample' } as Body);
+    send({ type: 'pickUnits', units: UNITS });
+  });
+  await page.goto(`${server.url}/game/`);
+  await expect(page.locator('.holding')).toBeVisible();
+  send({ type: 'setOrder' });
+  await expect(page.locator('.flap-row .shutter')).toHaveCount(3, { timeout: 500 });
+  await expect(page.locator('.cell.ticking')).toHaveCount(0);
 });
 
 test('Rules: the same six slides in Playing conditions and on /rules, offline, with no answers', async ({ page }) => {
