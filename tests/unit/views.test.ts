@@ -64,7 +64,8 @@ const quoted = (s: string) => JSON.stringify(s);
 /** Every string the game feed must not carry at this step. */
 function forbidden(state: GameState): string[] {
   const out: string[] = [];
-  const over = state.scene === 'over' ? currentOver(state) : null;
+  // The over on show: the one in play, or a closed over on review (every row turned).
+  const over = state.scene === 'over' ? currentOver(state) : state.review ? state.overs[state.review - 1]! : null;
   const callTexts = new Set(Object.values(over?.calls ?? {}).map((c) => c.text));
   const played = state.overs.map((o) => o.theme);
   for (const [theme, q] of Object.entries(set.questions)) {
@@ -122,11 +123,15 @@ describe('the game feed', () => {
     };
     d.setup(UNITS);
     d.over({ GULLIES: 7, YORKERS: 4, BOUNCER: 9, SWEEPER: 'W' });
+    d.send({ type: 'showReview', over: 1 }).send({ type: 'closeReview' });
     d.over({ GULLIES: 1, YORKERS: 8, BOUNCER: 3, SWEEPER: 6 });
     d.over({ GULLIES: 11, YORKERS: 7, BOUNCER: 'T', SWEEPER: 2 });
     d.over({ GULLIES: 5, YORKERS: 2, BOUNCER: 7, SWEEPER: 10 });
+    // Over review at Tea, before the pick (Phase 14B).
+    d.send({ type: 'showReview', over: 3 }).send({ type: 'showReview', over: 1 }).send({ type: 'closeReview' });
     d.send({ type: 'pickPowerplay', over: 6 }).send({ type: 'confirmPowerplay' });
     for (let i = 0; i < 3; i++) d.over({ GULLIES: 3, YORKERS: 1, BOUNCER: 4, SWEEPER: 5 });
+    d.send({ type: 'showReview', over: 6 }).send({ type: 'showReview', over: 2 }).send({ type: 'closeReview' });
     d.send({ type: 'closePlay' });
     // Every event of the Test was checked: setup, each over's steps, Tea, close of play.
     expect(steps).toBe(d.events.length);
@@ -145,6 +150,32 @@ describe('the game feed', () => {
     expect(JSON.stringify(gameView(d.state))).not.toContain(quoted(set.superBall!.ranks[3]!.answer));
     d.send({ type: 'revealSuperBall' });
     expect(JSON.stringify(gameView(d.state))).toContain(quoted(set.superBall!.ranks[3]!.answer));
+  });
+
+  it("puts a closed over on review as it ended: every row turned, its plates' runs that over, totals as they stood", () => {
+    const d = new Driver().setup(['GULLIES', 'YORKERS']);
+    d.over({ GULLIES: 7, YORKERS: 'W' }); // 10, -2
+    d.over({ GULLIES: 2, YORKERS: 'T' }); // 2, -2
+    expect(gameView(d.state).review).toBeNull();
+    d.send({ type: 'showReview', over: 1 });
+    const view = gameView(d.state);
+    expect(view.scene).toBe('board');
+    expect(view.over).toBeNull();
+    const review = view.review!;
+    expect(review.over.n).toBe(1);
+    expect(review.over.theme).toBe(d.state.overs[0]!.theme);
+    expect(review.over.revealed).toBe(11);
+    expect(review.over.rows.every((r) => r.revealed && 'answer' in r)).toBe(true);
+    expect(review.over.rows[6]!.hits).toEqual([{ unit: 'GULLIES', runs: 10, drs: false }]);
+    expect(review.over.wides).toEqual([{ unit: 'YORKERS', text: 'Nowhere Nagar', runs: -2 }]);
+    expect(review.over.calls.GULLIES).toEqual({ text: set.questions[d.state.overs[0]!.theme]!.ranks[6]!.answer, drs: false, timedOut: false });
+    // The totals as they stood after over 1, not now.
+    expect(Object.fromEntries(review.standings.map((s) => [s.name, s.runs]))).toEqual({ GULLIES: 10, YORKERS: -2 });
+    expect(Object.fromEntries(view.standings.map((s) => [s.name, s.runs]))).toEqual({ GULLIES: 12, YORKERS: -4 });
+    // Admin sees which over is on review.
+    expect(adminView(d.state).review).toBe(1);
+    d.send({ type: 'closeReview' });
+    expect(gameView(d.state).review).toBeNull();
   });
 
   it('carries the press the server is holding, for admin only', () => {

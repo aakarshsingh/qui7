@@ -80,6 +80,8 @@ export interface GameState {
   covers: boolean;
   /** The rules slide on show in Playing conditions, 1 to 6; null outside it (Phase 14A). */
   slide: number | null;
+  /** The closed over on review, on the board, at Tea or at the result; null when none (Phase 14B). */
+  review: number | null;
   /** The last event applied, so Undo can say what it will undo; null at the start. */
   last: GameEvent | null;
   setId: string | null;
@@ -102,6 +104,7 @@ export const initialState = (): GameState => ({
   scene: 'setup',
   covers: false,
   slide: null,
+  review: null,
   last: null,
   setId: null,
   set: null,
@@ -279,6 +282,11 @@ function apply(state: GameState, event: GameEvent): GameState {
     }
     case 'playClosed':
       return { ...state, scene: 'closed' };
+
+    case 'reviewShown':
+      return { ...state, review: event.over };
+    case 'reviewClosed':
+      return { ...state, review: null };
 
     case 'badLightCalled':
     case 'rainStarted':

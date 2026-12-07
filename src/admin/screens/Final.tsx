@@ -7,6 +7,8 @@ import { resultText } from '../../game/scenes/Final';
 import type { AdminView } from '../../shared/views';
 import { JerseyIcon } from '../../ui/icons';
 import { signed } from '../AnswerKey';
+import type { Press } from '../ControlBar';
+import { ReviewRow } from './Review';
 
 const Crown = () => (
   <svg class="crown" viewBox="0 0 24 24" role="img" aria-label="Winner">
@@ -15,7 +17,7 @@ const Crown = () => (
   </svg>
 );
 
-export function FinalScreen({ view }: { view: AdminView }) {
+export function FinalScreen({ view, press }: { view: AdminView; press: Press }) {
   const result = view.result;
   const winner = result?.kind === 'win' ? result.winner : null;
   const closed = view.scene === 'closed';
@@ -43,17 +45,18 @@ export function FinalScreen({ view }: { view: AdminView }) {
             ))}
           </tbody>
         </table>
-        {result?.kind === 'superBall' ? (
+        {result?.kind === 'superBall' && view.review === null ? (
           <p class="sub">Next starts the Super Ball on the backup list: one answer each, no DRS, most runs wins. Level again is a Tied Test.</p>
         ) : null}
         {view.series.on ? <p class="sub">Counts towards {view.series.name}.</p> : null}
         <p class="sub">
           {closed
             ? 'Close of play: the Test is saved to history.'
-            : result?.kind === 'superBall'
+            : result?.kind === 'superBall' || view.review !== null
               ? ''
               : 'Next closes play and saves the Test to history.'}
         </p>
+        <ReviewRow view={view} press={press} />
       </section>
     </main>
   );

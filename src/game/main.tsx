@@ -5,8 +5,9 @@
  * 1280×720 and scaled to the window.
  *
  * Safety, the covers (Phase 13C): Bad light while the host calls it; the
- * Third umpire, put up by the page itself for any undo (the state number going
- * back), so the change is drawn still under it and nothing un-flips in view;
+ * Third umpire, put up by the page itself for an undo (the state number going
+ * back) unless it only steps back a rules slide or an over's review, so the
+ * change is drawn still under it and nothing un-flips in view;
  * and Rain stops play when the page loses the server for more than a moment,
  * off with the first view after the link is back.
  */
@@ -24,6 +25,7 @@ import { Over } from './scenes/Over';
 import { PlayingConditions } from './scenes/PlayingConditions';
 import { Powerplay, PP_HOLD_MS } from './scenes/Powerplay';
 import { RainStopsPlay, type CoverKind } from './scenes/RainStopsPlay';
+import { Review } from './scenes/Review';
 import { Header, SetOrder } from './scenes/SetOrder';
 
 const STAGE_W = 1280;
@@ -50,6 +52,8 @@ const holding = signal<'tea' | 'superBall' | null>(null);
 
 let lastSeq = -1;
 let lastScene: GameView['scene'] | null = null;
+/** The over last on review, or null. */
+let lastReview: number | null = null;
 let undoTimer: ReturnType<typeof setTimeout> | undefined;
 let holdTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -62,10 +66,13 @@ function hold(scene: 'tea' | 'superBall' | null, ms = 0) {
 function onView(v: GameView, isLive: boolean) {
   const back = isLive && lastSeq >= 0 && v.seq < lastSeq && v.scene !== 'setup';
   const from = lastScene;
-  // Stepping back a rules slide takes nothing back: no Third umpire, the earlier slide just hangs in (Phase 14A).
-  const undo = back && !(from === 'conditions' && v.scene === 'conditions');
+  const review = v.review?.over.n ?? null;
+  // Stepping back a rules slide (Phase 14A), or on or off an over's review (Phase 14B), takes nothing back: no Third umpire.
+  const sameScene = from === v.scene;
+  const undo = back && !(sameScene && (v.scene === 'conditions' || review !== lastReview));
   lastSeq = v.seq;
   lastScene = v.scene;
+  lastReview = review;
   batch(() => {
     if (undo) {
       clearTimeout(undoTimer);
@@ -77,7 +84,7 @@ function onView(v: GameView, isLive: boolean) {
       hold('tea', PP_HOLD_MS);
     } else if (isLive && from === 'superBall' && v.scene === 'final') {
       hold('superBall', SUPER_BALL_HOLD_MS);
-    } else if (holding.value && v.scene !== from) {
+    } else if (holding.value && (v.scene !== from || review !== null)) {
       hold(null); // the host moved on: stop holding
     }
     live.value = isLive && !undo;
@@ -139,6 +146,7 @@ function Scene() {
   const k = epoch.value;
   // Until the first view arrives, the plain ground: a reload shouldn't flash a holding card.
   if (!v) return <div class="scene blank" aria-hidden="true" />;
+  if (v.review) return <Review key={`${k}-review-${v.review.over.n}`} view={v} />;
   switch (holding.value ?? v.scene) {
     case 'setup':
       return <Holding key={k} />;

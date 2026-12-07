@@ -517,6 +517,89 @@ describe('Playing conditions as slides (Phase 14A)', () => {
   });
 });
 
+describe('Over review (Phase 14B)', () => {
+  const twoOvers = () => {
+    const d = new Driver().setup(['GULLIES', 'YORKERS']);
+    d.over({ GULLIES: 7, YORKERS: 'W' });
+    d.over({ GULLIES: 2, YORKERS: { rank: 9, drs: true } });
+    return d;
+  };
+
+  it('puts a closed over back on show from the board, and Next goes back', () => {
+    const d = twoOvers();
+    const before = structuredClone(d.state);
+    expect(d.state.review).toBeNull();
+    expect(allowedCommands(d.state)).toContain('showReview');
+    d.send({ type: 'showReview', over: 1 });
+    expect(d.state.scene).toBe('board');
+    expect(d.state.review).toBe(1);
+    expect(nextAction(d.state)).toEqual({ command: 'closeReview', label: 'Back to the board' });
+    expect(undoLabel(d.state)).toBe('Review over 1');
+    // Read-only: nothing else moves while an over is on review.
+    for (const body of [{ type: 'openOver' }, { type: 'showConditions' }] as Body[]) expect(d.try(body).ok, body.type).toBe(false);
+    d.send({ type: 'showReview', over: 2 });
+    expect(d.state.review).toBe(2);
+    d.send({ type: 'closeReview' });
+    expect(d.state.review).toBeNull();
+    expect(undoLabel(d.state)).toBe('Back to the board');
+    const { seq: _s, last: _l, ...after } = d.state;
+    const { seq: _s0, last: _l0, ...was } = before;
+    expect(after).toEqual(was);
+    expect(replay(d.events)).toEqual(d.state);
+  });
+
+  it('takes closed overs only, and one other than the one on show', () => {
+    const d = new Driver().setup(['GULLIES', 'YORKERS']);
+    expect(d.try({ type: 'showReview', over: 1 }).ok).toBe(false); // nothing closed yet
+    d.over({ GULLIES: 1, YORKERS: 2 });
+    for (const over of [0, 2, 1.5, '1' as unknown as number]) expect(d.try({ type: 'showReview', over }).ok, String(over)).toBe(false);
+    expect(d.try({ type: 'closeReview' }).ok).toBe(false); // nothing on show
+    d.send({ type: 'showReview', over: 1 });
+    expect(d.try({ type: 'showReview', over: 1 }).ok).toBe(false);
+    // Never mid-over, nor in Playing conditions.
+    d.send({ type: 'closeReview' }).send({ type: 'openOver' });
+    expect(d.try({ type: 'showReview', over: 1 }).ok).toBe(false);
+    const e = new Driver().setup(['GULLIES']);
+    e.over({ GULLIES: 1 });
+    e.send({ type: 'showConditions' });
+    expect(e.try({ type: 'showReview', over: 1 }).ok).toBe(false);
+  });
+
+  it('works at Tea, mid-pick, and Tea carries on where it was', () => {
+    const d = new Driver().setup(['GULLIES', 'YORKERS']);
+    for (let i = 0; i < 4; i++) d.over({ GULLIES: 1, YORKERS: 2 });
+    d.send({ type: 'pickPowerplay', over: 6 });
+    d.send({ type: 'showReview', over: 4 });
+    expect(nextAction(d.state)).toEqual({ command: 'closeReview', label: 'Back to Tea' });
+    expect(d.try({ type: 'confirmPowerplay' }).ok).toBe(false);
+    d.send({ type: 'closeReview' });
+    expect(d.state.scene).toBe('tea');
+    expect(d.state.powerplay!.pick).toBe(6);
+    expect(nextAction(d.state)!.command).toBe('confirmPowerplay');
+  });
+
+  it('works at the result, but not after close of play', () => {
+    const d = scriptedTest();
+    expect(d.state.scene).toBe('final');
+    d.send({ type: 'showReview', over: 7 });
+    expect(nextAction(d.state)).toEqual({ command: 'closeReview', label: 'Back to the result' });
+    expect(d.try({ type: 'closePlay' }).ok).toBe(false);
+    d.send({ type: 'showReview', over: 6 }).send({ type: 'closeReview' });
+    expect(nextAction(d.state)!.command).toBe('closePlay');
+    d.send({ type: 'closePlay' });
+    expect(d.try({ type: 'showReview', over: 1 }).ok).toBe(false);
+  });
+
+  it('Undo steps back to the over on show before, or off the review', () => {
+    const d = twoOvers();
+    d.send({ type: 'showReview', over: 1 }).send({ type: 'showReview', over: 2 });
+    expect(replay(d.events.slice(0, -1)).review).toBe(1);
+    expect(replay(d.events.slice(0, -2)).review).toBeNull();
+    d.send({ type: 'closeReview' });
+    expect(replay(d.events.slice(0, -1)).review).toBe(2);
+  });
+});
+
 describe('Undo says what it will undo', () => {
   it('names the last step', () => {
     const d = new Driver();

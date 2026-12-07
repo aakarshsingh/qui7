@@ -234,6 +234,12 @@ function superBallView(state: GameState, sb: SuperBallState) {
   };
 }
 
+/** A closed over's card for review (Phase 14B): all it revealed, with every team's total as it stood after it. */
+function reviewView(state: GameState, n: number) {
+  const after = { ...state, overs: state.overs.slice(0, n) };
+  return { over: overView(state, state.overs[n - 1]!), standings: standings(tallies(after)) };
+}
+
 /**
  * The series table by player, given only on the final and close of play while
  * the Test counts towards a series: the one place player names reach the game.
@@ -265,6 +271,8 @@ export function gameView(state: GameState, seriesRows: readonly SeriesRow[] | nu
     standings: standings(tallies(state, { shownOnly: true }), superBallWinner(state)),
     overStage: stageOf(state),
     over: over ? overView(state, over) : null,
+    /** A closed over back on the game, read-only (Phase 14B). */
+    review: state.review !== null ? reviewView(state, state.review) : null,
     powerplay: pp
       ? { leader: pp.leader, settledBy: pp.settledBy, contenders: pp.contenders, pick: pp.pick, confirmed: pp.confirmed }
       : null,

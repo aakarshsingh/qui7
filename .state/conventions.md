@@ -119,11 +119,11 @@
   server on port 0 with a temp data dir, and press admin commands through
   `server.session.command`; the 77 s runs in real time. For late scenes, write
   the log first with a `Session` whose `now` jumps a minute per press.
-- Phase 7 (13C): the game page puts the Third umpire up by itself for any undo
-  (the view's `seq` going back) and redraws scenes still under it; it
-  also holds Tea and the Super Ball a moment after the state moves on
-  (`main.tsx`). The server reveals a batch at once; the page turns its rows
-  one by one (`flipTimes` in `Over.tsx`) and derives shown totals itself.
+- Phase 7 (13C, 14B): the game page puts the Third umpire up itself for an undo (`seq`
+  going back), bar a rules slide or review step, and redraws still under it; it holds Tea
+  and the Super Ball a moment (`main.tsx`). The server reveals a batch at once; the page turns
+  rows one by one (`flipTimes`) and derives shown totals. A review (`state.review`) sits on
+  top of the board, Tea or the result; the scene doesn't change, and the `Over` card draws it.
 - Phase 8: the roster is a line per team plus one row to add or edit (team
   name, players as "Asha, Bilal"; no team name for a solo player). `saveEntry`
   takes names; players exist only through their teams. The roster and history live in `data/store/qui7.json` (lowdb 7

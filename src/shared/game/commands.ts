@@ -42,6 +42,8 @@ export type Command =
   | Cmd<'startSuperBall'>
   | Cmd<'revealSuperBall'>
   | Cmd<'closePlay'>
+  | Cmd<'showReview', { over: number }>
+  | Cmd<'closeReview'>
   | Cmd<'coversOn'>
   | Cmd<'coversOff'>;
 
@@ -180,6 +182,15 @@ export function decide(state: GameState, command: Command, env: Env): Decision {
       return accept({ type: 'superBallRevealed' });
     case 'closePlay':
       return accept({ type: 'playClosed' });
+
+    case 'showReview': {
+      const n = command.over;
+      if (!Number.isInteger(n) || !state.overs[n - 1]?.closed) return reject('only a closed over can be reviewed');
+      if (n === state.review) return reject(`over ${n} is on show`);
+      return accept({ type: 'reviewShown', over: n });
+    }
+    case 'closeReview':
+      return accept({ type: 'reviewClosed' });
 
     case 'coversOn':
       return accept({ type: 'badLightCalled' });

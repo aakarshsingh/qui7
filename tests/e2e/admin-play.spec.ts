@@ -506,6 +506,132 @@ test('Playing conditions: Next steps through the slides and back; Undo steps bac
   await expect(game.locator('[data-scene="board"]')).toBeVisible();
 });
 
+/** The game shows over `n` on review: its card as it ended. */
+async function checkReview(game: Page, state: () => GameState, n: number) {
+  const card = game.locator(`[data-scene="review"][data-over="${n}"]`);
+  await expect(card).toBeVisible();
+  await expect(card.locator('.review-tag')).toHaveText('Review');
+  await expect(card).toContainText(`Over ${n} of ${OVERS}`);
+  const over = state().overs[n - 1]!;
+  for (let rank = 1; rank <= 11; rank += 1) {
+    await expect(card.locator(`.sc-row[data-rank="${rank}"] .sc-answer`)).toHaveText(answerOf(over.theme, rank));
+  }
+  // Each plate: what they called, that over's runs, and the total as it stood after it.
+  for (const { name } of state().units) {
+    const call = over.calls[name]!;
+    const plate = card.locator(`.unit[data-unit="${name}"]`);
+    await expect(plate.locator('.unit-said')).toHaveText(call.text);
+    await expect(plate.locator('.chip')).toHaveCount(1);
+    const total = state().overs.slice(0, n).reduce((sum, o) => sum + runsFor(o.calls[name]!, { powerplay: o.powerplay }), 0);
+    await expect(plate.locator('.unit-runs .counter')).toHaveAttribute('aria-label', String(total));
+  }
+  // Nothing from an over not played yet.
+  const text = await game.locator('body').innerText();
+  for (const theme of Object.keys(sample.questions).filter((t) => !state().overs.some((o) => o.theme === t))) {
+    expect(text).not.toContain(answerOf(theme, 1));
+  }
+}
+
+test('Over review: from the board, and at Tea mid-pick; it switches, Undo steps back with no Third umpire, a reload keeps it', async ({ page, context }) => {
+  test.setTimeout(90_000);
+  const { server, state } = await serve((send, state) => {
+    setUp(send, TWO);
+    for (let n = 1; n <= TEA_AFTER; n += 1) playOver(send, state, n);
+    if (state().powerplay!.leader === null) send({ type: 'teaToss' });
+    send({ type: 'pickPowerplay', over: 6 });
+  });
+  const game = await context.newPage();
+  await game.setViewportSize({ width: 1280, height: 720 });
+  await game.goto(`${server.url}/game/`);
+  await openAdmin(page, server.url);
+  const next = page.locator('.control-bar .next');
+  const undo = page.locator('.control-bar').getByRole('button', { name: /^Undo/ });
+  const row = page.getByRole('group', { name: 'Review an over' });
+  await expect(row.getByRole('button')).toHaveCount(TEA_AFTER);
+
+  await row.locator('[data-over="2"]').click();
+  await expect.poll(() => state().review).toBe(2);
+  await checkReview(game, state, 2);
+  await game.screenshot({ path: 'test-results/screens/game-15-review-1280.png' });
+  await game.setViewportSize({ width: 1920, height: 1080 });
+  await game.screenshot({ path: 'test-results/screens/game-15-review-1920.png' });
+  await page.screenshot({ path: 'test-results/screens/admin-15-review-tea.png', fullPage: true });
+  await expect(next).toHaveText('Back to Tea');
+  await expect(page.getByRole('region', { name: 'Tea' }).getByRole('button', { name: 'Confirm the Powerplay' })).toBeDisabled();
+
+  await row.locator('[data-over="3"]').click();
+  await expect.poll(() => state().review).toBe(3);
+  await checkReview(game, state, 3);
+  await expect(undo).toContainText('Review over 3');
+  await undo.click();
+  await expect.poll(() => state().review).toBe(2);
+  await checkReview(game, state, 2);
+  await game.waitForTimeout(300);
+  await expect(game.locator('.rain-cover'), 'no Third umpire').toHaveCount(0);
+  await game.reload();
+  await checkReview(game, state, 2);
+
+  await next.click();
+  await expect.poll(() => state().review).toBeNull();
+  await expect(game.locator('[data-scene="tea"]')).toBeVisible();
+  await expect(next).toHaveText('Confirm the Powerplay');
+  await next.click();
+  await expect.poll(() => state().scene).toBe('board');
+  await page.waitForTimeout(FLIP_MS + 100);
+
+  // The board, between overs.
+  await row.locator('[data-over="1"]').click();
+  await expect.poll(() => state().review).toBe(1);
+  await checkReview(game, state, 1);
+  await expect(next).toHaveText('Back to the board');
+  await next.click();
+  await expect.poll(() => state().review).toBeNull();
+  await expect(next).toHaveText('Start over 5');
+  await expect(game.locator('[data-scene="board"]')).toBeVisible();
+});
+
+test('Over review at the result, on a phone: any over, then Next goes back to the result, where play can close', async ({ page, context }) => {
+  const { server, state } = await serve((send, state) => {
+    setUp(send, THREE.slice(0, 1));
+    for (let n = 1; n <= OVERS; n += 1) {
+      if (n === TEA_AFTER + 1) takeTea(send, state, 6);
+      playOver(send, state, n);
+    }
+  });
+  expect(state().scene).toBe('final');
+  const game = await context.newPage();
+  await game.goto(`${server.url}/game/`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openAdmin(page, server.url);
+  const next = page.locator('.control-bar .next');
+  const row = page.getByRole('group', { name: 'Review an over' });
+  await expect(row.getByRole('button')).toHaveCount(OVERS);
+  await expect(next).toHaveText('Close of play');
+  for (const n of [2, 6]) {
+    await row.locator(`[data-over="${n}"]`).click();
+    await expect.poll(() => state().review).toBe(n);
+    await checkReview(game, state, n);
+    await expect(next).toHaveText('Back to the result');
+    await expect(page.getByRole('region', { name: 'The result' })).not.toContainText('Next closes play');
+  }
+  // Over 6 is the Powerplay: even the longest theme and the ×2 mark stay clear of the Review tag.
+  const longest = Object.keys(sample.questions).sort((a, b) => b.length - a.length)[0]!;
+  const gap = await game.evaluate((theme) => {
+    document.querySelector('.review .o-theme')!.textContent = theme;
+    return document.querySelector('.review-tag')!.getBoundingClientRect().left - document.querySelector('.review .o-pp')!.getBoundingClientRect().right;
+  }, longest);
+  expect(gap).toBeGreaterThan(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no sideways scroll').toBeLessThanOrEqual(390);
+  await page.screenshot({ path: 'test-results/screens/admin-15-review-result-390.png', fullPage: true });
+  await next.click();
+  await expect.poll(() => state().review).toBeNull();
+  await expect(game.locator('[data-scene="final"]')).toBeVisible();
+  await expect(next).toHaveText('Close of play');
+  await next.click();
+  await expect.poll(() => state().scene).toBe('closed');
+  await expect(row).toHaveCount(0);
+});
+
 test('Bad light: the covers between overs, Resume play once as Next; the clock pause in the timeout; Undo names its step', async ({ page }) => {
   const { server, state } = await serve((send) => setUp(send, TWO));
   await openAdmin(page, server.url);

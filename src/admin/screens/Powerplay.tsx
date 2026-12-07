@@ -9,6 +9,7 @@ import { OVERS, TEA_AFTER } from '../../shared/vocab';
 import { JerseyIcon, LockIcon } from '../../ui/icons';
 import { signed } from '../AnswerKey';
 import type { Press } from '../ControlBar';
+import { ReviewRow } from './Review';
 
 /** "A", "A and B", "A, B and C". */
 const listOf = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
@@ -74,6 +75,7 @@ export function PowerplayScreen({ view, press }: { view: AdminView; press: Press
             {pp.pick ? `All three themes turn over on the game; over ${pp.pick} is ×2 for every team.` : 'Pick first, then confirm.'}
           </span>
         </div>
+        <ReviewRow view={view} press={press} />
       </section>
       <section class="panel" aria-label="Runs at Tea">
         <h3>Runs at Tea</h3>

@@ -29,6 +29,7 @@ import { FinalScreen } from './screens/Final';
 import { Lock } from './screens/Lock';
 import { OverScreen } from './screens/Over';
 import { PowerplayScreen } from './screens/Powerplay';
+import { ReviewRow } from './screens/Review';
 import { Roster } from './screens/Roster';
 import { TestSetup } from './screens/TestSetup';
 
@@ -217,7 +218,7 @@ function Screen({ v }: { v: AdminView }) {
   }
   if (v.scene === 'over' || v.scene === 'superBall') return <OverScreen view={v} press={press} />;
   if (v.scene === 'tea') return <PowerplayScreen view={v} press={press} />;
-  if (v.scene === 'final' || v.scene === 'closed') return <FinalScreen view={v} />;
+  if (v.scene === 'final' || v.scene === 'closed') return <FinalScreen view={v} press={press} />;
   return (
     <main class="admin-main">
       <section class="panel scene-card" aria-label={sceneName(v)}>
@@ -231,6 +232,7 @@ function Screen({ v }: { v: AdminView }) {
             <span class="sub">The rules card, on the game window.</span>
           </div>
         ) : null}
+        <ReviewRow view={v} press={press} />
       </section>
     </main>
   );

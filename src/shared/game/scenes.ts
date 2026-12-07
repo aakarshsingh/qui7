@@ -16,6 +16,16 @@ export const slideLabel = (slide: number) => `Rules ${slide} of ${RULE_SLIDES.le
 
 export type { Scene };
 
+/** Scenes an over can be reviewed from, and how Next and Undo name the way back (Phase 14B). */
+const REVIEW_BACK: Partial<Record<Scene, string>> = {
+  board: 'Back to the board',
+  tea: 'Back to Tea',
+  final: 'Back to the result',
+};
+
+/** Whether a closed over can be put on review from here. */
+export const canReview = (state: GameState): boolean => state.scene in REVIEW_BACK && state.overs.some((o) => o.closed);
+
 /**
  * The over builds up in three stages: the question at centre stage while
  * the timeout runs; the answers as units lock in; the full card once
@@ -79,7 +89,9 @@ export const unitIn = (order: readonly string[], calls: Record<string, unknown>)
  */
 export function allowedCommands(state: GameState): CommandType[] {
   if (state.covers) return ['coversOff'];
-  const here = sceneCommands(state);
+  // A review is read-only: only another over, or back (Phase 14B).
+  if (state.review !== null) return ['showReview', 'closeReview', 'coversOn'];
+  const here: CommandType[] = canReview(state) ? [...sceneCommands(state), 'showReview'] : sceneCommands(state);
   return here.includes('timeoutPause') ? here : [...here, 'coversOn'];
 }
 
@@ -139,6 +151,7 @@ export interface NextAction {
 /** Admin's one Next action, in plain words. */
 export function nextAction(state: GameState): NextAction | null {
   if (state.covers) return { command: 'coversOff', label: 'Resume play' };
+  if (state.review !== null) return { command: 'closeReview', label: REVIEW_BACK[state.scene]! };
   switch (state.scene) {
     case 'setup':
       if (!state.set) return { command: 'loadSet', label: 'Load a question set' };
@@ -259,6 +272,10 @@ export function undoLabel(state: GameState): string | null {
       return 'The Super Ball reveal';
     case 'playClosed':
       return 'Close of play';
+    case 'reviewShown':
+      return `Review over ${e.over}`;
+    case 'reviewClosed':
+      return REVIEW_BACK[state.scene]!;
     case 'playResumed':
     case 'rainEnded':
       return 'Resume play';
