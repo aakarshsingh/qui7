@@ -85,7 +85,7 @@ export function PowerplayScreen({ view, press }: { view: AdminView; press: Press
               <tr key={s.name}>
                 <td class="pos">{s.position}</td>
                 <td class="nm">{s.name}</td>
-                <td class="true">{signed(s.runs)}</td>
+                <td class={`true ${s.runs < 0 ? 'minus' : ''}`}>{signed(s.runs)}</td>
                 <td>
                   {Array.from({ length: s.thalas }, (_, i) => (
                     <JerseyIcon key={i} title="Thala" class="jersey" />

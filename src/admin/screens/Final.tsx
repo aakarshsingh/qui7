@@ -35,7 +35,7 @@ export function FinalScreen({ view, press }: { view: AdminView; press: Press }) 
                   {s.name === winner ? <Crown /> : null}
                   {s.name}
                 </td>
-                <td class="true">{signed(s.runs)}</td>
+                <td class={`true ${s.runs < 0 ? 'minus' : ''}`}>{signed(s.runs)}</td>
                 <td>
                   {Array.from({ length: s.thalas }, (_, i) => (
                     <JerseyIcon key={i} title="Thala" class="jersey" />
