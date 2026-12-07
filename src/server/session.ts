@@ -11,7 +11,8 @@
  */
 import { decide, type Command, type Env } from '../shared/game/commands';
 import type { GameEvent } from '../shared/game/events';
-import { currentOver, reduce, replay, tallies, type GameState } from '../shared/game/reducer';
+import { boardMoves, everyScoreIn, sortBoard } from '../shared/board';
+import { currentOver, hasWides, reduce, replay, tallies, type GameState } from '../shared/game/reducer';
 import { nextAction, stageOf, undoLabel, unitIn } from '../shared/game/scenes';
 import { batchBusyMs, CARD_BUSY_MS, FLIP_MS, LAMP_WARM_MS, ROLL_MAX_MS, waveBusyMs } from '../shared/motion';
 import type { SeriesRow } from '../shared/scoring';
@@ -46,16 +47,40 @@ const localDate = (ms: number) => {
 /** Commands that must work even mid-roll: Bad light's covers, on and off. */
 const ALWAYS = new Set(['coversOn', 'coversOff']);
 
+/** Every score of the over on now is on show. */
+function allIn(state: GameState): boolean {
+  const over = currentOver(state)!;
+  return everyScoreIn({ hasWides: hasWides(over), widesShown: over.wides, revealed: over.revealed });
+}
+
+/** A reveal step's time on screen: its rows, then the totals if anyone's runs change, then the sort if that was the last score. */
+function revealMs(before: GameState, after: GameState, rows: number, { quiet = false } = {}): number {
+  const was = new Map(tallies(before, { shownOnly: true }).map((t) => [t.name, t.runs]));
+  const now = tallies(after, { shownOnly: true });
+  const over = currentOver(after)!;
+  const runs = Object.fromEntries(now.map((t) => [t.name, t.runs]));
+  const thalas = Object.fromEntries(now.map((t) => [t.name, t.thalas]));
+  const done = allIn(after) && !allIn(before);
+  return batchBusyMs(rows, {
+    scores: !quiet && now.some((t) => t.runs !== was.get(t.name)),
+    moves: done ? boardMoves(over.order, sortBoard(over.order, runs, thalas)).length : 0,
+  });
+}
+
 /** How long the room is watching something move after this event; presses wait it out. */
 export function busyMs(before: GameState, after: GameState, event: GameEvent): number {
   switch (event.type) {
     case 'litUp':
       return LAMP_WARM_MS;
     case 'rowsRevealed':
-      return batchBusyMs(event.to - event.from + 1);
+      return revealMs(before, after, event.to - event.from + 1);
     case 'waveRevealed':
       return waveBusyMs(event.wave);
     case 'widesShown':
+      return revealMs(before, after, 1);
+    case 'lockFixed':
+      // Totals are put right quietly; but with the last Wide fixed away, every score is in and the board sorts.
+      return revealMs(before, after, 0, { quiet: true });
     case 'superBallRevealed':
       return ROLL_MAX_MS;
     case 'powerplayConfirmed':
@@ -227,6 +252,11 @@ export class Session {
       if (TURN_STARTS.has(event.type)) return at;
     }
     return null;
+  }
+
+  /** Whether the room is still watching something move. */
+  busy(): boolean {
+    return this.now() < this.busyUntil;
   }
 
   /** Runs a held press whose roll has ended. Its timer calls this; so may a test with its own clock. */

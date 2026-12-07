@@ -7,21 +7,24 @@
  *   3. card:     after a short beat, everything morphs into the card, and
  *                once it settles its called rows light up by themselves (no
  *                names; the Wides line too when the over has Wides);
- *   then the batches (rows turn one at a time; runs chips, a DRS save struck
- *   through, the totals' tins, the panel re-sorting), and the Wides if any.
- *   Timed out lands on its plate with the over's last step.
+ *   then the batches (rows turn one at a time) and the Wides if any. A score
+ *   goes up in steps: the runs on the team's line, a pause, then its total's
+ *   tins. Teams stay in batting order until every score is in; then the board
+ *   sorts, one board at a time. Timed out lands with the over's last step.
  * A stage seen on arrival is drawn still; only changes seen live move.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { boardMoves, everyScoreIn, sortBoard } from '../../shared/board';
 import type { OverStage } from '../../shared/game/scenes';
-import { CARD_BEAT_MS, ROW_INTERVAL_MS } from '../../shared/motion';
+import { CARD_BEAT_MS, ROW_INTERVAL_MS, SCORE_MS, SCORE_PAUSE_MS, SORT_BEAT_MS, SORT_MOVE_MS, SORT_STEP_MS, TIN_LANDS_MS } from '../../shared/motion';
 import type { GameView, RowView, TimedOutView, WideView } from '../../shared/views';
-import { OVERS, TEA_AFTER, THALA_RANK, XI } from '../../shared/vocab';
+import { OVERS, TEA_AFTER, THALA_RANK } from '../../shared/vocab';
 import { AnswersPanel, type Chip } from '../../ui/AnswersPanel';
 import { BallIcon } from '../../ui/icons';
 import { useMorph } from '../../ui/morph';
 import { Scorecard, useFit } from '../../ui/Scorecard';
 import { Timeout } from '../../ui/Timeout';
+import { clank } from '../sound';
 
 /** Time's up: the flash over the screen, and when the scatter starts under it. */
 const FLASH_MS = 800;
@@ -142,9 +145,6 @@ export function useCameOnLive(value: boolean, live: boolean): boolean {
   return seen.current;
 }
 
-/** A Timed out's runs land with the over's last step on screen: the Wides when there are any, else row 11 turning. */
-const timedOutLanded = (widesLit: boolean, widesShown: boolean, flipped: number) => (widesLit ? widesShown : flipped >= XI);
-
 /**
  * Runs and Thalas as the room has seen them: the view's totals less rows not
  * yet turned on screen, and less a Timed out the server counts but the screen
@@ -179,6 +179,77 @@ function chipsOf(rows: RowView[], flipped: number, wides: WideView[], widesShown
   return chips;
 }
 
+interface Board {
+  /** Totals on the tins now. */
+  totals: Record<string, number>;
+  /** Whether a changed total swaps its tins in view. */
+  swap: boolean;
+  /** Teams top to bottom. */
+  order: string[];
+  /** The board sliding to its place. */
+  moving: string | null;
+}
+
+/**
+ * The totals and the order on screen, a few steps behind what has been
+ * revealed. When a step seen live brings runs, the tins change after the pause,
+ * together, with one clank. When it was the over's last score, the board then
+ * sorts. A change with no step behind it is a Fix: the total is put right
+ * quietly. Anything not seen live is drawn as it ends.
+ */
+function useBoard(batting: string[], runs: Record<string, number>, thalas: Record<string, number>, step: string, done: boolean, live: boolean, covered: boolean): Board {
+  const [, redraw] = useState(0);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const latest = useRef(runs);
+  latest.current = runs;
+  const covers = useRef(covered);
+  covers.current = covered;
+  const changed = (a: Record<string, number>) => batting.some((u) => (a[u] ?? 0) !== (runs[u] ?? 0));
+  const b = useRef({ step, done, totals: runs, seen: runs, swap: false, pending: 0, sorting: null as { order: string[]; moving: string | null } | null }).current;
+
+  // Worked out while drawing, so the new state is never drawn for a moment before its time.
+  const start: (() => void)[] = [];
+  const stepped = step !== b.step;
+  const scored = changed(b.seen);
+  if (!live) {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+    b.pending = 0;
+    b.totals = runs;
+    b.swap = false;
+    b.sorting = null;
+  } else {
+    const later = (ms: number, act: () => void) => start.push(() => timers.current.push(setTimeout(() => (act(), redraw((n) => n + 1)), ms)));
+    if (scored && stepped) {
+      b.pending += 1;
+      later(SCORE_PAUSE_MS, () => {
+        b.pending -= 1;
+        b.totals = latest.current;
+        b.swap = true;
+      });
+      later(SCORE_PAUSE_MS + TIN_LANDS_MS, () => covers.current || clank()); // no sound from under the covers
+    } else if (scored && b.pending === 0) {
+      b.totals = runs;
+      b.swap = false;
+    }
+    if (done && !b.done) {
+      const moves = boardMoves(batting, sortBoard(batting, runs, thalas));
+      const from = (scored && stepped ? SCORE_MS : 0) + SORT_BEAT_MS;
+      if (moves.length > 0) b.sorting = { order: batting, moving: null };
+      moves.forEach((m, i) => later(from + i * SORT_STEP_MS, () => (b.sorting = { order: m.order, moving: m.unit })));
+      if (moves.length > 0) later(from + (moves.length - 1) * SORT_STEP_MS + SORT_MOVE_MS, () => (b.sorting = null));
+    }
+  }
+  b.step = step;
+  b.done = done;
+  b.seen = runs;
+
+  useEffect(() => start.forEach((begin) => begin()));
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+
+  return { totals: b.totals, swap: b.swap, order: b.sorting?.order ?? (done ? sortBoard(batting, runs, thalas) : batting), moving: b.sorting?.moving ?? null };
+}
+
 export function Over({ view, live, review = false }: { view: GameView; live: boolean; review?: boolean }) {
   const over = view.over!;
   const q = over.question;
@@ -193,14 +264,10 @@ export function Over({ view, live, review = false }: { view: GameView; live: boo
   useMorph(root, shown, live);
 
   // Does the server count the Timed out yet? (At the last step: the Wides, or row 11.)
-  const counted = timedOutLanded(over.widesLit, over.widesShown, over.revealed);
-  const landed = timedOutLanded(over.widesLit, over.widesShown, flipped);
+  const counted = everyScoreIn({ hasWides: over.widesLit, widesShown: over.widesShown, revealed: over.revealed });
+  const landed = everyScoreIn({ hasWides: over.widesLit, widesShown: over.widesShown, revealed: flipped });
   const { runs, thalas } = shownTotals(view.standings, over.rows, flipped, over.timedOut, landed, counted);
-  const revealing = shown === 'card' && (flipped > 0 || over.widesShown);
-  const bat = new Map(over.order.map((u, i) => [u, i]));
-  const order = revealing
-    ? [...over.order].sort((a, b) => runs[b]! - runs[a]! || thalas[b]! - thalas[a]! || bat.get(a)! - bat.get(b)!)
-    : over.order;
+  const board = useBoard(over.order, runs, thalas, `${flipped} ${over.widesShown}`, landed, live, view.covers);
 
   return (
     <div class={`scene over-screen ${shown}`} ref={root} data-scene="over" data-stage={shown}>
@@ -237,10 +304,12 @@ export function Over({ view, live, review = false }: { view: GameView; live: boo
       ) : null}
       {shown !== 'question' ? (
         <AnswersPanel
-          order={order}
+          order={board.order}
+          moving={board.moving}
           calls={over.calls}
           unitIn={shown === 'answers' ? over.unitIn : null}
-          runs={runs}
+          runs={board.totals}
+          swap={board.swap}
           thalas={thalas}
           chips={chipsOf(over.rows, flipped, over.wides, over.widesShown, over.timedOut, landed)}
           card={shown === 'card'}

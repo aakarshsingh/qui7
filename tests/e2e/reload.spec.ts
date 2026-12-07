@@ -15,6 +15,7 @@ import { startServer, type RunningServer } from '../../src/server/index';
 import { Session } from '../../src/server/session';
 import { SetLibrary } from '../../src/server/sets';
 import type { Command } from '../../src/shared/game/commands';
+import { batchBusyMs } from '../../src/shared/motion';
 import { currentOver, type GameState } from '../../src/shared/game/reducer';
 
 type Body = Command extends infer C ? (C extends Command ? Omit<C, 'seq'> : never) : never;
@@ -223,6 +224,29 @@ test('mid-reveal: the game reloaded during a batch draws the turned rows still',
   // Nothing turns again later either.
   await page.waitForTimeout(1_500);
   await expect(page.locator('.sc-row .sc-answer')).toHaveCount(7);
+
+  // Reloaded in the pause before the totals change: they are up, and the board is sorted, still.
+  const order = currentOver(server.session.state)!.order;
+  const board = () => page.locator('.unit').evaluateAll((els) => els.map((e) => `${(e as HTMLElement).dataset.unit} ${e.querySelector('.tins')!.getAttribute('aria-label')}`));
+  expect(await board()).toEqual(order.map((u, i) => `${u} ${i === 0 ? '3' : '0'}`));
+  await page.waitForTimeout(batchBusyMs(4));
+  // The next live step brings no old runs in again.
+  await page.evaluate(() => {
+    const w = window as unknown as { dropped: number };
+    w.dropped = 0;
+    document.addEventListener('animationstart', (e) => (e.animationName === 'chip-in' ? (w.dropped += 1) : 0));
+  });
+  send({ type: 'revealBatch' });
+  await page.waitForTimeout(batchBusyMs(4));
+  expect(await page.evaluate(() => (window as unknown as { dropped: number }).dropped)).toBe(0);
+  send({ type: 'showWides' });
+  await expect(page.locator('.sc-wide').first()).toBeVisible();
+  await page.waitForTimeout(200);
+  expect(await board(), 'the pause').toEqual(order.map((u, i) => `${u} ${i === 0 ? '3' : '0'}`));
+  await page.reload();
+  await expect(page.locator('[data-stage="card"]')).toBeVisible();
+  expect(await board()).toEqual(order.map((u, i) => `${u} ${i === 0 ? '3' : '−2'}`));
+  expect(await replaying(page)).toBe(0);
 });
 
 test.describe('on a phone', () => {

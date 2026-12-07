@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import type { Command } from '../../src/shared/game/commands';
 import { currentOver } from '../../src/shared/game/reducer';
-import { batchBusyMs, CARD_BUSY_MS } from '../../src/shared/motion';
+import { batchBusyMs, CARD_BUSY_MS, sortMs } from '../../src/shared/motion';
 import { stageOf } from '../../src/shared/game/scenes';
 import { startServer, type RunningServer } from '../../src/server/index';
 import { Session } from '../../src/server/session';
@@ -116,6 +116,66 @@ describe('the session', () => {
     t.now += batchBusyMs(6);
     expect(send(s, { type: 'revealBatch' }).ok).toBe(true);
     expect(currentOver(s.state)!.revealed).toBe(11);
+  });
+
+  it('adds the pause and the tins only when runs change, and the sort only for the boards that move', () => {
+    const t = { now: 1_000 };
+    const s = session(() => t.now);
+    toOver(s);
+    send(s, { type: 'timeoutEnd' });
+    const order = currentOver(s.state)!.order;
+    // The last team in calls 7, the rest are Timed out: the batches are 1–7, then the tail, where every −2 lands.
+    for (const unit of order.slice(0, -1)) send(s, { type: 'timeOut', unit });
+    send(s, { type: 'lockAnswer', unit: order.at(-1)!, text: 'Seven', rank: 7, drs: false });
+    t.now += CARD_BUSY_MS;
+    /** Presses `next`, and finds how long the server then holds the press after it. */
+    const busyAfter = (press: () => void) => {
+      press();
+      const from = t.now;
+      while (s.busy()) t.now += 10;
+      return t.now - from;
+    };
+    const about = (ms: number) => Math.ceil(ms / 10) * 10;
+    expect(busyAfter(() => send(s, { type: 'revealBatch' })), '1 to 7: a score, no sort yet').toBe(about(batchBusyMs(7, { scores: true })));
+    expect(busyAfter(() => send(s, { type: 'revealBatch' })), 'the tail: the −2s at once, then one board to the top').toBe(
+      about(batchBusyMs(4, { scores: true, moves: order.length > 1 ? 1 : 0 })),
+    );
+    expect(batchBusyMs(4, { scores: true, moves: 1 }) - batchBusyMs(4, { scores: true })).toBe(sortMs(1));
+    expect(batchBusyMs(4, { scores: false })).toBeLessThan(batchBusyMs(4, { scores: true }));
+  });
+
+  it('a Fix that takes the last Wide away finishes the scores: Next waits for the sort', () => {
+    const t = { now: 1_000 };
+    const s = session(() => t.now);
+    toOver(s);
+    send(s, { type: 'timeoutEnd' });
+    const order = currentOver(s.state)!.order;
+    order.forEach((unit, i) => send(s, { type: 'lockAnswer', unit, text: `Call ${i}`, rank: i === order.length - 1 ? null : i + 8, drs: false }));
+    const last = order.at(-1)!;
+    while (currentOver(s.state)!.revealed < 11) {
+      t.now += 60_000;
+      send(s, { type: 'revealBatch' });
+    }
+    t.now += 60_000;
+    expect(send(s, { type: 'fixLock', unit: last, text: 'Seven', rank: 7, drs: false }).ok).toBe(true);
+    t.now += sortMs(1) - 1;
+    expect(s.busy()).toBe(true);
+    t.now += 60_000;
+    expect(s.busy()).toBe(false);
+  });
+
+  it('a batch nobody called is as long as its rows', () => {
+    const t = { now: 1_000 };
+    const s = session(() => t.now);
+    toOver(s);
+    send(s, { type: 'timeoutEnd' });
+    for (const unit of currentOver(s.state)!.order) send(s, { type: 'lockAnswer', unit, text: 'Zzqx', rank: null, drs: false });
+    t.now += CARD_BUSY_MS;
+    send(s, { type: 'revealBatch' });
+    t.now += batchBusyMs(7, { scores: false }) - 1;
+    expect(s.busy()).toBe(true);
+    t.now += 1;
+    expect(s.busy()).toBe(false);
   });
 
   it('lets Undo or Bad light cancel a held press', () => {

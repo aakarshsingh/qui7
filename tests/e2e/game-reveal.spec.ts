@@ -16,7 +16,7 @@ import { SetLibrary } from '../../src/server/sets';
 import type { Command } from '../../src/shared/game/commands';
 import { currentOver, tallies, type GameState } from '../../src/shared/game/reducer';
 import { nextAction, RULE_SLIDES } from '../../src/shared/game/scenes';
-import { batchBusyMs, CARD_BUSY_MS, FLIP_MS, ROLL_MAX_MS } from '../../src/shared/motion';
+import { batchBusyMs, CARD_BUSY_MS, FLIP_MS, ROW_INTERVAL_MS, SCORE_MS, SCORE_PAUSE_MS, SORT_STEP_MS } from '../../src/shared/motion';
 import { standings } from '../../src/shared/scoring';
 
 type Body = Command extends infer C ? (C extends Command ? Omit<C, 'seq'> : never) : never;
@@ -168,15 +168,18 @@ test('the reveal: the card lights up by itself, batches to each call, runs, the 
     // Pressed while rows 1 to 2 turn: held, and run as soon as they're done.
     send({ type: 'revealBatch' });
     expect(server.session.heldLabel()).toBe('Reveal 3 to 7');
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(ROW_INTERVAL_MS + 250);
     await expect(page.locator('.sc-row[data-rank="2"] .plate.hit')).toHaveCount(1);
+    // The runs are up on the team's line; its total waits out the pause.
+    await expect(page.locator(`.unit[data-unit="${order[3]}"] .chip`)).toHaveText('+2');
+    expect((await panel(page)).map((r) => r.runs)).toEqual([0, 0, 0, 0]);
     await expect(page.locator('.sc-row[data-rank="3"] .sc-answer')).toHaveCount(0);
-    expect((await sortedByRuns())[0]!.unit).toBe(order[3]);
+    await expect(page.locator(`.unit[data-unit="${order[3]}"] .tins`)).toHaveAttribute('aria-label', '2');
     await expect(page.locator('.sc-row[data-rank="7"] .plate.hit')).toHaveCount(1, { timeout: batchBusyMs(2) + batchBusyMs(5) });
     expect(server.session.heldLabel()).toBeNull();
-    await page.waitForTimeout(ROLL_MAX_MS);
+    await page.waitForTimeout(SCORE_MS);
     await expect(page.locator(`.answers-panel .unit[data-unit="${thala}"] .jersey`)).toHaveCount(1);
-    expect((await sortedByRuns())[0]!.unit).toBe(thala);
+    expect((await panel(page)).map((r) => [r.unit, r.runs]), 'batting order until every score is in').toEqual([[order[0], 10], [order[1], 0], [order[2], 0], [order[3], 2]]);
 
     send({ type: 'revealBatch' });
     await page.waitForTimeout(batchBusyMs(2));
@@ -188,7 +191,7 @@ test('the reveal: the card lights up by itself, batches to each call, runs, the 
     send({ type: 'revealBatch' });
     await page.waitForTimeout(batchBusyMs(2));
     await expect(page.locator('.sc-row .sc-answer')).toHaveCount(11);
-    await sortedByRuns();
+    expect((await panel(page)).map((r) => r.unit), 'the Wides are still to come').toEqual(order);
   });
 
   await test.step('Undo after a reveal: the Third umpire covers it, and no row un-flips in view', async () => {
@@ -218,13 +221,144 @@ test('the reveal: the card lights up by itself, batches to each call, runs, the 
     send({ type: 'revealBatch' });
     await page.waitForTimeout(batchBusyMs(2));
     send({ type: 'showWides' });
-    await page.waitForTimeout(ROLL_MAX_MS + 300);
+    await page.waitForTimeout(batchBusyMs(1, { scores: true, moves: 2 }));
     await expect(page.locator('.sc-wides')).toContainText('Off the list');
     await expect(page.locator('.sc-wides')).toContainText(order[2]!);
     const shown = Object.fromEntries((await sortedByRuns()).map((r) => [r.unit, r.runs]));
     expect(shown).toEqual(trueRuns(state()));
     expect(shown[order[1]!]).toBe(0); // DRS turned the tail into 0
   });
+});
+
+/** Stands in for the browser's audio: counts the clanks, each with its time after the page opened. */
+const fakeAudio = () => {
+  const w = window as unknown as { clanks: number[]; AudioContext: unknown };
+  w.clanks = [];
+  const node = () => ({ connect: (n: unknown) => n, start: () => {}, stop: () => {}, gain: { value: 0, setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} }, frequency: { value: 0 }, type: '', buffer: null });
+  w.AudioContext = class {
+    currentTime = 0;
+    sampleRate = 8_000;
+    destination = {};
+    resume = () => Promise.resolve();
+    createGain = node;
+    createOscillator = node;
+    createBiquadFilter = node;
+    createBuffer = () => ({ getChannelData: () => new Float32Array(8) });
+    createBufferSource = () => ({ ...node(), start: () => w.clanks.push(performance.now()) });
+  };
+};
+
+test('how a score goes up: the runs, a pause, the tins with one clank; then the board sorts, one board at a time; silent until Sound is on', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { server, send, state } = await serve((send) => {
+    setUp(send);
+    send({ type: 'openOver' });
+    send({ type: 'timeoutEnd' });
+  });
+  const order = currentOver(state())!.order;
+  // Batting order: a tail call, a Wide, another Wide, then 3. After: 3 runs, then the two on −2, then −5.
+  const calls = [8, null, null, 3] as const;
+  await page.addInitScript(fakeAudio);
+  await page.goto(`${server.url}/game/`);
+  await expect(page.locator('[data-stage="answers"]')).toBeVisible();
+  order.forEach((unit, i) => send({ type: 'lockAnswer', unit, text: `Call ${i}`, rank: calls[i]!, drs: false }));
+  await page.waitForTimeout(CARD_BUSY_MS + 200);
+  const clanks = () => page.evaluate(() => (window as unknown as { clanks: number[] }).clanks);
+
+  // Every change on the board, with its time.
+  await page.evaluate(() => {
+    const w = window as unknown as { film: { at: number; runs: string; totals: string; order: string }[] };
+    w.film = [];
+    const all = (q: string, f: (e: Element) => string) => [...document.querySelectorAll(q)].map(f).join(' ');
+    const snap = () => {
+      const s = {
+        at: performance.now(),
+        runs: all('.unit-over', (e) => e.textContent || '.'),
+        totals: all('.unit .tins', (e) => e.getAttribute('aria-label')!),
+        order: all('.unit', (e) => (e as HTMLElement).dataset.unit!),
+      };
+      const last = w.film.at(-1);
+      if (!last || last.runs !== s.runs || last.totals !== s.totals || last.order !== s.order) w.film.push(s);
+    };
+    snap();
+    new MutationObserver(snap).observe(document.querySelector('.answers-panel')!, { subtree: true, childList: true, characterData: true, attributes: true });
+  });
+  const film = () => page.evaluate(() => (window as unknown as { film: { at: number; runs: string; totals: string; order: string }[] }).film);
+
+  await test.step('silent by default', async () => {
+    send({ type: 'revealBatch' }); // 1 to 3
+    await page.waitForTimeout(batchBusyMs(3));
+    expect(await clanks()).toEqual([]);
+  });
+
+  await test.step('S turns the sound on; a batch with no score is silent', async () => {
+    await page.keyboard.press('s');
+    send({ type: 'revealBatch' }); // 4 to 7
+    await page.waitForTimeout(batchBusyMs(4, { scores: false }));
+    expect(await clanks()).toEqual([]);
+  });
+
+  await test.step('one score, then two Wides at once: a clank each time, and the sort only at the end', async () => {
+    send({ type: 'revealBatch' }); // 8
+    await page.waitForTimeout(batchBusyMs(1));
+    expect(await clanks()).toHaveLength(1);
+    send({ type: 'revealBatch' }); // 9 to 11
+    await page.waitForTimeout(batchBusyMs(3, { scores: false }));
+    expect((await film()).every((f) => f.order === order.join(' ')), 'batting order until the Wides').toBe(true);
+    send({ type: 'showWides' });
+    await page.waitForTimeout(batchBusyMs(1, { scores: true, moves: 3 }) + 200);
+    expect(await clanks(), 'two teams, one clank').toHaveLength(2);
+  });
+
+  const seen = await film();
+  const at = (f: (s: (typeof seen)[number]) => boolean) => seen.find(f)!.at;
+  const near = (ms: number, want: number, what: string) => {
+    expect(ms, what).toBeGreaterThan(want - 60);
+    expect(ms, what).toBeLessThan(want + 350);
+  };
+  near(at((s) => s.totals === '0 0 0 3') - at((s) => s.runs === '. . . +3'), SCORE_PAUSE_MS, 'the pause before a total changes');
+  near(at((s) => s.totals === '−5 −2 −2 3') - at((s) => s.runs === '−5 −2 −2 +3'), SCORE_PAUSE_MS, 'two totals change together');
+  const orders = [...new Set(seen.map((s) => s.order))];
+  const [a, b, c, d] = order;
+  expect(orders).toEqual([[a, b, c, d], [d, a, b, c], [d, b, a, c], [d, b, c, a]].map((o) => o.join(' ')));
+  near(at((s) => s.order === orders[2]) - at((s) => s.order === orders[1]), SORT_STEP_MS, 'one board after another');
+
+  // A press of S turns it off again.
+  await page.keyboard.press('s');
+  expect(nextAction(state())).toMatchObject({ command: 'closeOver' });
+});
+
+test('a Fix to a shown total is quiet: no pause, no swing, no clank', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { server, send, state } = await serve((send, state) => {
+    setUp(send);
+    send({ type: 'openOver' });
+    send({ type: 'timeoutEnd' });
+    currentOver(state())!.order.forEach((unit, i) => send({ type: 'lockAnswer', unit, text: `Call ${i}`, rank: i + 1, drs: false }));
+    for (let i = 0; i < 4; i += 1) send({ type: 'revealBatch' });
+  });
+  const unit = currentOver(state())!.order[0]!;
+  await page.addInitScript(fakeAudio);
+  await page.goto(`${server.url}/game/`);
+  const tins = page.locator(`.unit[data-unit="${unit}"] .tins`);
+  await expect(tins).toHaveAttribute('aria-label', '1');
+  await page.keyboard.press('s');
+  send({ type: 'fixLock', unit, text: 'Call 0', rank: null, drs: false });
+  await expect(tins).toHaveAttribute('aria-label', '0', { timeout: 500 });
+  await expect(page.locator('.tin.swing, .tin.off')).toHaveCount(0);
+  await page.waitForTimeout(SCORE_MS);
+  expect(await page.evaluate(() => (window as unknown as { clanks: number[] }).clanks)).toEqual([]);
+});
+
+test('Sound on: a button on the holding screen, off again after a reload', async ({ page }) => {
+  const { server } = await serve(() => {});
+  await page.addInitScript(fakeAudio);
+  await page.goto(`${server.url}/game/`);
+  await page.getByRole('button', { name: 'Sound on' }).click();
+  await expect(page.getByRole('button', { name: 'Sound on' })).toHaveCount(0);
+  await expect(page.locator('.holding')).toContainText('Sound is on');
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Sound on' })).toBeVisible();
 });
 
 test('Timed out stays on its plate, off the Wides line; with no Wides there is no Wides step, and its −2 lands with the last batch', async ({ page }) => {

@@ -6,7 +6,7 @@
 
 /** Rows flip one at a time within a wave. */
 export const ROW_INTERVAL_MS = 650;
-/** A runs counter rolls one step at a time; this caps a whole roll. */
+/** A runs counter rolls one step at a time; this caps a whole roll. The Super Ball's reveal takes as long. */
 export const ROLL_STEP_MS = 55;
 export const ROLL_MAX_MS = 1_200;
 /** Lamps warm up like bulbs. */
@@ -37,9 +37,31 @@ export const CARD_SETTLE_MS = 2_100;
 /** The last lock to the last lamp: the beat, the card settling, then the lamps top to bottom. */
 export const CARD_BUSY_MS = CARD_BEAT_MS + CARD_SETTLE_MS + LAMPS_MS;
 
-/** How long a reveal batch takes on screen: its rows one at a time, then the last roll. */
-export function batchBusyMs(rows: number): number {
-  return rows * ROW_INTERVAL_MS + ROLL_MAX_MS;
+// How a score goes up: the row turns and this over's runs go up, a pause, then the tins
+/** From the runs going up to the totals changing. */
+export const SCORE_PAUSE_MS = 900;
+/** The tins that change: the old ones off, the new ones on and still (motion.css). */
+export const TIN_SWAP_MS = 780;
+/** The new tins meet their pegs this long after the swap starts: the clank. */
+export const TIN_LANDS_MS = 330;
+export const SCORE_MS = SCORE_PAUSE_MS + TIN_SWAP_MS;
+// Then, once every score of the over is in, the board sorts, one board at a time
+/** A beat before the first board moves. */
+export const SORT_BEAT_MS = 920;
+export const SORT_MOVE_MS = 700;
+/** Each board starts this long after the last one did. */
+export const SORT_STEP_MS = 950;
+
+/** The beat and the sort, for this many boards moving. */
+export const sortMs = (moves: number): number => (moves > 0 ? SORT_BEAT_MS + (moves - 1) * SORT_STEP_MS + SORT_MOVE_MS : 0);
+
+/**
+ * How long a reveal step takes on screen: its rows one at a time (the Wides
+ * line counts as one), the pause and the tins when someone's runs change, and
+ * the sort for the boards that move.
+ */
+export function batchBusyMs(rows: number, { scores = true, moves = 0 }: { scores?: boolean; moves?: number } = {}): number {
+  return rows * ROW_INTERVAL_MS + (scores ? SCORE_MS : 0) + sortMs(moves);
 }
 
 /** Older logs only: a fixed wave's time (the server can still meet one in a log, never live). */

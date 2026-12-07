@@ -2,7 +2,8 @@
  * The game page: screen-shared on Zoom. It draws only what the server's game
  * view says. Views arriving after the connection may animate; the first one
  * is drawn still, so a reload never replays motion. The screen is drawn at
- * 1280×720 and scaled to the window.
+ * 1280×720 and scaled to the window. One optional sound (sound.ts): "Sound
+ * on" on the holding screen, or the S key at any time.
  *
  * Safety, the covers: Bad light while the host calls it; the
  * Third umpire, put up by the page itself for an undo (the state number going
@@ -27,6 +28,7 @@ import { Powerplay, PP_HOLD_MS } from './scenes/Powerplay';
 import { RainStopsPlay, type CoverKind } from './scenes/RainStopsPlay';
 import { Review } from './scenes/Review';
 import { Header, SetOrder } from './scenes/SetOrder';
+import { soundOn, toggleSound } from './sound';
 
 const STAGE_W = 1280;
 const STAGE_H = 720;
@@ -125,6 +127,15 @@ function Stage({ children }: { children: ComponentChildren }) {
   );
 }
 
+/** Sound, for the host before play starts. */
+const SOUND = { font: '400 var(--t-label) / 40px var(--board-font)', letterSpacing: '.02em', color: 'var(--g-dim)' };
+const SOUND_BUTTON = { padding: '0 18px', color: 'var(--g-white)', background: 'var(--g-back)', border: '2px solid var(--g-dim)', cursor: 'pointer' };
+
+// S switches the sound at any time, in this window.
+addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() === 's' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleSound();
+});
+
 function Holding() {
   return (
     <div class="scene holding" data-scene="setup">
@@ -135,6 +146,13 @@ function Holding() {
         </span>
         <hr class="ribbon" />
         <span class="holding-line">Play will start shortly</span>
+        {soundOn.value ? (
+          <span style={SOUND}>Sound is on. Press S to turn it off.</span>
+        ) : (
+          <button type="button" style={{ ...SOUND, ...SOUND_BUTTON }} onClick={toggleSound}>
+            Sound on
+          </button>
+        )}
       </div>
     </div>
   );

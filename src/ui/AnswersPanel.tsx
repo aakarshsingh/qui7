@@ -6,14 +6,15 @@
  * In stage 2 the rows stand in a column in batting order; in stage 3 the same
  * rows slide right and become the scoreboard (`card`), with "This over" and the
  * stripe. A DRS save shows its cost struck above the 0. The caller passes the
- * order; a new one slides the rows to their places. With `hang`, rows hang in
+ * order and the totals, and says when they move; a new order slides the rows
+ * to their places. With `hang`, rows hang in
  * one by one; with `live`, changes move.
  */
 import { useRef } from 'preact/hooks';
-import { CARD_MORPH_MS, HANG_IN_MS } from '../shared/motion';
+import { CARD_MORPH_MS, HANG_IN_MS, SORT_MOVE_MS } from '../shared/motion';
 import type { CallView } from '../shared/views';
 import { BatIcon, Jerseys } from './icons';
-import { useMorph } from './morph';
+import { prefersReducedMotion, useMorph } from './morph';
 import { HANG_MS } from './Plate';
 import { Fit, runsText } from './Scorecard';
 import { Tins } from './Tins';
@@ -22,8 +23,6 @@ import { Tins } from './Tins';
 const FIRST_PLATE_MS = 300;
 /** What a team said stays on one line down to this size, then wraps. */
 const SAID_LINE_PX = 17;
-/** Rows slide to their new places when the panel re-sorts. */
-const RESORT_MS = 600;
 
 export interface Chip {
   key: string;
@@ -33,12 +32,17 @@ export interface Chip {
 }
 
 export interface AnswersPanelProps {
-  /** Top to bottom: batting order, or by runs once the reveal starts. */
+  /** Top to bottom: batting order, or sorted once every score is in. */
   order: string[];
   calls: Record<string, CallView>;
   /** The unit whose turn it is; the bat marks it. */
   unitIn: string | null;
+  /** Totals on the tins. */
   runs: Record<string, number>;
+  /** A changed total swaps its tins in view. */
+  swap?: boolean;
+  /** The row sliding to its place, in front of the rest. */
+  moving?: string | null;
   thalas?: Record<string, number>;
   chips?: Record<string, Chip[]>;
   /** On an over's card: This over and the stripe. */
@@ -47,12 +51,15 @@ export interface AnswersPanelProps {
   live?: boolean;
 }
 
-export function AnswersPanel({ order, calls, unitIn, runs, thalas = {}, chips = {}, card = false, hang = false, live = false }: AnswersPanelProps) {
+export function AnswersPanel({ order, calls, unitIn, runs, swap = false, moving = null, thalas = {}, chips = {}, card = false, hang = false, live = false }: AnswersPanelProps) {
   const root = useRef<HTMLDivElement>(null);
-  useMorph(root, order.join(' '), live, RESORT_MS);
-  // Jerseys already earned when the panel first appeared are drawn still; later ones pop in.
+  // With reduced motion the rows simply change places.
+  useMorph(root, order.join(' '), live && !prefersReducedMotion(), SORT_MOVE_MS);
+  // Jerseys and runs already there when drawn still never move later; new ones pop or drop in.
   const earned = useRef<Record<string, number> | null>(null);
-  earned.current ??= { ...thalas };
+  if (!live || !earned.current) earned.current = { ...thalas };
+  const still = useRef(new Set<string>());
+  if (!live) for (const [unit, list] of Object.entries(chips)) for (const c of list) still.current.add(`${unit} ${c.key}`);
   // This over and the stripe wait for the rows to slide in, when the card arrives live.
   const arrived = useRef({ card, live: false });
   if (card && !arrived.current.card) arrived.current.live = live;
@@ -65,17 +72,18 @@ export function AnswersPanel({ order, calls, unitIn, runs, thalas = {}, chips = 
         {card ? <span class={`k-over ${arrive}`}>This over </span> : null}
         <span class="k-total">Total</span>
       </div>
-      {card ? <i class={`stripe ${arrive}`} /> : null}
+      {/* in front of every row, the moving one too */}
+      {card ? <i class={`stripe ${arrive}`} style={{ zIndex: 3 }} /> : null}
       {order.map((unit, i) => {
         const call = calls[unit];
         const style = hang ? { '--dur': `${HANG_MS}ms`, '--delay': `${FIRST_PLATE_MS + i * HANG_IN_MS}ms` } : undefined;
         return (
           <div
             key={unit}
-            class={`unit ${unit === unitIn ? 'in' : ''} ${call?.timedOut ? 'timed' : ''} ${hang ? 'hang' : ''}`}
+            class={`unit ${unit === unitIn ? 'in' : ''} ${unit === moving ? 'moving' : ''} ${call?.timedOut ? 'timed' : ''} ${hang ? 'hang' : ''}`}
             data-unit={unit}
             data-morph={`unit-${unit}`}
-            style={style}
+            style={unit === moving ? { ...style, position: 'relative', zIndex: 2 } : style}
           >
             <span class="unit-board">
               <Fit class="unit-name">{unit}</Fit>
@@ -88,13 +96,13 @@ export function AnswersPanel({ order, calls, unitIn, runs, thalas = {}, chips = 
             </span>
             <span class="unit-over">
               {chips[unit]?.map((c) => (
-                <span key={c.key} class={`chip ${c.runs > 0 ? 'up' : c.runs < 0 ? 'down' : 'zero'} ${c.cost ? 'saved' : ''} ${live ? 'chip-in' : ''}`}>
+                <span key={c.key} class={`chip ${c.runs > 0 ? 'up' : c.runs < 0 ? 'down' : 'zero'} ${c.cost ? 'saved' : ''} ${still.current.has(`${unit} ${c.key}`) ? '' : 'chip-in'}`}>
                   {c.cost ? <s class="chip-cost">{runsText(c.cost)}</s> : null}
                   <span class="chip-now">{runsText(c.runs)}</span>
                 </span>
               ))}
             </span>
-            <Tins value={runs[unit] ?? 0} animate={live} />
+            <Tins value={runs[unit] ?? 0} animate={swap} />
           </div>
         );
       })}
