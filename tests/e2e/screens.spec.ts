@@ -245,7 +245,7 @@ for (const [name, script] of Object.entries(SCENES)) {
 
 test('screens: /rules', async ({ browser }) => {
   test.setTimeout(120_000); // 6 slides at 3 sizes, each waiting for its pieces to hang in
-  for (const size of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 }, { width: 390, height: 844 }]) {
+  for (const size of [{ width: 1920, height: 1080 }, { width: 1280, height: 650 }, { width: 390, height: 844 }]) {
     const page = await browser.newPage({ viewport: size });
     const server = servers[0] ?? (await serve(() => {}));
     await page.goto(`${server.url}/rules/`);
@@ -258,6 +258,10 @@ test('screens: /rules', async ({ browser }) => {
       await page.waitForTimeout(2_500); // the pieces hang in, one after another
       const text = await page.evaluate(() => document.body.textContent ?? '');
       expect(answers.filter((a) => text.includes(a))).toEqual([]);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('How it works');
+      await expect(page.getByRole('status'), 'a slide change is announced').toHaveText(`Slide ${n} of ${RULE_SLIDES.length}: ${RULE_SLIDES[n - 1]}`);
+      await expectWordsFit(page, `/rules ${n} at ${size.width}px`, '.rules-page');
+      if (size.width > 390) expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), `/rules ${n} fits a ${size.height}px window`).toBeLessThanOrEqual(0);
       await page.screenshot({ path: join(SHOTS, `rules-${n}-${size.width}.png`), fullPage: true });
       if (n < RULE_SLIDES.length) await page.getByRole('button', { name: 'Next' }).click();
     }
@@ -631,21 +635,21 @@ test('layout: the between-overs screens use the stage, and fit with 1 team and w
 });
 
 /** No words or figures on the scene are cut, smaller than 15px, or outside the board they are on. */
-async function expectWordsFit(page: Page, label: string) {
-  const bad = await page.evaluate(() => {
+async function expectWordsFit(page: Page, label: string, within = '.scene') {
+  const bad = await page.evaluate((within) => {
     const out: string[] = [];
-    const scene = document.querySelector('.scene')!;
+    const scene = document.querySelector(within)!;
     const walk = document.createTreeWalker(scene, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) {
       const text = walk.currentNode.textContent!.trim();
       const el = walk.currentNode.parentElement!;
-      if (!text || !el.getClientRects().length) continue;
+      if (!text || !el.getClientRects().length || el.closest('[role="status"]')) continue; // a status line is only read out
       if (parseFloat(getComputedStyle(el).fontSize) < 15) out.push(`under 15px: ${text}`);
       const range = document.createRange();
       range.selectNodeContents(walk.currentNode);
       const a = range.getBoundingClientRect();
       for (let b: Element | null = el; b; b = b.parentElement) {
-        if (b.matches('.plate, .cell, .tin, .board, .scene')) {
+        if (b === scene || b.matches('.plate, .cell, .tin, .board')) {
           const box = b.getBoundingClientRect();
           if (a.left < box.left - 0.5 || a.right > box.right + 0.5) out.push(`outside its board: ${text}`);
         }
@@ -654,9 +658,34 @@ async function expectWordsFit(page: Page, label: string) {
       }
     }
     return out;
-  });
+  }, within);
   expect(bad, label).toEqual([]);
 }
+
+test('the rules slides on the game: a sentence or two and one picture each, on one screen', async ({ browser }) => {
+  const server = await serve((send) => (setUp(send), send({ type: 'toss' }), send({ type: 'showConditions' })));
+  const page = await openGame(browser, server);
+  for (let n = 1; n <= RULE_SLIDES.length; n += 1) {
+    await expect(page.locator(`.slide[data-slide="${n}"]`)).toBeVisible();
+    await expect(page.locator('.hd')).toContainText(`${n} of ${RULE_SLIDES.length}`);
+    await page.waitForTimeout(2_500);
+    await expectWordsFit(page, `slide ${n}`);
+    await expect(page.locator('.slide-pic')).toHaveCount(1);
+    expect((await page.locator('.slide-words').textContent())!.match(/(?<!No)[.](?= |$)/g)!.length, 'sentences').toBeLessThanOrEqual(2);
+    expect(await bottomOf(page, '.slide *'), `slide ${n} ends on the screen`).toBeLessThanOrEqual(700);
+    const apart = await page.evaluate(() => document.querySelector('.slide-pic')!.firstElementChild!.getBoundingClientRect().top - document.querySelector('.slide-words')!.getBoundingClientRect().bottom);
+    expect(apart, `slide ${n}: the picture is clear of the words`).toBeGreaterThanOrEqual(16);
+    await page.screenshot({ path: join(SHOTS, `slide-${n}.png`) });
+    if (n < RULE_SLIDES.length) server.session.command({ type: 'nextSlide', seq: server.session.state.seq }, 'admin');
+  }
+  // Drawn still on a reload, and still when the next view comes.
+  await page.reload();
+  await expect(page.locator('.slide')).toBeVisible();
+  server.session.command({ type: 'coversOn', seq: server.session.state.seq }, 'admin');
+  await expect(page.locator('.rain-cover')).toBeVisible();
+  await expect(page.locator('.slide .hang')).toHaveCount(0);
+  await page.close();
+});
 
 test('the between-overs screens: five teams, the widest name in front with its Thalas, nothing cut', async ({ browser }) => {
   test.setTimeout(90_000);

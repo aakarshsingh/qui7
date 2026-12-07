@@ -44,9 +44,11 @@ function RulesPage() {
         <span class="wm">
           QUI<i>7</i> FOR A REASON
         </span>
-        <span class="rp-how">How it works</span>
+        <h1>How it works</h1>
       </header>
-      <hr class="ribbon" />
+      <p class="rp-said" role="status">
+        Slide {n} of {LAST}: {RULE_SLIDES[n - 1]}
+      </p>
       <div class="rp-slide">
         <RulesSlide key={n} slide={n} animate />
       </div>
