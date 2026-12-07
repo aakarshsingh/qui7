@@ -2,7 +2,7 @@
  * The answer key, for the host only: the question, ranks 1–11 with their
  * figures, aliases, runs on offer (doubled in the Powerplay) and who called
  * each one, then the near misses, which count as Wides. Rows already turned on
- * the game are marked. Any row can be dragged into the answer entry, or
+ * the game are marked. While an answer entry is open, any row can be dragged,
  * clicked or tapped into it.
  */
 import type { LockedCall } from '../shared/game/reducer';
@@ -51,8 +51,8 @@ function Row({
     <li
       class={cls}
       data-rank={entry.rank}
-      draggable
-      title="Click or drag into the answer box"
+      draggable={onTap !== undefined}
+      title={onTap ? 'Click or drag into the answer box' : undefined}
       onClick={() => onTap?.(entry.rank)}
       onDragStart={(e) => {
         e.dataTransfer?.setData(RANK_TYPE, String(entry.rank));
@@ -99,7 +99,7 @@ export function AnswerKey({
   powerplay: boolean;
   /** Ranks 1 to this are turned on the game. */
   revealed: number;
-  /** A key row clicked or tapped. */
+  /** A key row clicked or tapped; left out while there is no answer entry to fill. */
   onTap?: (rank: number) => void;
 }) {
   const at = (rank: number) =>
@@ -117,7 +117,8 @@ export function AnswerKey({
         </p>
         <p class="small">{list.smallPrint}</p>
         <span class="sub">
-          {list.measure} · {TOUCH ? 'tap a row to fill the answer box' : 'click or drag a row into the answer box'}
+          {list.measure}
+          {onTap ? ` · ${TOUCH ? 'tap a row to fill the answer box' : 'click or drag a row into the answer box'}` : ''}
         </span>
       </div>
       <ol class="key-list" aria-label="The XI">

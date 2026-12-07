@@ -69,6 +69,9 @@ function Clock({ view, press }: { view: AdminView; press: Press }) {
   );
 }
 
+/** Runs with their sign; a minus is salmon, as on the board. */
+const Signed = ({ n }: { n: number }) => <span class={n < 0 ? 'minus' : ''}>{signed(n)}</span>;
+
 function Batting({
   order,
   calls,
@@ -95,7 +98,7 @@ function Batting({
             <span class="said">{call ? (call.result.kind === 'timedOut' ? 'Timed out' : call.text) : unit === unitIn ? 'in now' : ''}</span>
             {call?.drs ? <span class="drs-tag">DRS</span> : <span />}
             <span class="worth" title="Only you see this">
-              {call ? signed(runsFor(call, { powerplay })) : ''}
+              {call ? <Signed n={runsFor(call, { powerplay })} /> : ''}
             </span>
             {call && canFix ? (
               <button type="button" class="link" onClick={() => fix(unit)}>
@@ -133,8 +136,8 @@ function Runs({ view, revealing }: { view: AdminView; revealing: boolean }) {
             <tr key={s.name}>
               <td class="pos">{s.position}</td>
               <td class="nm">{s.name}</td>
-              <td class={revealing ? '' : 'true'}>{signed(s.runs)}</td>
-              {revealing ? <td class="true">{signed(after.get(s.name) ?? 0)}</td> : null}
+              <td class={revealing ? '' : 'true'}><Signed n={s.runs} /></td>
+              {revealing ? <td class="true"><Signed n={after.get(s.name) ?? 0} /></td> : null}
               <td>
                 {Array.from({ length: s.thalas }, (_, i) => (
                   <JerseyIcon key={i} title="Thala" class="jersey" />
@@ -240,7 +243,7 @@ export function OverScreen({ view, press }: { view: AdminView; press: Press }) {
           calls={calls}
           powerplay={powerplay}
           revealed={sb ? (sb.revealed ? XI : 0) : over!.revealed}
-          onTap={tap}
+          onTap={entryOpen ? tap : undefined}
         />
       </div>
       <div class="side">

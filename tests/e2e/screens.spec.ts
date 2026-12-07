@@ -5,7 +5,7 @@
  * every one the game page is scanned: it holds no answer that hasn't been
  * turned or called, and no player's name outside the series table.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
@@ -286,7 +286,7 @@ test('the kit: every part in its colours and lettering, fonts from this server o
   // The lettering: Francois One, with + − × from Archivo Narrow; both loaded, nothing from elsewhere.
   const loaded = await page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, '')));
   expect(loaded).toEqual(expect.arrayContaining(['Francois One', 'Board Signs', 'Literata']));
-  expect(loaded, 'Baskerville is admin only now').not.toContain('Libre Baskerville');
+  expect(loaded, 'Baskerville is gone').not.toContain('Libre Baskerville');
   expect(outside).toEqual([]);
 
   // Each row state.
@@ -661,6 +661,36 @@ async function expectWordsFit(page: Page, label: string, within = '.scene') {
   }, within);
   expect(bad, label).toEqual([]);
 }
+
+test("admin, the scorer's side: the board's lettering, flat, ruled lists, and no Baskerville in the build", async ({ browser }) => {
+  expect(readdirSync(out, { recursive: true }).filter((f) => /baskerville/i.test(String(f)))).toEqual([]);
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await page.goto(`${(await serve(SCENES['06-over-answers']!)).url}/admin/`);
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await page.getByRole('button', { name: 'No', exact: true }).click();
+  await expect(page.locator('.entry')).toBeVisible();
+  const look = await page.evaluate(() => {
+    const all = [...document.querySelectorAll('.admin, .admin *')].map((el) => getComputedStyle(el));
+    const style = (q: string) => getComputedStyle(document.querySelector(q)!);
+    return {
+      painted: all.filter((s) => s.backgroundImage !== 'none' || s.borderImageSource !== 'none').length,
+      names: style('.bat-row .nm').fontFamily,
+      ranks: style('.key-row .rk').fontFamily,
+      answers: style('.key-row .ans').fontFamily,
+      ruled: [style('.bat-row').borderLeftWidth, style('.bat-row').borderTopWidth],
+      pressable: style('.key-row').borderLeftWidth,
+    };
+  });
+  expect(look).toEqual({
+    painted: 0,
+    names: expect.stringContaining('Francois One'),
+    ranks: expect.stringContaining('Francois One'),
+    answers: expect.stringContaining('Literata'),
+    ruled: ['0px', '1px'],
+    pressable: '1px',
+  });
+  await page.close();
+});
 
 test('the rules slides on the game: a sentence or two and one picture each, on one screen', async ({ browser }) => {
   const server = await serve((send) => (setUp(send), send({ type: 'toss' }), send({ type: 'showConditions' })));

@@ -3,13 +3,10 @@
  * the network. Colours only: no club name, crest or logo anywhere.
  *   Game  (screen-shared): a manual scoreboard. A dark board, claret name boards, white tins.
  *   Admin (host only):     Lord's green, with red and gold.
- * The game's names, numbers and labels: Francois One, with + − × from Archivo
- * Narrow. Admin's: Libre Baskerville. Questions and answers on both: Literata.
+ * Names, numbers and labels: Francois One, with + − × from Archivo Narrow.
+ * Questions and answers: Literata.
  */
 @import '@fontsource/francois-one/400.css';
-@import '@fontsource/libre-baskerville/400.css';
-@import '@fontsource/libre-baskerville/700.css';
-@import '@fontsource/libre-baskerville/400-italic.css';
 @import '@fontsource/literata/400.css';
 @import '@fontsource/literata/500.css';
 @import '@fontsource/literata/600.css';
@@ -26,20 +23,15 @@
 
 :root {
   --board-font: 'Board Signs', 'Francois One', 'Arial Narrow', sans-serif;
-  --plate-font: 'Libre Baskerville', Georgia, serif;
   --text-font: 'Literata', Georgia, serif;
 
   /* admin's accents (the game sets its own, in game.css) */
   --red: #b3202f;
   --red-deep: #8e1622;
   --red-edge: #c9434f;
-  --gold: #efb72e;
-  --gold-light: #f6cb52;
-  --gold-deep: #dca524;
-  --gold-edge: #f8d77a;
+  --gold: #ffcb3d;
   --gold-dim: #9c7422;
-  --tail-ink: #ef7b85;
-  --ribbon: repeating-linear-gradient(90deg, var(--red) 0 14px, var(--gold) 14px 28px);
+  --tail-ink: #ffb3a1;
 
   /* game: the manual scoreboard. A filled yellow board means runs won; white means live now. */
   --g-board: #171415; /* the ground */
@@ -61,9 +53,6 @@
   --g-done: #2b2425; /* a played over */
   --g-done-ink: #b9ada7;
   --g-red: #d3253b; /* the stripe, with yellow */
-  /* the covers are drawn from these two */
-  --g-field: var(--g-board);
-  --g-field2: var(--g-board);
 
   /* the game's type sizes, at 1280×720; nothing smaller than print */
   --t-print: 15px;
@@ -78,13 +67,10 @@
 
   /* admin: Lord's green */
   --a-field: #143826;
-  --a-field2: #0f2d1e;
   --a-panel: #0e2a1c;
   --a-line: #2f5b44;
   --a-plate: #0a1d14;
   --a-plate-edge: #24463a;
   --a-cream: #f1e8cf;
   --a-cream-dim: #b7b199;
-  --a-cream-faint: #6f8173;
-  --a-ink: #12301f;
 }

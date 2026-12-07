@@ -229,7 +229,7 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
     await expect(key.locator('.key-row.near')).toHaveCount(sample.questions[GEOGRAPHY].nearMisses.length);
     await expect(key.locator('.key-row[data-rank="9"] .ans')).toHaveText(answerOf(GEOGRAPHY, 9));
     await expect(key.locator('.key-row[data-rank="1"] .offer')).toHaveText('+1');
-    await expect(key.locator('.key-head .sub')).toContainText('click or drag a row into the answer box');
+    await expect(key.locator('.key-head .sub'), 'no box to fill yet').not.toContainText('answer box');
     await expect(key.locator('.key-row[data-rank="9"] .offer')).toHaveText('−5');
   });
 
@@ -334,6 +334,7 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
     await expect(entry.getByLabel('Answer')).toHaveValue(answerOf(GEOGRAPHY, 5));
     await expect(entry.getByRole('option')).toHaveCount(0);
     await expect(entry.locator('.will-score')).toContainText('Rank 5');
+    await expect(key.locator('.key-head .sub')).toContainText('click or drag a row into the answer box');
     await key.locator('.key-row[data-rank="3"]').dragTo(entry.getByLabel('Answer'));
     await expect(entry.getByLabel('Answer')).toHaveValue(answerOf(GEOGRAPHY, 3));
     await expect(entry.getByRole('option')).toHaveCount(0);
@@ -433,6 +434,7 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
     await expect.poll(() => over().revealed, { timeout: batchBusyMs(7) + 2_000 }).toBe(9);
     await expect(steps.nth(2)).toHaveClass(/now/);
     await expect(next).toHaveText('Reveal 10 to 11');
+    expect(await page.locator('.batting .worth .minus').first().evaluate((m) => getComputedStyle(m).color), 'a minus is salmon').toBe('rgb(255, 179, 161)');
     await page.waitForTimeout(batchBusyMs(2));
     await next.click();
     await expect.poll(() => over().revealed).toBe(11);
@@ -455,10 +457,14 @@ test('colours: Timed out is red; faint words, played overs, control edges and th
   await openAdmin(page, server.url);
   // The page's own rules win over the shared ones.
   const red = await page.getByRole('button', { name: 'Timed out' }).evaluate((b) => ({ words: getComputedStyle(b).color, edge: getComputedStyle(b).borderTopColor }));
-  expect(red).toEqual({ words: 'rgb(255, 179, 179)', edge: 'rgb(224, 96, 108)' });
+  expect(red).toEqual({ words: 'rgb(255, 179, 161)', edge: 'rgb(224, 96, 108)' });
   await expectContrast(page, '.strip .slot.played span, .strip .slot.played b, .strip .tea', 4.5);
   await expectContrast(page, '.key-row .rk, .key-row.near .offer, .key-head .sub, .runs-table th, .runs-table .pos, .crease', 4.5);
   await expectContrast(page, '.entry input.answer, .admin .secondary', 3, true);
+  await page.locator('.entry input.answer').fill('zzz');
+  await expect(page.locator('.suggestions li[aria-selected=true]')).toHaveText(/Wide/);
+  await expectContrast(page, '.suggestions li, .will-score, .entry .primary', 4.5);
+  await page.locator('.entry input.answer').fill('');
   // The hint in the box is the same faint colour.
   const faint = await page.locator('.key-head .sub').evaluate((el) => getComputedStyle(el).color);
   expect(await page.locator('.entry input.answer').evaluate((el) => getComputedStyle(el, '::placeholder').color)).toBe(faint);

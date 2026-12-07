@@ -76,16 +76,16 @@
 - Architecture: `.state/architecture_decisions.md` (event log + pure
   reducer; adminView full, gameView redacted).
 - Fully offline once installed: no CDNs or network calls; fonts
-  (Libre Baskerville, Literata) bundled.
+  (Francois One, Archivo Narrow for + − ×, Literata) bundled.
 
 ## Field Notes
 
 - Never commit question sets, answers, the roster or saved games; the
   repo has a public remote. Check `git check-ignore` when adding a
   new data path.
-- Look: game in MCC claret with red lamps and gold hits; admin in
-  Lord's green. Colours only, no MCC name, crest or logo, and no real
-  person's likeness.
+- Look (15): the game is a manual scoreboard (`.state/design/phase-15-scoreboard.md`; parts in `Tins`, `Shutter`,
+  `tokens.css`); admin is its scorer's side in Lord's green. Filled yellow is runs won, white is live now, salmon a
+  minus; in admin a box is something to press, a list is ruled. No MCC name, crest or logo, no real person's likeness.
 - Phase 1: import local modules without the `.ts` extension (tsconfig
   forbids it; tsx, Vitest and Vite resolve extensionless). npm 12 skips
   esbuild's install script; tsx works regardless. Validator messages
