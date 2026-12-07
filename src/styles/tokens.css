@@ -1,10 +1,12 @@
 /*
  * Design tokens. Fonts are bundled from @fontsource, so nothing loads from
  * the network. Colours only: no club name, crest or logo anywhere.
- *   Game  (screen-shared): MCC claret ground, red lamps, gold hits.
- *   Admin (host only):     Lord's green, with the same red and gold.
- * Plates, names and numbers: Libre Baskerville. Questions and answers: Literata.
+ *   Game  (screen-shared): a manual scoreboard. A dark board, claret name boards, white tins.
+ *   Admin (host only):     Lord's green, with red and gold.
+ * The game's names, numbers and labels: Francois One, with + − × from Archivo
+ * Narrow. Admin's: Libre Baskerville. Questions and answers on both: Literata.
  */
+@import '@fontsource/francois-one/400.css';
 @import '@fontsource/libre-baskerville/400.css';
 @import '@fontsource/libre-baskerville/700.css';
 @import '@fontsource/libre-baskerville/400-italic.css';
@@ -13,11 +15,21 @@
 @import '@fontsource/literata/600.css';
 @import '@fontsource/literata/400-italic.css';
 
+/* Only + − ×: Francois One draws them too small to read across a room. */
+@font-face {
+  font-family: 'Board Signs';
+  src: url('@fontsource/archivo-narrow/files/archivo-narrow-latin-700-normal.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+2B, U+2212, U+D7;
+}
+
 :root {
+  --board-font: 'Board Signs', 'Francois One', 'Arial Narrow', sans-serif;
   --plate-font: 'Libre Baskerville', Georgia, serif;
   --text-font: 'Literata', Georgia, serif;
 
-  /* shared accents: red lamps, gold hits, the red-and-gold ribbon */
+  /* admin's accents (the game sets its own, in game.css) */
   --red: #b3202f;
   --red-deep: #8e1622;
   --red-edge: #c9434f;
@@ -29,18 +41,40 @@
   --tail-ink: #ef7b85;
   --ribbon: repeating-linear-gradient(90deg, var(--red) 0 14px, var(--gold) 14px 28px);
 
-  /* game: MCC claret */
-  --g-field: #3b1119;
-  --g-field2: #2a0b11;
-  --g-panel: #2e0d14;
-  --g-line: #6b2230;
-  --g-plate: #1e080d;
-  --g-plate-edge: #50202a;
-  --g-done: #27090f;
-  --g-cream: #f6ecd6;
-  --g-cream-dim: #cdb9a4;
-  --g-cream-faint: #8f7470;
-  --g-ink: #2a0b11;
+  /* game: the manual scoreboard. A filled yellow board means runs won; white means live now. */
+  --g-board: #171415; /* the ground */
+  --g-claret: #93203f; /* top bar, name boards, revealed rows, countdown tins */
+  --g-back: #3b3536; /* an unrevealed row, the countdown's track */
+  --g-tin: #f6f2e8;
+  --g-tin-ink: #140d0d;
+  --g-white: #fffaf0; /* paint */
+  --g-dim: #d8cfc6;
+  --g-yellow: #ffcb3d; /* labels, a plus, a hit, the pick, the winner */
+  --g-ink: #1a0a0c; /* on yellow */
+  --g-tail-hit: #f26a45;
+  --g-tail-ink: #1a0605; /* on a tail hit */
+  --g-minus: #ffb3a1; /* a minus, the tail's numbers */
+  --g-lamp: #ffffff;
+  --g-steel: #b9b1aa; /* rails and pegs */
+  --g-slat: #6b6564;
+  --g-slat2: #474241;
+  --g-done: #2b2425; /* a played over */
+  --g-done-ink: #b9ada7;
+  --g-red: #d3253b; /* the stripe, with yellow */
+  /* the covers are drawn from these two */
+  --g-field: var(--g-board);
+  --g-field2: var(--g-board);
+
+  /* the game's type sizes, at 1280×720; nothing smaller than print */
+  --t-print: 15px;
+  --t-label: 17px;
+  --t-call: 20px;
+  --t-row: 23px;
+  --t-name: 27px;
+  --t-theme: 34px;
+  --t-over: 40px;
+  --t-tin: 54px;
+  --t-big: 260px;
 
   /* admin: Lord's green */
   --a-field: #143826;

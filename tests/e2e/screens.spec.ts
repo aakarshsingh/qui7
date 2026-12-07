@@ -264,6 +264,95 @@ test('screens: /rules', async ({ browser }) => {
   }
 });
 
+// ---------------------------------------------------------------- the kit: the board's parts
+
+test('the kit: every part in its colours and lettering, fonts from this server only; tins swap one for one', async ({ browser }) => {
+  const server = servers[0] ?? (await serve(() => {}));
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const outside: string[] = [];
+  page.on('request', (r) => {
+    if (!r.url().startsWith(server.url) && !r.url().startsWith('data:')) outside.push(r.url());
+  });
+  await page.goto(`${server.url}/ui/kit.html`);
+  await page.evaluate(() => document.fonts.ready);
+  const part = (name: string) => page.locator(`[data-part="${name}"]`);
+  const colour = (name: string, prop: 'backgroundColor' | 'color' = 'backgroundColor') => part(name).evaluate((el, prop) => getComputedStyle(el)[prop], prop);
+
+  // The lettering: Francois One, with + − × from Archivo Narrow; both loaded, nothing from elsewhere.
+  const loaded = await page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, '')));
+  expect(loaded).toEqual(expect.arrayContaining(['Francois One', 'Board Signs', 'Literata']));
+  expect(loaded, 'Baskerville is admin only now').not.toContain('Libre Baskerville');
+  expect(outside).toEqual([]);
+
+  // Each row state.
+  expect(await colour('row-unrevealed')).toBe('rgb(59, 53, 54)');
+  expect(await colour('row-revealed')).toBe('rgb(147, 32, 63)');
+  expect(await colour('row-lamp')).toBe('rgb(255, 255, 255)');
+  expect(await colour('row-hit')).toBe('rgb(255, 203, 61)');
+  expect(await colour('row-tail-hit')).toBe('rgb(242, 106, 69)');
+  for (const name of ['row-unrevealed', 'row-revealed', 'row-lamp', 'row-hit', 'row-tail-hit']) {
+    expect(await part(name).evaluate((el) => getComputedStyle(el).backgroundImage), `${name} is flat`).toBe('none');
+  }
+
+  // Tins: right-aligned on three pegs, bare pegs otherwise, the minus a tin of its own.
+  const tins = (name: string) => part(name).locator('.peg').evaluateAll((pegs) => pegs.map((p) => p.querySelector('.tin:not(.off)')?.textContent ?? ''));
+  expect(await tins('tins-blank')).toEqual(['', '', '']);
+  expect(await tins('tins-one')).toEqual(['', '', '6']);
+  expect(await tins('tins-two')).toEqual(['', '2', '4']);
+  expect(await tins('tins-minus')).toEqual(['−', '1', '2']);
+
+  // The jersey's edge follows its board; from three, one jersey and ×3.
+  const edge = (name: string) => part(name).locator('.jersey path').first().evaluate((el) => getComputedStyle(el).stroke);
+  expect(await edge('jersey-claret')).toBe('rgb(255, 250, 240)');
+  expect(await edge('jersey-yellow')).toBe('rgb(26, 10, 12)');
+  await expect(part('jersey-three').locator('.jersey')).toHaveCount(1);
+  await expect(part('jersey-three')).toContainText('×3');
+  await expect(part('shutter')).toBeVisible();
+  await page.screenshot({ path: join(SHOTS, 'kit.png'), fullPage: true });
+
+  // A live change: only the tins that differ are swapped, and the old one is gone once it has dropped.
+  const live = part('tins-live');
+  expect(await tins('tins-live')).toEqual(['', '1', '2']);
+  await live.locator('.peg').nth(1).locator('.tin').evaluate((el) => el.setAttribute('data-kept', ''));
+  await page.getByRole('button', { name: '+5', exact: true }).click();
+  await expect(live.locator('.tin.off')).toHaveText(['2']);
+  expect(await tins('tins-live')).toEqual(['', '1', '7']);
+  await expect(live.locator('.tin.off')).toHaveCount(0);
+  await expect(live.locator('[data-kept]')).toHaveText('1');
+  await page.getByRole('button', { name: '−20', exact: true }).click();
+  expect(await tins('tins-live')).toEqual(['', '−', '3']);
+  await expect(live.locator('.tins')).toHaveAttribute('aria-label', '−3');
+
+  // Mid-swap, at 210ms, both tins are solid: never ghostly.
+  await page.waitForTimeout(900);
+  const solid = await page.evaluate(() => {
+    [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === '+10')!.click();
+    return new Promise<string[]>((done) =>
+      requestAnimationFrame(() => {
+        const tins = document.querySelectorAll('[data-part="tins-live"] .tin.off, [data-part="tins-live"] .tin.swing');
+        const moving = [...tins].flatMap((t) => t.getAnimations());
+        for (const a of moving) {
+          a.pause();
+          a.currentTime = 210;
+        }
+        const seen = [...tins].filter((t) => t.getAnimations().length).map((t) => getComputedStyle(t).opacity);
+        for (const a of moving) a.play();
+        done(seen);
+      }),
+    );
+  });
+  expect(solid.length).toBeGreaterThanOrEqual(2);
+  expect(new Set(solid)).toEqual(new Set(['1']));
+  await page.waitForTimeout(900);
+
+  // Reduced motion: the figures simply change.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('button', { name: '+5', exact: true }).click();
+  expect(await tins('tins-live')).toEqual(['', '1', '2']);
+  await expect(live.locator('.tin.off:visible')).toHaveCount(0);
+  await page.close();
+});
+
 // ---------------------------------------------------------------- Phase 14C: the plates, the ×2 ball, the layout
 
 const FIVE: UnitInfo[] = [...UNITS, { entry: 'e-FIFTH', name: 'NIGHTWATCHPERSON', kind: 'team', players: ['Hari', 'Indu'] }];

@@ -5,7 +5,6 @@
  */
 import '../styles/tokens.css';
 import '../styles/game.css';
-import '../styles/admin.css';
 import '../styles/motion.css';
 import type { ComponentChildren, Ref, RefObject } from 'preact';
 import { render } from 'preact';
@@ -13,12 +12,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { CARD_BEAT_MS, FLAP_SETTLE_MS, FLIP_MS, HANG_IN_MS, ROW_INTERVAL_MS } from '../shared/motion';
 import { runsText as fmt } from '../shared/runs';
 import { RUNS_TAIL, RUNS_TOP, STRATEGIC_TIMEOUT_S } from '../shared/vocab';
-import { Counter } from './Counter';
-import { BadLightIcon, BallIcon, BatIcon, JerseyIcon, LockIcon, PlayIcon } from './icons';
+import { BadLightIcon, BallIcon, BatIcon, Jerseys, LockIcon, PlayIcon } from './icons';
 import { Lamp, type LampState } from './Lamp';
 import { useMorph } from './morph';
 import { FlipPlate, Plate } from './Plate';
+import { Shutter } from './Shutter';
 import { SplitFlap } from './SplitFlap';
+import { Rail, Tin, Tins } from './Tins';
 
 const UNITS = ['GULLIES', 'YORKERS', 'BOUNCER', 'SWEEPER'];
 const THEMES = ['Sports', 'Pop Culture', 'Geography', 'Words & Language', 'Food & Drink', 'History & Politics', 'Brands & Business'];
@@ -28,7 +28,7 @@ const runsFor = (rank: number) => (rank <= 7 ? RUNS_TOP[rank - 1]! : RUNS_TAIL[r
 function Section({ title, note, children, replay = true }: { title: string; note: string; children: ComponentChildren; replay?: boolean }) {
   const [run, setRun] = useState(0);
   return (
-    <section class="kit-section frame">
+    <section class="kit-section">
       <header>
         <h2>{title}</h2>
         {replay ? (
@@ -73,7 +73,7 @@ function Screen({ class: cls, screenRef, children }: { class: string; screenRef?
   );
 }
 
-// ---------------------------------------------------------------- 1. hung plates
+// ---------------------------------------------------------------- hung rows
 
 function HungPlates() {
   return (
@@ -81,7 +81,7 @@ function HungPlates() {
       {Array.from({ length: 11 }, (_, i) => (
         <div class="kit-row" key={i}>
           <span class="kit-rank">{i + 1}</span>
-          <Plate tone={i >= 7 ? 'tail' : 'plain'} animate delayMs={i * ROW_INTERVAL_MS * 0.4} />
+          <Plate tone="back" animate delayMs={i * ROW_INTERVAL_MS * 0.4} />
           <span class={`kit-runs ${i >= 7 ? 'down' : 'up'}`}>{fmt(runsFor(i + 1))}</span>
         </div>
       ))}
@@ -89,7 +89,7 @@ function HungPlates() {
   );
 }
 
-// ---------------------------------------------------------------- 2. split-flap
+// ---------------------------------------------------------------- split-flap
 
 function FlapBoard() {
   const order = [...THEMES.slice(0, 4), ...THEMES.slice(4)];
@@ -111,17 +111,31 @@ function FlapBoard() {
   );
 }
 
-// ---------------------------------------------------------------- 3. counter
+// ---------------------------------------------------------------- tins
 
-function Counters() {
+function TotalTins() {
   const [value, setValue] = useState(12);
   return (
-    <div class="kit-counter">
-      <span class="kit-big">
-        <Counter value={value} animate />
-      </span>
+    <div>
+      <div class="kit-tins">
+        {([['blank', null], ['one', 6], ['two', 24], ['minus', -12]] as const).map(([name, v]) => (
+          <span key={name} data-part={`tins-${name}`}>
+            <Tins value={v} />
+          </span>
+        ))}
+        <i class="stripe" />
+        <span data-part="tins-live">
+          <Tins value={value} animate />
+        </span>
+        <span data-part="tins-count">
+          <Tins value={77} pegs={2} tone="claret" class="count" />
+        </span>
+        <span data-part="tins-count-last">
+          <Tins value={7} pegs={1} tone="yellow" class="count one" />
+        </span>
+      </div>
       <div class="kit-btns">
-        {[1, 5, 10, 20, -2, -5, -10].map((d) => (
+        {[1, 5, 10, 20, -2, -5, -10, -20].map((d) => (
           <button class="kit-btn" key={d} onClick={() => setValue((v) => v + d)}>
             {fmt(d)}
           </button>
@@ -130,11 +144,18 @@ function Counters() {
           Reset to 0
         </button>
       </div>
+      <Rail class="big" label="5, 6 and 7; over 6 counts double">
+        <Tin>5</Tin>
+        <Tin tone="yellow">
+          6<small>DOUBLE</small>
+        </Tin>
+        <Tin>7</Tin>
+      </Rail>
     </div>
   );
 }
 
-// ---------------------------------------------------------------- 4. lamps
+// ---------------------------------------------------------------- lamps
 
 function Lamps() {
   const [step, setStep] = useState<'off' | 'lit' | 'revealed'>('off');
@@ -168,7 +189,7 @@ function Lamps() {
   );
 }
 
-// ---------------------------------------------------------------- 5. Powerplay plates
+// ---------------------------------------------------------------- Powerplay plates
 
 const PP_THEME: Record<number, string> = { 5: THEMES[4]!, 6: THEMES[5]!, 7: THEMES[6]! };
 /** The side column lists the three themes shuffled, never in slot order. */
@@ -245,86 +266,104 @@ function Powerplay() {
   );
 }
 
-// ---------------------------------------------------------------- 6. icons
+// ---------------------------------------------------------------- rows, the shutter, the jersey
+
+/** Each state a row or a board can be in, standing still. */
+function Boards() {
+  const row = (part: string, n: number, board: ComponentChildren) => (
+    <div class="kit-row" key={part}>
+      <span class={`kit-rank ${n >= 8 ? 'down' : ''}`}>{n}</span>
+      {board}
+      <span class={`kit-runs ${n >= 8 ? 'down' : ''}`}>{fmt(runsFor(n))}</span>
+    </div>
+  );
+  const turned = (answer: string, figure: number, caller?: string) => (
+    <>
+      <span>{answer}</span>
+      {caller ? <span class="caller">{caller}</span> : null}
+      <span class="kit-figure">{figure}</span>
+    </>
+  );
+  return (
+    <div class="kit-two">
+      <div class="kit-rows">
+        {row('row-revealed', 1, <div class="plate" data-part="row-revealed">{turned('Gappur', 412)}</div>)}
+        {row('row-hit', 4, <div class="plate hit" data-part="row-hit">{turned('Idlepur', 320, 'YORKERS')}</div>)}
+        {row('row-tail', 8, <div class="plate tail">{turned('Jaadunagar', 219)}</div>)}
+        {row('row-tail-hit', 9, <div class="plate lit" data-part="row-tail-hit">{turned('Jabalkot', 201, 'BOUNCER')}</div>)}
+        {row('row-lamp', 10, <div class="plate lamp lit" data-part="row-lamp" />)}
+        {row('row-unrevealed', 11, <div class="plate back" data-part="row-unrevealed" />)}
+      </div>
+      <div class="kit-rows">
+        <div class="plate done">Played over</div>
+        <div class="plate now">Next over</div>
+        <span data-part="shutter">
+          <Shutter />
+        </span>
+        <div class="plate" data-part="jersey-claret">
+          GULLIES <Jerseys count={2} />
+        </div>
+        <div class="plate hit" data-part="jersey-yellow">
+          GULLIES <Jerseys count={1} />
+        </div>
+        <div class="plate" data-part="jersey-three">
+          SILLYMIDOFFSIDES <Jerseys count={3} />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function Icons() {
   const icons: [string, ComponentChildren][] = [
     ['Lock', <LockIcon />],
     ['Bat', <BatIcon />],
-    ['No. 7 jersey', <JerseyIcon />],
     ['Play', <PlayIcon />],
     ['Bad light', <BadLightIcon />],
-    ['Ball (now)', <BallIcon class="now" />],
+    ['Ball, played', <BallIcon class="done" />],
+    ['Ball, now', <BallIcon class="now" />],
+    ['Ball, to come', <BallIcon />],
+    ['Ball, locked', <BallIcon class="locked" />],
   ];
   return (
-    <div class="kit-icons">
-      {[16, 24, 48].map((size) => (
-        <div class="kit-icon-row" style={{ fontSize: `${size}px` }} key={size}>
-          <span class="kit-note">{size}px</span>
-          {icons.map(([name, icon]) => (
-            <span title={name} key={name}>
-              {icon}
-            </span>
-          ))}
-        </div>
+    <div class="kit-icon-row">
+      {icons.map(([name, icon]) => (
+        <span title={name} key={name}>
+          {icon}
+        </span>
       ))}
-      <div class="kit-icon-ctx">
-        <span class="kit-note">In place</span>
-        <Plate>
-          <b>YORKERS</b>
-          <JerseyIcon title="Thala" />
-          <JerseyIcon title="Thala" />
-          <span class="kit-ctx-runs">42</span>
-        </Plate>
-        <Plate tone="hit">
-          <span>7</span>
-          <span>Hollowpet</span>
-          <JerseyIcon title="Thala" />
-          <span class="kit-ctx-runs">+10</span>
-        </Plate>
-      </div>
     </div>
   );
 }
 
-// ---------------------------------------------------------------- 7. colours and type
+// ---------------------------------------------------------------- colours and type
+
+const COLOURS = ['board', 'claret', 'back', 'tin', 'white', 'dim', 'yellow', 'tail-hit', 'minus', 'lamp', 'steel', 'done', 'done-ink', 'red'];
+const SIZES = ['print', 'label', 'call', 'row', 'name', 'theme', 'over', 'tin'];
 
 function Swatches() {
-  const game = ['--g-field', '--g-panel', '--g-plate', '--red', '--gold', '--g-cream'];
-  const admin = ['--a-field', '--a-panel', '--a-plate', '--red', '--gold', '--a-cream'];
-  const row = (vars: string[]) => (
-    <div class="kit-swatches">
-      {vars.map((v) => (
-        <span key={v} class="kit-swatch" style={{ background: `var(${v})` }} title={v} />
-      ))}
-    </div>
-  );
   return (
-    <div class="kit-type">
-      <div class="game kit-pane">
-        <h3>Game · claret</h3>
-        {row(game)}
-        <hr class="ribbon" />
-        <p class="kit-plate-type">GULLIES 42 · Over 3 of 7</p>
-        <p class="kit-text-type">
-          <b class="kit-xi">Pick the XI</b> The made-up towns of Sampleshire with the most people, by the last count.
-        </p>
+    <div>
+      <div class="kit-swatches">
+        {COLOURS.map((v) => (
+          <span key={v} class="kit-swatch" style={{ background: `var(--g-${v})` }} title={v} />
+        ))}
       </div>
-      <div class="admin kit-pane">
-        <h3>Admin · green</h3>
-        {row(admin)}
-        <div class="bar">
-          <span>Over 3 · BOUNCER in</span>
-          <button class="next">Lock BOUNCER's answer</button>
-          <button class="secondary">Undo</button>
-        </div>
-        <p class="kit-text-type">Literata for questions, small print and answers.</p>
+      <div class="kit-type">
+        {SIZES.map((v) => (
+          <span key={v} style={{ fontSize: `var(--t-${v})` }}>
+            YORKERS +5 −3 ×2
+          </span>
+        ))}
       </div>
+      <p class="kit-text-type">
+        <b class="kit-xi">Pick the XI</b> The made-up towns of Sampleshire with the most people, by the last count.
+      </p>
     </div>
   );
 }
 
-// ---------------------------------------------------------------- 8. morph: the over's three stages
+// ---------------------------------------------------------------- morph: the over's three stages
 
 type Stage = 'question' | 'answers' | 'card';
 
@@ -444,11 +483,11 @@ function OverMorph() {
           ) : null}
         </div>
         {stage === 'card' ? (
-          <div class="m-card frame" data-morph="card">
+          <div class="m-card" data-morph="card">
             {Array.from({ length: 11 }, (_, i) => (
               <div class="kit-row" key={i}>
                 <span class="kit-rank">{i + 1}</span>
-                <Plate tone={i >= 7 ? 'tail' : 'plain'} animate delayMs={500 + i * 70} />
+                <Plate tone="back" animate delayMs={500 + i * 70} />
                 <span class={`kit-runs ${i >= 7 ? 'down' : 'up'}`}>{fmt(runsFor(i + 1))}</span>
               </div>
             ))}
@@ -482,28 +521,31 @@ function Kit() {
       <hr class="ribbon" />
       <h1>QUI7 scoreboard kit</h1>
       <p class="kit-note">Every piece has Replay. Names and data are made up.</p>
-      <Section title="1 · Hung plates" note="Each row drops onto its hook, swings a little and settles. No bounce, no glow.">
-        <HungPlates />
+      <Section title="1 · Rows, boards, the shutter and the jersey" note="Claret is turned, yellow is runs won, orange is a call in the tail, white is a lamp, grey is not turned yet." replay={false}>
+        <Boards />
       </Section>
-      <Section title="2 · Split-flap: setting the order of play" note="1 to 4 settle on their themes; 5 to 7 tick plain letters and settle on the lock.">
-        <FlapBoard />
+      <Section title="2 · Tins" note="Three pegs to a total. Press a number: only the tins that change are swapped. Then the countdown's small tins, and 5, 6 and 7 at Tea." replay={false}>
+        <TotalTins />
       </Section>
-      <Section title="3 · Runs counter" note="Rolls one run at a time, up or down, digit drums like a manual board." replay={false}>
-        <Counters />
-      </Section>
-      <Section title="4 · Lamps and hits" note="Light up warms rows 2, 5 and 9 to a bulb white, with no names. Reveal turns the hits gold." replay={false}>
-        <Lamps />
-      </Section>
-      <Section title="5 · Powerplay plates" note="At Tea the leaders pick 5, 6 or 7 blind; the pick turns gold, then all three turn over." replay={false}>
-        <Powerplay />
-      </Section>
-      <Section title="6 · Icons" note="Lock, bat, No. 7 jersey, play, bad light at 16, 24 and 48 px." replay={false}>
-        <Icons />
-      </Section>
-      <Section title="7 · Colours and type" note="Claret game, green admin; Libre Baskerville plates, Literata text." replay={false}>
+      <Section title="3 · Colours and type" note="Francois One, with + − × from Archivo Narrow; Literata for questions and answers." replay={false}>
         <Swatches />
       </Section>
-      <Section title="8 · The over in three stages" note="Replay the over: the question at centre stage, then the teams hang in and lock, then the card morphs in." replay={false}>
+      <Section title="4 · Icons" note="Lock, bat, play, bad light, and the ball: played, now, to come, locked." replay={false}>
+        <Icons />
+      </Section>
+      <Section title="5 · Hung rows" note="Each row drops onto its hook, swings a little and settles.">
+        <HungPlates />
+      </Section>
+      <Section title="6 · Lamps and hits" note="Light up warms rows 2, 5 and 9 to a bulb white, with no names. Reveal turns the hits yellow." replay={false}>
+        <Lamps />
+      </Section>
+      <Section title="7 · Split-flap: setting the order of play" note="1 to 4 settle on their themes; 5 to 7 tick plain letters and settle on the lock.">
+        <FlapBoard />
+      </Section>
+      <Section title="8 · Powerplay plates" note="At Tea the leaders pick 5, 6 or 7 blind; the pick turns yellow, then all three turn over." replay={false}>
+        <Powerplay />
+      </Section>
+      <Section title="9 · The over in three stages" note="Replay the over: the question at centre stage, then the teams hang in and lock, then the card morphs in." replay={false}>
         <OverMorph />
       </Section>
     </main>
@@ -512,10 +554,10 @@ function Kit() {
 
 // Kit-only layout, kept here so the shared styles stay clean. Added before the page renders.
 const css = `
-body { margin: 0; background: var(--g-field2); }
+body { margin: 0; background: var(--g-board); }
 .kit { padding: 24px 40px 80px; min-height: 100vh; }
 .kit h1 { font: 700 36px var(--plate-font); margin: 18px 0 4px; }
-.kit-section { margin: 22px 0; padding: 18px 22px; }
+.kit-section { margin: 22px 0; padding: 18px 0; border-top: 1px solid var(--g-back); }
 .kit-section header { display: flex; align-items: center; justify-content: space-between; }
 .kit-section h2 { font: 700 22px var(--plate-font); margin: 0; }
 .kit-note { color: var(--cream-dim); font-size: 16px; margin: 6px 0 14px; }
@@ -525,16 +567,20 @@ body { margin: 0; background: var(--g-field2); }
 .kit-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
 .kit-rows { display: grid; gap: 6px; max-width: 640px; }
 .kit-row { display: grid; grid-template-columns: 36px 1fr 64px; gap: 10px; align-items: center; }
-.kit-rank { font: 18px var(--plate-font); color: var(--cream-faint); text-align: right; }
-.kit-runs { font: 700 22px var(--plate-font); text-align: right; }
-.kit-runs.up { color: var(--gold); } .kit-runs.down { color: var(--tail-ink); }
+.kit-rank { font: 400 var(--t-row) var(--plate-font); color: var(--g-yellow); }
+.kit-figure { margin-left: auto; }
+.kit-two { display: grid; grid-template-columns: 1fr 420px; gap: 40px; align-items: start; }
+.kit-tins { display: flex; align-items: center; gap: 24px; margin-bottom: 16px; }
+.kit-tins .stripe { align-self: stretch; }
+.kit-tins .one { width: 27px; }
+.kit-runs { font: 400 var(--t-row) var(--plate-font); }
+.kit-runs.down, .kit-rank.down { color: var(--g-minus); }
 .kit-flapboard { font-size: 26px; display: grid; gap: 8px; }
 .kit-flaprow { display: flex; align-items: center; gap: 14px; }
 .kit-tea { display: flex; align-items: center; gap: 14px; font: 700 14px var(--plate-font); letter-spacing: .3em; text-transform: uppercase; color: var(--gold); padding-left: 50px; }
 .kit-tea::after { content: ""; flex: 1; height: 3px; background: var(--ribbon); }
 .kit-credit { font-size: 17px; color: var(--cream-dim); margin-top: 16px; }
 .kit-credit i { font-style: normal; color: var(--cream); letter-spacing: .08em; }
-.kit-big { font-size: 96px; color: var(--gold); display: block; margin-bottom: 14px; }
 /* the Powerplay screen at Tea, after the mockup's captain's call */
 .kit-pp > * { position: absolute; }
 .kit-pp-k { font: 13px var(--plate-font); letter-spacing: .3em; text-transform: uppercase; color: var(--gold); }
@@ -547,19 +593,10 @@ body { margin: 0; background: var(--g-field2); }
 .kit-pp-row { top: 290px; left: 0; right: 0; display: flex; justify-content: center; gap: 32px; }
 .kit-pp-slot { cursor: pointer; }
 .kit-pp-btns { margin-top: 14px; }
-.kit-icons { display: grid; gap: 12px; color: var(--cream); }
-.kit-icon-row { display: flex; gap: .8em; align-items: center; }
-.kit-icon-row .kit-note { width: 60px; font-size: 14px; margin: 0; }
-.kit-icon-ctx { display: flex; gap: 16px; align-items: center; margin-top: 8px; }
-.kit-icon-ctx .kit-note { width: 60px; font-size: 14px; margin: 0; }
-.kit-icon-ctx .plate { width: 340px; }
-.kit-ctx-runs { margin-left: auto; font-weight: 700; }
-.kit-type { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-.kit-pane { padding: 18px; border-radius: 6px; border: 1px solid var(--gold-dim); }
-.kit-pane h3 { font: 700 18px var(--plate-font); margin: 0 0 10px; }
+.kit-icon-row { display: flex; gap: .8em; align-items: center; font-size: var(--t-theme); }
 .kit-swatches { display: flex; gap: 8px; margin-bottom: 12px; }
-.kit-swatch { width: 48px; height: 32px; border-radius: 3px; border: 1px solid rgba(255,255,255,.2); }
-.kit-plate-type { font: 700 28px var(--plate-font); letter-spacing: .06em; margin: 14px 0 6px; }
+.kit-swatch { width: 48px; height: 32px; border: 1px solid var(--g-back); box-sizing: border-box; }
+.kit-type { display: grid; gap: 6px; font-family: var(--board-font); letter-spacing: .02em; }
 .kit-text-type { font-size: 22px; margin: 8px 0; }
 .kit-xi { font-family: var(--plate-font); color: var(--gold); margin-right: .4em; }
 

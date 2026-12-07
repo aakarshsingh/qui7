@@ -397,7 +397,7 @@ test('Rules: the same six slides in Playing conditions and on /rules, offline, w
     await expect(page.locator('.slide[data-slide="4"]')).toBeVisible();
     await page.keyboard.press('ArrowRight');
     await expect(page.locator('.slide[data-slide="5"]')).toBeVisible();
-    expect(await page.evaluate(() => document.fonts.check('16px "Libre Baskerville"'))).toBe(true);
+    expect(await page.evaluate(() => document.fonts.check('16px "Francois One"'))).toBe(true);
   }
   for (const answer of ANSWERS) {
     for (const text of [...onGame, ...onPage]) expect(text).not.toContain(answer);

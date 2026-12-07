@@ -5,25 +5,34 @@
 @layer base {
 
 .game {
-  --field: var(--g-field);
-  --field2: var(--g-field2);
-  --panel: var(--g-panel);
-  --line: var(--g-line);
-  --plate: var(--g-plate);
-  --plate-edge: var(--g-plate-edge);
+  --field: var(--g-board);
+  --field2: var(--g-board);
+  --panel: var(--g-board);
+  --line: var(--g-back);
+  --plate: var(--g-claret);
+  --plate-edge: transparent;
   --done: var(--g-done);
-  --cream: var(--g-cream);
-  --cream-dim: var(--g-cream-dim);
-  --cream-faint: #a88d88; /* 4.5:1 on every ground; the token is too dark for words */
+  --cream: var(--g-white);
+  --cream-dim: var(--g-dim);
+  --cream-faint: var(--g-dim);
   --ink: var(--g-ink);
-  color: var(--cream);
+  --gold: var(--g-yellow);
+  --gold-light: var(--g-yellow);
+  --gold-deep: var(--g-yellow);
+  --gold-edge: var(--g-yellow);
+  --gold-dim: var(--g-steel);
+  --red: var(--g-red);
+  --tail-ink: var(--g-minus);
+  --ribbon: repeating-linear-gradient(90deg, var(--g-red) 0 14px, var(--g-yellow) 14px 28px);
+  --plate-font: var(--board-font);
+  --jersey-edge: var(--g-white);
+  color: var(--g-white);
   font-family: var(--text-font);
-  background:
-    radial-gradient(ellipse at 50% 35%, rgba(255, 230, 200, 0.05), transparent 65%),
-    linear-gradient(var(--field), var(--field2));
+  font-synthesis: none; /* Francois One has one weight: never a smeared bold */
+  background: var(--g-board);
 }
 
-/* the red-and-gold ribbon on rules */
+/* the red-and-yellow stripe: across (the timeout, the Tea line), or down (between This over and Total) */
 .ribbon {
   height: 3px;
   border: 0;
@@ -31,63 +40,187 @@
   background: var(--ribbon);
 }
 
-.frame {
-  border: 1px solid var(--gold-dim);
-  border-radius: 6px;
-  background: var(--panel);
+.stripe {
+  width: 4px;
+  background: repeating-linear-gradient(180deg, var(--g-red) 0 14px, var(--g-yellow) 14px 28px);
 }
 
 /* ---------------------------------------------------------------- plates */
 
+/* A board: flat claret with white paint. */
 .plate {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   min-height: 48px;
-  padding: 0 16px;
-  font-family: var(--plate-font);
-  font-size: 22px;
-  letter-spacing: 0.08em;
-  color: var(--cream);
-  background: var(--plate);
-  border: 1px solid var(--plate-edge);
-  border-radius: 3px;
+  padding: 0 14px;
+  font-family: var(--board-font);
+  font-size: var(--t-row);
+  letter-spacing: 0.02em;
+  color: var(--g-white);
+  background: var(--g-claret);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
-.plate.done {
-  background: var(--done);
-  color: var(--cream-faint);
+/* a row not turned yet: the empty slot's back */
+.plate.back,
+.plate.lamp.plain {
+  background: var(--g-back);
 }
+.plate.done {
+  background: var(--g-done);
+  color: var(--g-done-ink);
+}
+/* live now: edged in white */
 .plate.now {
-  border-color: var(--gold);
+  box-shadow: inset 0 0 0 3px var(--g-lamp);
 }
 .plate.locked {
-  color: var(--cream-faint);
-  border-style: dashed;
+  color: var(--g-dim);
+  background: var(--g-back);
 }
-/* a lamp: red, as a warm bulb */
+/* a call in the tail */
 .plate.lit {
-  background: linear-gradient(var(--red), var(--red-deep));
-  border-color: var(--red-edge);
+  background: var(--g-tail-hit);
+  color: var(--g-tail-ink);
 }
-/* a lamp on the card: a bulb white, clear of the tail's red and the hit's gold,
-   so a lamp turning gold still reads as a hit. (A called tail row keeps the red `.lit` above.) */
+/* a lamp: white, so a lamp turning yellow reads as a hit */
 .plate.lamp.lit {
-  background: linear-gradient(#f1efe6, #c9c4b4);
-  border-color: #fbf9f1;
-  color: var(--ink);
+  background: var(--g-lamp);
+  color: var(--g-ink);
 }
-/* a hit: gold */
+/* a hit: runs won */
 .plate.hit {
-  background: linear-gradient(var(--gold-light), var(--gold-deep));
-  border-color: var(--gold-edge);
-  color: var(--ink);
+  --jersey-edge: var(--g-ink);
+  background: var(--g-yellow);
+  color: var(--g-ink);
 }
-.plate.tail {
-  background: linear-gradient(#4a111b, #360b13);
+/* who called a row; on a tail hit, on a dark label so the name carries */
+.caller {
+  flex: none;
+  font-size: var(--t-call);
+}
+.plate.lit .caller {
+  padding: 2px 8px;
+  color: var(--g-white);
+  background: var(--g-tail-ink);
+}
+
+/* ---------------------------------------------------------------- tins and shutters */
+
+/* Figures hung from a steel rail, three pegs to a total. The size is a total's on the card. */
+.tins {
+  box-sizing: border-box;
+  display: inline-flex;
+  gap: 4px;
+  width: 124px;
+  height: 112px;
+  padding-top: 6px;
+  border-top: 4px solid var(--g-steel);
+  font: 400 var(--t-tin) / 1 var(--board-font);
+}
+.peg {
+  position: relative;
+  flex: 1;
+}
+/* the peg stands in front of its tin */
+.peg::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: -6px;
+  left: 50%;
+  width: 4px;
+  height: 10px;
+  margin-left: -2px;
+  background: var(--g-steel);
+}
+.tin {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  transform-origin: 50% 0;
+  color: var(--g-tin-ink);
+  background: var(--g-tin);
+}
+.tin.yellow {
+  color: var(--g-ink);
+  background: var(--g-yellow);
+}
+.tin.claret {
+  color: var(--g-white);
+  background: var(--g-claret);
+}
+/* 5, 6 and 7 at Tea: each hangs from two pegs */
+.tins.big {
+  gap: 24px;
+  width: 700px;
+  height: 382px;
+  padding: 16px 2px 0;
+  border-width: 6px;
+  font-size: var(--t-big);
+}
+.tins.big .peg::before,
+.tins.big .peg::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: -16px;
+  left: 30px;
+  width: 6px;
+  height: 26px;
+  margin: 0;
+  background: var(--g-steel);
+}
+.tins.big .peg::after {
+  left: auto;
+  right: 30px;
+}
+/* the pick's word at the foot of its tin; the number makes room */
+.tins.big .tin:has(small) {
+  padding-bottom: 34px;
+}
+.tins.big small {
+  position: absolute;
+  bottom: 14px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: var(--t-over);
+}
+/* the 77's countdown: two small tins at the end of the line, with a smaller swap */
+.tins.count {
+  --off-ms: 160ms;
+  --fall: 26px;
+  --tilt: 7deg;
+  --lift: 0px;
+  --on-ms: 420ms;
+  --on-delay: 80ms;
+  --from: -14px;
+  --swing: 3deg;
+  gap: 3px;
+  width: 57px;
+  height: 49px;
+  padding-top: 4px;
+  border-width: 3px;
+  font-size: 32px;
+}
+.tins.count .peg::after {
+  top: -4px;
+  left: 12px;
+  width: 3px;
+  height: 7px;
+  margin: 0;
+}
+
+/* A grey roller shutter over a locked over. */
+.shutter {
+  display: block;
+  min-height: 48px;
+  background: repeating-linear-gradient(180deg, var(--g-slat) 0 9px, var(--g-slat2) 9px 12px);
 }
 
 /* flip plate: two faces */
@@ -123,14 +256,11 @@
   place-items: center;
   width: 1.05em;
   height: 1.45em;
-  background: linear-gradient(var(--plate) 49%, #000 49% 51%, var(--plate) 51%);
-  border: 1px solid var(--plate-edge);
-  border-radius: 2px;
+  background: linear-gradient(var(--g-claret) 49%, var(--g-board) 49% 51%, var(--g-claret) 51%);
   color: var(--cream);
 }
 .flap .cell.space {
   background: none;
-  border-color: transparent;
 }
 .flap .lock {
   width: 1.1em;
@@ -172,17 +302,27 @@
   flex: none;
   vertical-align: -0.12em;
 }
-/* the Thala jersey sits a size up, so it reads next to a name */
+/* the Thala jersey: one size beside a name, edged to suit the board it is on */
 .icon.jersey {
-  width: 1.35em;
-  height: 1.35em;
+  width: 34px;
+  height: 34px;
   vertical-align: -0.3em;
+}
+.icon.jersey .shirt {
+  stroke: var(--jersey-edge);
+}
+.jerseys-x {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  font: 400 var(--t-row) / 1 var(--board-font);
 }
 
 /* ---------------------------------------------------------------- the balls */
 
 /* The order of play as cricket balls, one per over (BallIcon), four before Tea and
-   three after. Played (muted), now (gold), to come (outlined), locked (dashed).
+   three after. Played (muted), now (yellow), to come (outlined), locked (dashed).
    Sized in em, so they scale with the text beside them. */
 .balls {
   display: inline-flex;
@@ -211,23 +351,23 @@
 .ball .seam {
   fill: none;
   stroke: var(--seam);
-  stroke-width: 1.2;
+  stroke-width: 1.5;
 }
 .ball .stitch {
   fill: none;
   stroke: var(--seam);
-  stroke-width: 0.9;
+  stroke-width: 1.2;
   stroke-dasharray: 1.1 1;
 }
 .ball.done {
   --fill: var(--cream-faint);
   --edge: var(--cream-faint);
-  --seam: rgba(20, 4, 8, 0.5);
+  --seam: var(--g-tin-ink);
 }
 .ball.now {
   --fill: var(--gold);
   --edge: var(--gold-light);
-  --seam: rgba(42, 11, 17, 0.65);
+  --seam: var(--g-ink);
 }
 .ball.locked {
   --edge: var(--cream-faint);
@@ -238,7 +378,7 @@
 }
 .balls .tea {
   font: 700 0.6em var(--plate-font);
-  letter-spacing: 0.22em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--gold);
 }
@@ -246,7 +386,7 @@
 /* ---------------------------------------------------------------- the timeout */
 
 /* The 77-second strategic timeout as a line: the red-and-gold rule, eaten from the
-   right as it runs, a small count at its end. The last 7 seconds turn gold. */
+   right as it runs, a small count at its end. The last 7 seconds turn yellow. */
 .timeout {
   display: flex;
   align-items: center;
@@ -286,13 +426,13 @@
   color: var(--gold);
 }
 
-/* Time's up: a short maroon wash over the whole screen, then back to the claret as the scatter starts. */
+/* Time's up: a short claret wash over the whole screen, then back to the board as the scatter starts. */
 .flash {
   position: absolute;
   inset: 0;
   pointer-events: none;
   opacity: 0;
-  background: radial-gradient(ellipse at 50% 45%, rgba(179, 32, 47, 0.75), rgba(110, 14, 28, 0.35) 75%);
+  background: rgba(147, 32, 63, 0.6);
 }
 
 /* ---------------------------------------------------------------- Powerplay plates */
@@ -308,7 +448,6 @@
   padding: 0 14px;
   white-space: normal;
   text-align: center;
-  border-color: var(--gold-dim);
 }
 .pp .pp-n {
   font-size: 96px;
@@ -350,9 +489,6 @@
 }
 .pp-slot.pick {
   transform: scale(1.06);
-}
-.pp-slot.pick .plate {
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
 }
 .pp-slot.dim {
   opacity: 0.45;

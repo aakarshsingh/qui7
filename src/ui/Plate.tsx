@@ -1,12 +1,13 @@
 /**
- * The scoreboard plate. Tones: plain, done, now, locked, lit (a red lamp),
- * hit (gold), tail. With `animate` it hangs in (drop, small swing, still);
+ * A board. Tones: plain and tail (claret), back (a row not turned yet), done
+ * (a played over), now (edged in white), locked, hit (yellow: runs won), lit (a
+ * call in the tail). With `animate` it hangs in (drop, small swing, still);
  * without, it is drawn in place, so a reload never replays motion.
  */
 import type { ComponentChildren } from 'preact';
 import { FLIP_MS } from '../shared/motion';
 
-export type PlateTone = 'plain' | 'done' | 'now' | 'locked' | 'lit' | 'hit' | 'tail';
+export type PlateTone = 'plain' | 'back' | 'done' | 'now' | 'locked' | 'lit' | 'hit' | 'tail';
 
 /** How long a plate takes to hang. */
 export const HANG_MS = 700;

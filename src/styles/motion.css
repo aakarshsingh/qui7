@@ -36,6 +36,56 @@
   animation-delay: var(--delay, 0ms);
 }
 
+/* A tin swapped for another: the old one drops off its peg, then the new one drops on,
+   swings and is still by about 780ms. Tins stay solid: they appear and go at a stroke,
+   never fading. The countdown's small tins set smaller values (game.css). */
+@keyframes tin-off {
+  0% {
+    opacity: 1;
+  }
+  30% {
+    transform: translateY(calc(-1 * var(--lift, 7px)));
+  }
+  99.9% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(var(--fall, 54px)) rotate(var(--tilt, 9deg));
+    opacity: 0;
+  }
+}
+.tin.off {
+  animation: tin-off var(--off-ms, 220ms) ease-in both;
+}
+@keyframes tin-on {
+  0% {
+    transform: translateY(var(--from, -26px));
+    opacity: 0;
+  }
+  0.1% {
+    opacity: 1;
+  }
+  28% {
+    transform: none;
+  }
+  46% {
+    transform: rotate(var(--swing, 5deg));
+  }
+  66% {
+    transform: rotate(calc(-0.6 * var(--swing, 5deg)));
+  }
+  84% {
+    transform: rotate(calc(0.24 * var(--swing, 5deg)));
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+.tin.swing {
+  animation: tin-on var(--on-ms, 620ms) var(--on-delay, 160ms) ease-out both;
+}
+
 /* A bulb warming up: from cold filament to full white, a touch uneven, no halo. */
 @keyframes warm {
   0% {
@@ -56,7 +106,7 @@
   animation-delay: var(--delay, 0ms);
 }
 
-/* A hit plate turning gold. */
+/* A hit plate turning yellow. */
 @keyframes to-gold {
   from {
     filter: brightness(0.6);
@@ -75,7 +125,7 @@
   transition-delay: var(--delay, 0ms);
 }
 
-/* The picked Powerplay plate turns over to its gold side. */
+/* The picked Powerplay plate turns over to its yellow side. */
 @keyframes pp-turn {
   0% {
     transform: perspective(700px) rotateX(0);
@@ -126,6 +176,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .tin.off {
+    display: none;
+  }
+  .tin.swing,
   .hang,
   .warm,
   .to-gold,

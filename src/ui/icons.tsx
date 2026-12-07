@@ -60,26 +60,37 @@ export const BallIcon = ({ title, class: cls }: IconProps) => (
   </svg>
 );
 
-/** Jersey colours: India blue body, darker shoulders, an orange 7 (the 2019 kit's colours). */
-export const JERSEY = { body: '#1f5fbf', shoulder: '#123a7a', seven: '#f7841f', edge: '#e8eefa' };
-
-const SHIRT = 'M11 3.5 3 7.5l2.5 7 4-1.5V29h13V13l4 1.5 2.5-7-8-4c-1 2.4-2.9 3.6-5 3.6S12 5.9 11 3.5Z';
-
 /**
- * The No. 7 jersey for a Thala: colours only, with no badge, name or maker's
- * mark. The 7 is drawn as a shape, so it is crisp at 16 px and needs no font.
- * A light edge keeps the blue shirt visible on the claret ground.
+ * The No. 7 jersey for a Thala: an India blue shirt with an orange 7, colours
+ * only, with no badge, name or maker's mark. The 7 is drawn as a shape, so it
+ * needs no font. Its edge follows the board it is on (`--jersey-edge`): white
+ * on claret, black on yellow.
  */
 export const JerseyIcon = ({ title, class: cls }: IconProps) => (
   <svg class={`icon jersey ${cls ?? ''}`} viewBox="0 0 32 32" role={title ? 'img' : undefined} aria-hidden={title ? undefined : true}>
     {title ? <title>{title}</title> : <></>}
-    <path d={SHIRT} fill={JERSEY.body} />
-    <path d="M11 3.5 3 7.5l2.5 7 4-1.5V7.2Z M21 3.5l8 4-2.5 7-4-1.5V7.2Z" fill={JERSEY.shoulder} />
-    <path d="M11 3.5c1 2.4 2.9 3.6 5 3.6s4-1.2 5-3.6" fill="none" stroke={JERSEY.seven} stroke-width="1.6" />
-    <path d="M11.8 12.2h8.6l-4.9 12.6" fill="none" stroke={JERSEY.seven} stroke-width="3.2" stroke-linejoin="miter" />
-    <path d={SHIRT} fill="none" stroke={JERSEY.edge} stroke-width="1.3" stroke-linejoin="round" />
+    <path
+      class="shirt"
+      d="M10.5 2.5 1.5 7l2.6 8 4-1.5V30h15.8V13.5l4 1.5 2.6-8-9-4.5c-1 2.6-3 3.8-5.5 3.8S11.5 5.1 10.5 2.5Z"
+      fill="#1a55b0"
+      stroke="#fffaf0"
+      stroke-width="1.8"
+      stroke-linejoin="round"
+    />
+    <path d="M10.6 11.8h10.6l-5.4 14.6" fill="none" stroke="#ff9a3c" stroke-width="4.4" />
   </svg>
 );
+
+/** A team's Thalas: a jersey each, and from three one jersey and "×3". */
+export const Jerseys = ({ count, pop }: { count: number; /** Draws this jersey (from 0) popping in. */ pop?: (i: number) => boolean }) => {
+  const one = (i: number) => <JerseyIcon key={i} title="Thala" class={pop?.(i) ? 'pop' : ''} />;
+  if (count <= 0) return null;
+  return (
+    <span class="jerseys-x">
+      {count < 3 ? Array.from({ length: count }, (_, i) => one(i)) : [one(count - 1), `×${count}`]}
+    </span>
+  );
+};
 
 export const PlayIcon = (p: IconProps) => (
   <Svg {...p}>
