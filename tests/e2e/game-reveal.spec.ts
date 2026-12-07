@@ -122,7 +122,7 @@ const panel = (page: Page) =>
   page.locator('.answers-panel .unit').evaluateAll((els) =>
     els.map((e) => ({
       unit: (e as HTMLElement).dataset.unit!,
-      runs: Number(e.querySelector('.unit-runs .counter')!.getAttribute('aria-label')),
+      runs: Number(e.querySelector('.tins')!.getAttribute('aria-label')!.replace('−', '-')),
     })),
   );
 
@@ -172,17 +172,6 @@ test('the reveal: the card lights up by itself, batches to each call, runs, the 
     await expect(page.locator('.sc-row[data-rank="2"] .plate.hit')).toHaveCount(1);
     await expect(page.locator('.sc-row[data-rank="3"] .sc-answer')).toHaveCount(0);
     expect((await sortedByRuns())[0]!.unit).toBe(order[3]);
-    // The lamps' colour candidates for the architect, on the real card (the first is the one shipped).
-    for (const [name, css] of [
-      ['a-shipped', ''],
-      ['b-warm-white', '.plate.lamp.lit{background:linear-gradient(#f4e7c6,#d9c497)!important;border-color:#f8eed6!important}'],
-      ['c-cool-blue', '.plate.lamp.lit{background:linear-gradient(#cfe3f0,#93b4c9)!important;border-color:#e4f0f7!important}'],
-    ] as const) {
-      const tag = css ? await page.addStyleTag({ content: css }) : null;
-      await page.locator('.scorecard').screenshot({ path: `test-results/screens/lamp-${name}.png` });
-      await tag?.evaluate((el) => (el as unknown as HTMLElement).remove());
-    }
-
     await expect(page.locator('.sc-row[data-rank="7"] .plate.hit')).toHaveCount(1, { timeout: batchBusyMs(2) + batchBusyMs(5) });
     expect(server.session.heldLabel()).toBeNull();
     await page.waitForTimeout(ROLL_MAX_MS);

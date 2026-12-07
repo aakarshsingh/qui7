@@ -8,7 +8,7 @@
  *                once it settles its called rows light up by themselves (no
  *                names; the Wides line too when the over has Wides);
  *   then the batches (rows turn one at a time; runs chips, a DRS save struck
- *   through, rolling totals, the panel re-sorting), and the Wides if any.
+ *   through, the totals' tins, the panel re-sorting), and the Wides if any.
  *   Timed out lands on its plate with the over's last step.
  * A stage seen on arrival is drawn still; only changes seen live move.
  */
@@ -20,7 +20,7 @@ import { OVERS, TEA_AFTER, THALA_RANK, XI } from '../../shared/vocab';
 import { AnswersPanel, type Chip } from '../../ui/AnswersPanel';
 import { BallIcon } from '../../ui/icons';
 import { useMorph } from '../../ui/morph';
-import { Scorecard } from '../../ui/Scorecard';
+import { Scorecard, useFit } from '../../ui/Scorecard';
 import { Timeout } from '../../ui/Timeout';
 
 /** Time's up: the flash over the screen, and when the scatter starts under it. */
@@ -30,7 +30,7 @@ const FLASH_PEAK_MS = 200;
 type Order = NonNullable<GameView['order']>;
 type Standing = GameView['standings'][number];
 
-/** The order of play as balls beside "Over N of 7": four, Tea, three; the confirmed Powerplay over's ball says ×2. */
+/** The order of play as balls beside "Over N": four, Tea, three; the confirmed Powerplay over's ball says ×2. */
 function Balls({ order, now, double }: { order: Order; now: number; double: number | null }) {
   const tone = (n: number) => (n < now ? 'done' : n === now ? 'now' : order.overs[n - 1] === null ? 'locked' : '');
   const set = (from: number, to: number) => (
@@ -129,6 +129,9 @@ function useFlipped(revealed: number, live: boolean) {
   return { flipped, turned: turned.current };
 }
 
+/** The question on the card is never set smaller than this. */
+const QUESTION_MIN_PX = 20;
+
 /** Whether `value` went from false to true while the room watched. */
 export function useCameOnLive(value: boolean, live: boolean): boolean {
   const was = useRef(value);
@@ -176,7 +179,7 @@ function chipsOf(rows: RowView[], flipped: number, wides: WideView[], widesShown
   return chips;
 }
 
-export function Over({ view, live }: { view: GameView; live: boolean }) {
+export function Over({ view, live, review = false }: { view: GameView; live: boolean; review?: boolean }) {
   const over = view.over!;
   const q = over.question;
   const { shown, flash, entered } = useShownStage(view.overStage!, live);
@@ -184,6 +187,9 @@ export function Over({ view, live }: { view: GameView; live: boolean }) {
   const lampsLive = useCameOnLive(over.lit, live);
   const widesLive = useCameOnLive(over.widesShown, live);
   const root = useRef<HTMLDivElement>(null);
+  const text = useRef<HTMLDivElement>(null);
+  // A long question is set smaller on the card, so it stays clear of the board. Before the morph measures.
+  useFit(text, { on: shown !== 'question', minPx: QUESTION_MIN_PX, strict: true });
   useMorph(root, shown, live);
 
   // Does the server count the Timed out yet? (At the last step: the Wides, or row 11.)
@@ -199,18 +205,15 @@ export function Over({ view, live }: { view: GameView; live: boolean }) {
   return (
     <div class={`scene over-screen ${shown}`} ref={root} data-scene="over" data-stage={shown}>
       <div class="o-head">
-        <span class="plate now o-theme" data-morph="theme">
-          {over.theme}
-        </span>
-        <span class="o-over" data-morph="over">
-          <span>
-            Over {over.n} of {OVERS}
-          </span>
+        <span class="o-theme">{over.theme}</span>
+        {review ? <span class="review-tag">Review</span> : null}
+        {over.powerplay ? <span class="o-pp">Powerplay ×2</span> : null}
+        <span class="o-over">
+          <span>Over {over.n}</span>
           {view.order ? <Balls order={view.order} now={over.n} double={view.powerplay?.confirmed ? view.powerplay.pick : null} /> : null}
-          {over.powerplay ? <span class="o-pp">Powerplay ×2</span> : null}
         </span>
       </div>
-      <div class="o-text" data-morph="text" data-morph-fade>
+      <div class="o-text" ref={text} data-morph="text" data-morph-fade>
         <div class="q-text">
           <b class="xi">Pick the XI</b> {q.text}
         </div>
@@ -240,6 +243,7 @@ export function Over({ view, live }: { view: GameView; live: boolean }) {
           runs={runs}
           thalas={thalas}
           chips={chipsOf(over.rows, flipped, over.wides, over.widesShown, over.timedOut, landed)}
+          card={shown === 'card'}
           hang={entered.answers}
           live={live}
         />

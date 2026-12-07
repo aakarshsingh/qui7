@@ -385,21 +385,47 @@ async function expectInside(page: Page, inner: string, outer: string, label: str
 const bottomOf = (page: Page, selector: string) =>
   page.evaluate((q) => Math.max(...[...document.querySelectorAll(q)].map((el) => el.getBoundingClientRect().bottom)), selector);
 
-// The architect picks one at the check: (a) is the one in the page, (b) is laid over it here.
-const PLATES_B = `
-.plate.unit { display: grid; grid-template: "id over total" 1fr "say over total" 1fr / minmax(0, 1fr) auto auto; column-gap: 12px; align-items: center; }
-.unit-top, .unit-line { display: contents; }
-.unit-id { grid-area: id; align-self: end; }
-.unit-say { grid-area: say; align-self: start; }
-.unit-over, .unit-runs { flex-direction: column; justify-content: center; gap: 4px; margin: 0; }
-.unit-over { grid-area: over; }
-.unit-over .chip { font-size: 22px; padding: 3px 10px; }
-.unit-runs { grid-area: total; min-width: 64px; padding: 6px 8px; border: 1px solid var(--gold); border-radius: 3px; align-items: center; }
-`;
+/** A 16-letter name as wide as names get. */
+const WIDEST: UnitInfo = { entry: 'e-WIDEST', name: 'WMWMWMWMWMWMWMWM', kind: 'solo', players: ['Jaya'] };
 
-test("plates: the total and this over's runs are labelled; five teams fit; both treatments photographed", async ({ browser }) => {
+/** Nothing on the card is cut, spills out of its board, or runs into its neighbour. */
+async function expectCardFits(page: Page, label: string) {
+  const bad = await page.evaluate(() => {
+    const out: string[] = [];
+    const box = (el: Element) => el.getBoundingClientRect();
+    const all = (q: string) => [...document.querySelectorAll<HTMLElement>(q)].filter((el) => el.getClientRects().length);
+    for (const el of all('.o-theme, .unit-name, .unit-said, .sc-answer, .sc-figure, .caller, .sc-wides-list, .q-text, .q-small, .q-source')) {
+      const clips = getComputedStyle(el).overflowY !== 'visible';
+      if (el.scrollWidth > el.clientWidth + 1 || (clips && el.scrollHeight > el.clientHeight + 0.4 * parseFloat(getComputedStyle(el).fontSize))) out.push(`cut: ${el.className}: ${el.textContent}`);
+      if (parseFloat(getComputedStyle(el).fontSize) < 15) out.push(`under 15px: ${el.className}: ${el.textContent}`);
+    }
+    for (const [inner, outer] of [['.unit-name, .unit-said, .unit .drs, .unit .jersey', '.unit-board'], ['.unit-over .chip', '.unit-over'], ['.sc-answer, .caller', '.sc-called'], ['.sc-figure, .sc-wide', '.plate'], ['.o-theme, .o-over, .o-pp, .review-tag', '.o-head']] as const)
+      for (const el of all(inner)) {
+        const a = box(el);
+        const b = box(el.closest(outer)!);
+        if (a.left < b.left - 1 || a.right > b.right + 1 || a.top < b.top - 1 || a.bottom > b.bottom + 1) out.push(`outside ${outer}: ${el.className}: ${el.textContent}`);
+      }
+    const clear = (above: string, below: string, gap: number) => {
+      for (const a of all(above)) for (const b of all(below)) if (box(a).bottom + gap > box(b).top && box(a).right > box(b).left && box(a).left < box(b).right) out.push(`${above} runs into ${below}`);
+    };
+    clear('.o-text', '.sc-k, .units-head > *, .sc-row', 5);
+    clear('.sc-wides', '.q-source', 5);
+    // A name and what they said keep clear of their board's edges.
+    for (const el of all('.unit-name, .unit-said')) {
+      const board = box(el.closest('.unit-board')!);
+      if (box(el).top < board.top + 3 || box(el).bottom > board.bottom - 3) out.push(`against the edge: ${el.textContent}`);
+    }
+    const bar = all('.o-head > *').map(box);
+    bar.forEach((b, i) => i && bar[i - 1]!.right > b.left && out.push(`the top bar's pieces ${i} and ${i + 1} overlap`));
+    return out;
+  });
+  expect(bad, label).toEqual([]);
+}
+
+test('the card: laid out as the mock, in every state, with 5, 4 and 2 teams', async ({ browser }) => {
   for (const [count, units] of [[5, FIVE], [4, UNITS], [2, UNITS.slice(0, 2)]] as const) {
-    const server = await serve((send, state) => {
+    let lit: string[] = [];
+    const prepare = (upTo: 'lamps' | 'row9' | 'end') => (send: Send, state: () => GameState) => {
       toTea(send, state, varied, false, [...units]);
       if (state().powerplay!.leader === null) send({ type: 'teaToss' });
       send({ type: 'pickPowerplay', over: 5 });
@@ -409,40 +435,115 @@ test("plates: the total and this over's runs are labelled; five teams fit; both 
       const over = currentOver(state())!;
       const answer = (r: number) => sample.questions[over.theme].ranks[r - 1].answer;
       const [a, b, c, d, e] = over.order;
+      lit = over.order;
       send({ type: 'lockAnswer', unit: a!, text: answer(7), rank: 7, drs: false });
       send({ type: 'lockAnswer', unit: b!, text: answer(8), rank: 8, drs: true }); // saved: −10 struck, 0
       if (c) send({ type: 'lockAnswer', unit: c, text: answer(9), rank: 9, drs: false });
       if (d) send({ type: 'timeOut', unit: d });
       if (e) send({ type: 'lockAnswer', unit: e, text: 'Zzqx', rank: null, drs: false });
-      while (nextAction(state())!.command === 'revealBatch') send({ type: 'revealBatch' });
-      if (nextAction(state())!.command === 'showWides') send({ type: 'showWides' });
-    });
-    const page = await openGame(browser, server);
-    await expect(page.locator('.plate.unit')).toHaveCount(count);
-    for (const plate of await page.locator('.plate.unit').all()) {
-      await expect(plate.locator('.unit-runs .unit-k')).toHaveText('Total');
-      await expect(plate.locator('.unit-over .unit-k')).toHaveText('This over');
-      await expect(plate.locator('.unit-over .chip')).toHaveCount(1);
+      if (upTo === 'lamps') return;
+      while (nextAction(state())!.command === 'revealBatch' && (upTo === 'end' || currentOver(state())!.revealed < 9)) send({ type: 'revealBatch' });
+      if (upTo === 'end' && nextAction(state())!.command === 'showWides') send({ type: 'showWides' });
+    };
+    for (const upTo of ['lamps', 'row9', 'end'] as const) {
+      const page = await openGame(browser, await serve(prepare(upTo)));
+      await expect(page.locator('.unit')).toHaveCount(count);
+      await expectCardFits(page, `${count} teams, ${upTo}`);
+      const rect = (q: string, n = 0) => page.locator(q).nth(n).evaluate((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((v) => Math.round(v)); });
+      const colour = (q: string, prop: 'backgroundColor' | 'color' = 'backgroundColor') => page.locator(q).first().evaluate((el, prop) => getComputedStyle(el)[prop], prop);
+      if (upTo === 'lamps') {
+        expect(await colour('.sc-row[data-rank="1"] .plate')).toBe('rgb(59, 53, 54)');
+        expect(await colour('.sc-row[data-rank="7"] .plate')).toBe('rgb(255, 255, 255)');
+        expect(await colour('.sc-wides .plate')).toBe(count === 5 ? 'rgb(255, 255, 255)' : 'rgb(59, 53, 54)');
+      }
+      if (upTo === 'end') {
+        // Positions from card.png.
+        expect(await rect('.o-head')).toEqual([0, 0, 1280, 64]);
+        expect(await rect('.sc-row[data-rank="1"] .plate')).toEqual([72, 190, 560, 36]);
+        expect(await rect('.sc-row[data-rank="7"] .plate')).toEqual([72, 430, 560, 36]);
+        expect(await rect('.sc-row[data-rank="8"] .plate')).toEqual([72, 478, 560, 36]);
+        expect(await rect('.sc-wides .plate')).toEqual([72, 638, 560, 36]);
+        expect(await rect('.unit-board')).toEqual([716, 190, 268, count === 5 ? 88 : 112]);
+        expect((await rect('.unit .tins')).slice(0, 3)).toEqual([1124, 190, 124]);
+        expect((await rect('.answers-panel .stripe')).slice(0, 3)).toEqual([1104, 162, 4]);
+        if (count >= 4) expect(await bottomOf(page, '.unit-board'), 'the teams end with the Wides line').toBe(674);
+        // Every state.
+        await expect(page.locator('.sc-row[data-rank="7"] .plate.hit .caller')).toHaveText(lit[0]!);
+        if (count > 2) await expect(page.locator('.sc-row[data-rank="9"] .plate.lit .caller')).toHaveText(lit[2]!);
+        expect(await colour('.sc-row[data-rank="1"] .plate')).toBe('rgb(147, 32, 63)');
+        await expect(page.locator('.units-head')).toHaveText(/This over\s*Total/);
+        await expect(page.locator('.unit-over .chip')).toHaveCount(count);
+        expect(await colour('.chip.up', 'color')).toBe('rgb(255, 203, 61)');
+        // DRS saved −10: the cost small, struck, above the 0.
+        const saved = page.locator('.chip.saved');
+        await expect(saved.locator('s')).toHaveText('−10');
+        expect((await saved.locator('s').boundingBox())!.y).toBeLessThan((await saved.locator('.chip-now').boundingBox())!.y);
+        await expect(page.locator('.o-pp')).toHaveText('Powerplay ×2');
+        if (count === 4 || count === 5) await expect(page.locator('.unit.timed .unit-said')).toHaveText('Timed out');
+      }
+      await page.screenshot({ path: join(SHOTS, `card-${upTo}-${count}-teams-1280.png`) });
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await page.waitForTimeout(150);
+      await page.screenshot({ path: join(SHOTS, `card-${upTo}-${count}-teams-1920.png`) });
+      await page.close();
     }
-    // DRS saved −10: the struck cost stands clear of the 0, so it never reads as −100.
-    const gap = await page.locator('.chip.saved .chip-cost').evaluate((s) => {
-      const zero = document.createRange();
-      zero.selectNode(s.nextSibling!);
-      return zero.getBoundingClientRect().left - s.getBoundingClientRect().right;
-    });
-    expect(gap).toBeGreaterThanOrEqual(6);
-    const cut = await page.locator('.unit-name').evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth && !e.parentElement!.querySelector('.jersey')).map((e) => `${e.textContent} ${e.scrollWidth} > ${e.clientWidth}`));
-    expect(cut, 'no name is cut, jerseys aside').toEqual([]);
-    for (const [name, css] of [['a-labels', ''], ['b-gold-total', PLATES_B]] as const) {
-      const tag = css ? await page.addStyleTag({ content: css }) : null;
-      await expectInside(page, '.unit-runs, .unit-over, .unit-said, .unit-name', '.plate.unit', `${count} teams, ${name}`);
-      await expectInside(page, '.plate.unit', '.answers-panel', `${count} teams, ${name}`);
-      await page.screenshot({ path: join(SHOTS, `plates-${name}-${count}-teams.png`) });
-      await tag?.evaluate((el) => (el as unknown as HTMLElement).remove());
-    }
-    if (count >= 4) expect(await bottomOf(page, '.plate.unit'), 'the plates run the height of the card').toBeGreaterThan(650);
-    await page.close();
   }
+});
+
+test('the card fits every over of a night with five teams, the widest name, a two-line question and long answers', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const units = [...FIVE.slice(1), WIDEST];
+  const server = await serve((send, state) => toFinal(send, state, (n, i) => (i === 4 ? null : ((n + i * 3) % 11) + 1), false, units));
+  const page = await openGame(browser, server);
+  for (let n = 1; n <= 7; n += 1) {
+    const outcome = server.session.command({ type: 'showReview', over: n, seq: server.session.state.seq }, 'admin');
+    expect(outcome.ok).toBe(true);
+    await expect(page.locator(`[data-scene="review"][data-over="${n}"]`)).toBeVisible();
+    await page.waitForTimeout(100);
+    await expectCardFits(page, `over ${n}, ${server.session.state.overs[n - 1]!.theme}`);
+    await page.screenshot({ path: join(SHOTS, `card-fits-${server.session.state.overs[n - 1]!.theme.replace(/\W+/g, '-').toLowerCase()}.png`) });
+  }
+  await page.close();
+});
+
+test('the Wides line names every team, however many', async ({ browser }) => {
+  const units = [...FIVE.slice(1), WIDEST];
+  const server = await serve((send, state) => {
+    setUp(send, false, units);
+    send({ type: 'toss' });
+    for (let wides = 5; wides >= 2; wides -= 1) playOver(send, state, (_, i) => (i < wides ? null : i + 3));
+  });
+  const page = await openGame(browser, server);
+  for (let n = 1; n <= 4; n += 1) {
+    expect(server.session.command({ type: 'showReview', over: n, seq: server.session.state.seq }, 'admin').ok).toBe(true);
+    await expect(page.locator(`[data-scene="review"][data-over="${n}"] .sc-wide`)).toHaveCount(6 - n);
+    await page.waitForTimeout(100);
+    await expectCardFits(page, `${6 - n} Wides`);
+    await page.screenshot({ path: join(SHOTS, `card-wides-${6 - n}.png`) });
+  }
+  await page.close();
+});
+
+test('the answers stage: the same rows in batting order, no stripe or This over; the bat alone marks the team in', async ({ browser }) => {
+  const server = await serve((send, state) => {
+    setUp(send, false, [...FIVE]);
+    send({ type: 'toss' });
+    send({ type: 'openOver' });
+    send({ type: 'timeoutEnd' });
+    const over = currentOver(state())!;
+    send({ type: 'lockAnswer', unit: over.order[0]!, text: sample.questions[over.theme].ranks[8].answer, rank: 9, drs: true });
+  });
+  const order = currentOver(server.session.state)!.order;
+  const page = await openGame(browser, server);
+  await expectCardFits(page, 'the answers stage');
+  expect(await page.locator('.unit').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.unit))).toEqual(order);
+  await expect(page.locator('.stripe')).toHaveCount(0);
+  await expect(page.locator('.units-head')).toHaveText('Total');
+  await expect(page.locator('.bat')).toHaveCount(1);
+  await expect(page.locator(`.unit[data-unit="${order[1]}"] .bat`)).toBeVisible();
+  expect(await page.locator('.bat').evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 203, 61)');
+  await page.screenshot({ path: join(SHOTS, 'card-answers-5-teams-1280.png') });
+  await page.close();
 });
 
 test('the Powerplay over is marked ×2 once confirmed: on the board, on its ball in every over, and in a review', async ({ browser }) => {

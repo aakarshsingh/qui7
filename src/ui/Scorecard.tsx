@@ -1,6 +1,8 @@
 /**
- * The scorecard: the XI as eleven plates, then the Wides line, with the runs
- * each row is worth. Rows carry an answer only once flipped; until then they
+ * The scorecard: the XI as eleven boards, then the Wides line, with the runs
+ * each row is worth after its board. A called row says who called it; with more
+ * than one Wide their line names the teams only, whose own boards have the words.
+ * Rows carry an answer only once flipped; until then they
  * are empty plates, or lamps (no names) once the over is lit; the Wides line
  * lamps too when the over has Wides. Timed out is never on the Wides line.
  *
@@ -11,6 +13,8 @@
  * and `flippedLive` lists the rows that turned
  * while the room watched, which hang in with their answer.
  */
+import type { ComponentChildren, RefObject } from 'preact';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { CARD_SETTLE_MS, LAMP_SPREAD, LAMP_WARM_MS } from '../shared/motion';
 import { runsText } from '../shared/runs';
 import type { RowView, WideView } from '../shared/views';
@@ -24,17 +28,111 @@ const ROW_STAGGER_MS = 70;
 
 export { runsText };
 
+/** Text on the board is never smaller than this. */
+const MIN_PX = 15;
+
+interface FitOptions {
+  /** With false, the element's own size stands. */
+  on?: boolean;
+  minPx?: number;
+  /** One line down to this size; if that isn't enough, it wraps. */
+  linePx?: number;
+  /** Hold it to its max-height exactly. Otherwise a little overflow is forgiven: a tight line box reports some of its own. */
+  strict?: boolean;
+}
+
+/**
+ * Sets an element's type a size smaller, a pixel at a time, until its text fits
+ * its box, so nothing is cut. Measured again when the web fonts arrive.
+ */
+export function useFit(ref: RefObject<HTMLElement | null>, { on = true, minPx = MIN_PX, linePx, strict = false }: FitOptions = {}): void {
+  const fit = () => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.fontSize = el.style.overflowWrap = el.style.whiteSpace = '';
+    if (!on) return;
+    let size = Math.floor(parseFloat(getComputedStyle(el).fontSize));
+    const room = () => (strict ? parseFloat(getComputedStyle(el).maxHeight) : el.clientHeight + size * 0.4);
+    const over = () => el.scrollWidth > el.clientWidth || el.scrollHeight > room();
+    const shrinkTo = (px: number) => {
+      while (over() && size > px) el.style.fontSize = `${--size}px`;
+    };
+    if (linePx) {
+      el.style.whiteSpace = 'nowrap';
+      shrinkTo(linePx);
+      if (over()) el.style.whiteSpace = '';
+    }
+    shrinkTo(minPx);
+    if (over()) el.style.overflowWrap = 'anywhere';
+  };
+  useLayoutEffect(fit);
+  useEffect(() => {
+    void document.fonts?.ready.then(fit);
+  }, [on]);
+}
+
+export function Fit({ class: cls, linePx, children }: { class: string; linePx?: number; children: ComponentChildren }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useFit(ref, { linePx });
+  return (
+    <span class={cls} ref={ref}>
+      {children}
+    </span>
+  );
+}
+
+/**
+ * A turned row's answer and who called it, side by side. When both are long the
+ * name is set smaller first, then the answer, and last the figure's unit goes.
+ */
+function Called({ answer, callers, figure, unit }: { answer: string; callers: string[]; figure: string | number; unit: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const fit = () => {
+    const el = ref.current;
+    if (!el) return;
+    const figureUnit = el.parentElement!.querySelector<HTMLElement>('.sc-figure small')!;
+    figureUnit.style.display = '';
+    const texts = [...el.querySelectorAll<HTMLElement>('.caller'), el.querySelector<HTMLElement>('.sc-answer')!];
+    for (const t of texts) t.style.fontSize = '';
+    const over = () => el.scrollWidth > el.clientWidth;
+    for (const t of texts) {
+      let size = Math.floor(parseFloat(getComputedStyle(t).fontSize));
+      while (over() && size > MIN_PX) t.style.fontSize = `${--size}px`;
+    }
+    if (over()) figureUnit.style.display = 'none';
+  };
+  useLayoutEffect(fit);
+  useEffect(() => {
+    void document.fonts?.ready.then(fit);
+  }, []);
+  return (
+    <>
+      <span class="sc-called" ref={ref}>
+        <span class="sc-answer">{answer}</span>
+        {callers.map((name) => (
+          <span class="caller" key={name}>
+            {name}
+          </span>
+        ))}
+      </span>
+      <span class="sc-figure">
+        {figure} <small>{unit}</small>
+      </span>
+    </>
+  );
+}
+
 const isTail = (rank: number) => (TAIL as readonly number[]).includes(rank);
 
-/** A flipped row: gold for a hit in the top seven, red for a call in the tail, plain otherwise. */
+/** A turned row: yellow for a hit in the top seven, orange for a call in the tail, claret otherwise. */
 function flippedTone(row: RowView): PlateTone {
-  if (!row.hits || row.hits.length === 0) return isTail(row.rank) ? 'tail' : 'plain';
+  if (!row.hits || row.hits.length === 0) return 'plain';
   return row.rank <= TOP_ORDER ? 'hit' : 'lit';
 }
 
 export interface ScorecardProps {
   rows: RowView[];
-  /** The figure's column label, e.g. Population. */
+  /** What the list is ranked by, e.g. Population: for a screen reader. */
   measure: string;
   wides: WideView[];
   widesShown: boolean;
@@ -71,38 +169,21 @@ export function Scorecard({
     (hang ? CARD_SETTLE_MS : 0) + (lit.indexOf(rank) * LAMP_WARM_MS * LAMP_SPREAD) / Math.max(1, lit.length - 1);
 
   return (
-    <div class="scorecard frame" data-morph="card">
-      <div class="sc-head">
-        <span>No.</span>
-        <span>{measure}</span>
-        <span>Runs</span>
-      </div>
+    <div class="scorecard" data-morph="card" role="group" aria-label={`The XI: ${measure}`}>
+      <span class="sc-k">Runs</span>
       {rows.map((row, i) => {
         const shown = row.revealed && row.rank <= flipped;
         return (
-          <div class={`sc-row ${hang ? 'hang' : ''}`} key={row.rank} data-rank={row.rank} style={style(i)}>
+          <div class={`sc-row ${isTail(row.rank) ? 'tail' : ''} ${hang ? 'hang' : ''}`} key={row.rank} data-rank={row.rank} style={style(i)}>
             <span class="sc-rank">{row.rank}</span>
             {shown ? (
               <Plate key="flipped" tone={flippedTone(row)} animate={flippedLive?.has(row.rank) ?? false} class="shown">
-                <span class="sc-answer">{row.answer}</span>
-                {row.hits && row.hits.length > 0 ? (
-                  <span class="sc-who">
-                    {row.hits.map((h) => (
-                      <span key={h.unit}>
-                        {h.unit}
-                        {h.drs ? <i> DRS</i> : null}
-                      </span>
-                    ))}
-                  </span>
-                ) : null}
-                <span class="sc-figure">
-                  {row.figure} <small>{row.unit}</small>
-                </span>
+                <Called answer={row.answer ?? ''} callers={(row.hits ?? []).map((h) => h.unit)} figure={row.figure ?? ''} unit={row.unit ?? ''} />
               </Plate>
             ) : row.lit ? (
               <Lamp key="lamp" state="on" animate={lampsLive} delayMs={lampDelay(row.rank)} />
             ) : (
-              <Plate key="empty" tone={isTail(row.rank) ? 'tail' : 'plain'} />
+              <Plate key="empty" tone="back" />
             )}
             <span class={`sc-runs ${row.runs < 0 ? 'down' : 'up'}`}>{runsText(row.runs)}</span>
           </div>
@@ -115,19 +196,22 @@ export function Scorecard({
             <span class="sc-wides-k">Wides</span>
           </Lamp>
         ) : (
-          <Plate key="plate" tone="plain">
+          <Plate key="plate" tone={widesShown && wides.length > 0 ? 'plain' : 'back'}>
             <span class="sc-wides-k">Wides</span>
-            {widesShown
-              ? wides.map((w, i) => (
+            {widesShown ? (
+              <Fit class="sc-wides-list" linePx={MIN_PX}>
+                {wides.map((w, i) => (
                   <span
                     class={`sc-wide ${widesLive ? 'hang' : ''}`}
                     key={w.unit}
                     style={widesLive ? { '--dur': `${HANG_MS}ms`, '--delay': `${i * ROW_STAGGER_MS * 2}ms` } : undefined}
                   >
-                    {w.text} <small>{w.unit}</small>
+                    {wides.length > 1 ? null : <i>{w.text} </i>}
+                    {w.unit}{' '}
                   </span>
-                ))
-              : null}
+                ))}
+              </Fit>
+            ) : null}
           </Plate>
         )}
         <span class="sc-runs down">{runsText(wideRuns)}</span>

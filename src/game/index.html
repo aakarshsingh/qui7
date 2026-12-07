@@ -63,18 +63,24 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #160508; }
 .still-to-play .k { font: 700 12px var(--plate-font); letter-spacing: .26em; text-transform: uppercase; color: var(--gold); }
 .still-to-play .still { font: 16px var(--plate-font); letter-spacing: .12em; text-transform: uppercase; color: var(--cream-dim); }
 
-/* the over: the theme, the over and its balls sit in the top-left corner in every stage */
-.o-head { top: 3.5%; left: 2.5%; display: flex; gap: 18px; align-items: center; }
-.o-theme { text-transform: uppercase; }
-.o-over { display: flex; align-items: center; gap: .8em; font: 700 18px var(--plate-font); color: var(--cream-dim); letter-spacing: .1em; }
+/* the over's top bar, the same in every stage: the theme; Review and the Powerplay; the over and its balls */
+.o-head { top: 0; left: 0; right: 0; height: 64px; box-sizing: border-box; padding: 0 32px; display: flex; align-items: center; gap: 20px; background: var(--g-claret); font-family: var(--board-font); letter-spacing: .02em; text-transform: uppercase; white-space: nowrap; }
+.o-theme { flex: 0 1 auto; min-width: 0; min-height: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; font: 400 var(--t-theme)/1.2 var(--board-font); letter-spacing: .02em; background: none; box-shadow: none; }
+.o-over { flex: none; margin-left: auto; display: flex; align-items: center; gap: 18px; font-size: var(--t-row); }
+.o-over .balls { gap: 16px; }
+.o-over .balls .set { gap: 16px; }
+.o-over .ball { width: 24px; height: 24px; }
+.o-over .balls .tea { font: 400 var(--t-label) var(--board-font); letter-spacing: .03em; }
+.review-tag, .o-pp { flex: none; padding: 2px 8px; border: 2px solid; font-size: var(--t-label); }
+.o-pp { color: var(--g-yellow); }
 /* the question and its small print move as one block, so a long question pushes the small print down */
-.o-text { display: flex; flex-direction: column; font-size: 28px; gap: .3em; }
-.q-text { font-weight: 500; line-height: 1.3; }
-.q-small { font-size: .6em; color: var(--cream-dim); font-style: italic; }
-.ball-x { display: inline-flex; align-items: center; gap: .15em; }
-.ball-x2 { font-size: .8em; line-height: 1; color: var(--gold); }
-.xi { font-family: var(--plate-font); color: var(--gold); margin-right: .4em; }
-.q-source { color: var(--cream-faint); font-size: 14px; }
+.o-text { display: flex; flex-direction: column; font-size: 28px; gap: .2em; }
+.q-text { font-weight: 500; line-height: 1.25; }
+.q-small { font-size: max(15px, .68em); line-height: 1.25; color: var(--g-dim); font-style: italic; }
+.ball-x { display: inline-flex; align-items: center; gap: 4px; }
+.ball-x2 { font-weight: 400; font-size: var(--t-label); line-height: 1; color: var(--g-yellow); }
+.xi { font: 400 1.04em/1 var(--board-font); letter-spacing: .02em; color: var(--g-yellow); margin-right: .3em; }
+.q-source { color: var(--g-dim); font-size: var(--t-print); }
 
 /* Bad light: the timeout dims and says so over the line; Play lights it back up */
 .timeout-bar { position: relative; }
@@ -89,78 +95,80 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #160508; }
   .timeout-fill, .timeout-n, .timeout-mark, .timeout-label { transition: none; }
 }
 
-/* the units: one size in stages 2 and 3, so they only slide. Four plates or five run the height of the card; fewer stop at 120px */
-.answers-panel { box-sizing: border-box; display: grid; gap: 10px; width: 37%; height: 62%; grid-auto-rows: minmax(64px, 120px); align-content: start; }
-.plate.unit { font-size: 23px; min-height: 64px; box-sizing: border-box; flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; padding: 6px 16px; }
-.plate.unit.in { border-color: var(--gold); }
-.unit-top, .unit-id, .unit-say, .unit-runs, .unit-over { display: flex; align-items: center; gap: 10px; }
-.unit-id, .unit-say { flex: 1; min-width: 0; }
-.unit-runs, .unit-over { flex: none; gap: 8px; }
-/* what each number is: the running total, and what this over did to it */
-.unit-k { font: 700 11px/1 var(--plate-font); letter-spacing: .14em; text-transform: uppercase; color: var(--cream-dim); }
-.unit-id .bat { color: var(--gold); }
-.unit-name { letter-spacing: .08em; }
-.unit-name.long { font-size: .84em; letter-spacing: .04em; }
-.unit-runs .counter { font-size: 34px; letter-spacing: 0; }
-.unit-line { display: flex; align-items: center; gap: 10px; min-height: 1.15em; }
-.unit-said { flex: 1; min-width: 0; font: italic 21px var(--text-font); letter-spacing: 0; color: var(--cream); overflow: hidden; text-overflow: ellipsis; }
-.unit.timed .unit-said { font: 14px var(--plate-font); letter-spacing: .14em; text-transform: uppercase; color: var(--cream-faint); }
-.drs { flex: none; font: 11px var(--plate-font); letter-spacing: .16em; padding: 2px 6px; border: 1px solid var(--cream-dim); border-radius: 2px; color: var(--cream); }
+/* the units: one size in stages 2 and 3, so they only slide. Four rows or five run the height of the card; fewer stop at 112px */
+.answers-panel { --gap: 12px; display: grid; grid-auto-rows: minmax(0, 1fr); gap: var(--gap); width: 532px; height: min(484px, calc(var(--n) * 124px - 12px)); }
+.answers-panel:has(> .unit:nth-of-type(6)) { --gap: 11px; } /* five teams: the head, then whole pixels */
+.units-head { position: absolute; left: 0; right: 0; top: -24px; height: 17px; font: 400 var(--t-label)/1 var(--board-font); letter-spacing: .03em; text-transform: uppercase; color: var(--g-yellow); }
+.units-head span { position: absolute; text-align: center; white-space: nowrap; }
+.k-over { left: 288px; width: 100px; }
+.k-total { right: 0; width: 124px; }
+/* between This over and Total */
+.answers-panel > .stripe { position: absolute; z-index: 1; left: 388px; top: -28px; bottom: 0; }
+.unit { display: grid; grid-template-columns: 268px 72px 124px; justify-content: space-between; min-height: 0; background: var(--g-board); font-size: var(--t-name); }
+.unit-board { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; min-height: 0; padding: 0 14px; background: var(--g-claret); }
+.unit-name { overflow: hidden; white-space: nowrap; font: 400 1em/1.15 var(--board-font); letter-spacing: .02em; color: var(--g-white); }
+.unit-line { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.unit-line .bat { width: 28px; height: 28px; color: var(--g-yellow); }
+.unit-said { flex: 1; min-width: 0; max-height: 46px; overflow: hidden; font: italic var(--t-call)/1.3 var(--text-font); color: var(--g-white); }
+.unit.timed .unit-said { font: 400 var(--t-label) var(--board-font); letter-spacing: .03em; text-transform: uppercase; color: var(--g-dim); }
+.drs { flex: none; padding: 1px 6px; border: 2px solid; font: 400 16px/1.2 var(--board-font); letter-spacing: .02em; }
+/* painted on the ground, never a tin */
+.unit-over { display: grid; place-items: center; }
+.chip { display: grid; justify-items: center; font: 400 var(--t-over)/1 var(--board-font); color: var(--g-white); }
+.chip.up { color: var(--g-yellow); }
+.chip.down { color: var(--g-minus); }
+.chip-cost { font-size: var(--t-row); color: var(--g-minus); }
+.unit .tins { height: 100%; }
 
-/* the scorecard: 11 rows and the Wides line */
-.scorecard { padding: 10px 16px 12px; display: grid; grid-template-rows: auto repeat(12, 1fr); gap: 4px; }
-.sc-head, .sc-row, .sc-wides { display: grid; grid-template-columns: 30px 1fr 54px; gap: 10px; align-items: center; min-height: 0; }
-.sc-head { font: 700 10px var(--plate-font); letter-spacing: .24em; text-transform: uppercase; color: var(--gold); }
-.sc-head span:last-child, .sc-runs { text-align: right; }
-.sc-rank { font: 16px var(--plate-font); color: var(--cream-faint); text-align: right; }
-.sc-row .plate, .sc-wides .plate { min-height: 0; height: 100%; box-sizing: border-box; font-size: 17px; }
-.sc-figure { margin-left: auto; }
-.sc-wides .plate { font-family: var(--text-font); font-style: italic; letter-spacing: 0; color: var(--cream-dim); gap: 16px; }
-.sc-wides-k { font: 11px var(--plate-font); letter-spacing: .24em; text-transform: uppercase; color: var(--cream-faint); }
-/* lamped: dark words on the bulb white */
-.sc-wides .plate.lit, .sc-wides .lit .sc-wides-k { color: var(--ink); }
-.sc-runs { font: 700 17px var(--plate-font); }
-.sc-runs.up { color: var(--gold); }
-.sc-runs.down { color: var(--tail-ink); }
+/* the scorecard: 11 rows and the Wides line; the tail stands a little apart */
+.scorecard { width: 680px; }
+.sc-k { position: absolute; left: 610px; top: -24px; font: 400 var(--t-label)/1 var(--board-font); letter-spacing: .03em; text-transform: uppercase; color: var(--g-yellow); }
+.sc-row, .sc-wides { display: grid; grid-template-columns: 40px 560px 1fr; height: 36px; margin-bottom: 4px; align-items: center; font: 400 24px/1 var(--board-font); letter-spacing: .02em; }
+.sc-row[data-rank="8"] { margin-top: 12px; }
+.sc-wides { margin-bottom: 0; }
+.sc-rank { color: var(--g-yellow); }
+.sc-runs { padding-left: 10px; white-space: nowrap; }
+.sc-row.tail .sc-rank, .sc-runs.down { color: var(--g-minus); }
+.sc-row .plate, .sc-wides .plate { box-sizing: border-box; min-height: 0; height: 36px; }
+.sc-called { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; overflow: hidden; line-height: 1.3; }
+.sc-answer { flex: none; }
+.sc-figure { flex: none; margin-left: auto; }
+.sc-figure small { font-size: 18px; }
+.sc-wides-k { font-size: 19px; text-transform: uppercase; }
+/* lamped: dark words on the white */
+.sc-wides .plate.lit, .sc-wides .lit .sc-wides-k { color: var(--g-ink); }
+.sc-wides-list { flex: 1; min-width: 0; max-height: 34px; overflow: hidden; font-size: var(--t-label); line-height: 1.1; white-space: normal; }
+.sc-wide { display: inline-block; margin-right: .5em; }
+.sc-wide i { font: italic 1.15em/1 var(--text-font); letter-spacing: 0; }
 
 /* stage 1: the question holds centre stage, the timeout line under it */
 .question .o-text { top: 30%; left: 12%; right: 12%; text-align: center; font-size: 50px; gap: .5em; }
 .question .q-text { line-height: 1.25; }
 .question .q-small { font-size: .46em; }
+.question .o-text { line-height: 1.3; }
 .question .timeout { width: 64%; align-self: center; margin-top: .5em; }
 .question .q-source { bottom: 4%; left: 0; right: 0; width: fit-content; margin: 0 auto; }
 
 /* stages 2 and 3 share the question and the foot: they settle once, in stage 2.
-   Boxes hug their text (no right edge), so a piece's centre is its text's centre. */
-.answers .o-text, .card .o-text { top: 13%; left: 2.5%; max-width: 95%; }
-.answers .q-source, .card .q-source { bottom: 2.2%; left: 2.5%; }
+   Boxes hug their text (no right edge), so a piece's centre is its text's centre.
+   The question must end above the board's labels: past this height it is set smaller (Over.tsx). */
+.answers .o-text, .card .o-text { top: 79px; left: 32px; max-width: 1216px; max-height: 80px; }
+.answers .q-source, .card .q-source { bottom: 9px; left: 32px; }
 
 /* stage 2: the units hang in, in a column at the centre */
-.answers .answers-panel { top: 31%; left: 31.5%; }
+.answers .answers-panel { top: 190px; left: 438px; }
+/* the totals hang beside the names until the card needs room for This over, then slide right as it arrives */
+.unit .tins, .k-total { transition: transform var(--morph) cubic-bezier(.3, .1, .25, 1); }
+@keyframes arrive { from { opacity: 0; } }
+.arrive { animation: arrive 300ms calc(var(--morph) - 150ms) ease-out backwards; }
+.answers .unit .tins, .answers .k-total { transform: translateX(-128px); }
 
-/* stage 3: the plates slide right and become the scoreboard; the scorecard drops in on the left */
-.card .answers-panel { top: 31%; right: 2.5%; }
-.card .scorecard { top: 31%; left: 2.5%; width: 56%; bottom: 7%; }
+/* stage 3: the rows slide right and become the scoreboard; the scorecard drops in on the left */
+.card .answers-panel { top: 190px; right: 32px; }
+.card .scorecard { top: 190px; left: 32px; }
 
 /* ---------------------------------------------------------------- the reveal */
-/* Baskerville's figures are not all one width: centre each on its drum, so 10 doesn't read as 1 0 */
-.counter .strip span { text-align: center; }
-.sc-row .plate.shown { gap: 14px; }
-.sc-answer { overflow: hidden; text-overflow: ellipsis; }
-.sc-row .plate.plain.shown, .sc-row .plate.tail.shown { color: var(--cream-dim); }
-.sc-who { display: inline-flex; gap: 10px; font-size: .62em; letter-spacing: .14em; opacity: .85; }
-.sc-who i { font-style: normal; font-size: .85em; opacity: .8; }
-.sc-figure small { font-size: .7em; opacity: .75; }
-.sc-wide small { font: 11px var(--plate-font); letter-spacing: .14em; font-style: normal; color: var(--cream-faint); }
-.sc-wide { display: inline-block; color: var(--cream); }
-.o-pp { font: 700 13px var(--plate-font); letter-spacing: .18em; text-transform: uppercase; color: var(--ink); background: linear-gradient(var(--gold-light), var(--gold-deep)); padding: 4px 8px; border-radius: 2px; }
-.unit-jerseys { display: inline-flex; gap: 2px; font-size: 18px; }
-.chip { flex: none; font: 700 18px var(--plate-font); letter-spacing: 0; padding: 1px 8px; border-radius: 2px; border: 1px solid var(--gold); color: var(--gold); }
-.chip.down { border-color: var(--tail-ink); color: var(--tail-ink); }
-/* a DRS save: the struck cost stands clear of the 0, so −10 and 0 never read as −100 */
-.chip-cost { margin-right: 8px; color: var(--tail-ink); }
-.chip.zero { border-color: var(--cream-dim); color: var(--cream-dim); }
-/* a chip drops onto the plate; a new Thala jersey pops in, small and quick */
+/* this over's runs drop in; a new Thala jersey pops in, small and quick */
 @keyframes chip-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 .chip.chip-in { animation: chip-in 300ms ease-out both; }
 @keyframes pop { 0% { transform: scale(.3); opacity: 0; } 70% { transform: scale(1.12); opacity: 1; } 100% { transform: none; } }
@@ -187,9 +195,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #160508; }
 .pp-slot.pick:not(.turn) .flip { animation: none; }
 
 /* ---------------------------------------------------------------- names of any length: one line, cut cleanly */
-.unit-name, .srow .nm-text, .final-row .nm, .pp-leader { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.unit-name, .srow .nm-text, .final-row .nm { flex: 0 1 auto; }
-.unit-id > :not(.unit-name), .srow .nm > :not(.nm-text), .srow .pos, .srow .tot, .final-row .pos, .final-row .tot { flex: none; }
+.srow .nm-text, .final-row .nm, .pp-leader { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srow .nm-text, .final-row .nm { flex: 0 1 auto; }
+.srow .nm > :not(.nm-text), .srow .pos, .srow .tot, .final-row .pos, .final-row .tot { flex: none; }
 .srow .tot { margin-left: 12px; }
 .pp-leader { max-width: 1180px; }
 
@@ -213,9 +221,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #160508; }
 .series-table { top: 84px; right: 40px; bottom: 44px; width: 420px; padding: 40px 20px 20px; }
 .series-name { font: 700 22px var(--plate-font); letter-spacing: .12em; }
 
-/* ---------------------------------------------------------------- the Super Ball (laid out as an over's card) */
-.super-ball .o-over { font-style: italic; }
-
 /* ---------------------------------------------------------------- The covers: Bad light, Third umpire, Rain stops play */
 .rain-cover { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
   background: linear-gradient(var(--g-field), var(--g-field2)); animation: cover-on 400ms ease-out both; }
@@ -234,6 +239,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #160508; }
 .rain-line { font-size: 20px; color: var(--cream-dim); font-style: italic; }
 
 @media (prefers-reduced-motion: reduce) {
+  .unit .tins, .k-total { transition: none; }
+  .arrive { animation: none; }
   .chip.chip-in, .icon.jersey.pop, .rain-cover, .rain-cover.leaving, .rain-cover[data-cover], .rain-cover[data-cover] > * { animation: none !important; }
 }
 </style>

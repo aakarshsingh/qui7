@@ -1,6 +1,6 @@
 /**
- * A scorecard row's lamp. Off is a dark plate; on is bulb white, warming up
- * like a lamp; a hit turns gold. Lamps never say whose answer they hold.
+ * A scorecard row's lamp. Off is the slot's grey back; on is white,
+ * warming up like a bulb; a hit turns yellow. Lamps never say whose answer they hold.
  */
 import type { ComponentChildren } from 'preact';
 import { LAMP_WARM_MS } from '../shared/motion';
@@ -14,7 +14,7 @@ export function Lamp({
   children,
 }: {
   state: LampState;
-  /** Warm up (on) or turn gold (hit) when this state arrives live. */
+  /** Warm up (on) or turn yellow (hit) when this state arrives live. */
   animate?: boolean;
   delayMs?: number;
   children?: ComponentChildren;

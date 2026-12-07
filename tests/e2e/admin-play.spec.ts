@@ -19,6 +19,7 @@ import type { Command } from '../../src/shared/game/commands';
 import type { UnitInfo } from '../../src/shared/game/events';
 import { currentOver, type GameState } from '../../src/shared/game/reducer';
 import { nextAction } from '../../src/shared/game/scenes';
+import { runsText } from '../../src/shared/runs';
 import { runsFor } from '../../src/shared/scoring';
 import { batchBusyMs, CARD_BUSY_MS, FLIP_MS, ROLL_MAX_MS } from '../../src/shared/motion';
 import { OVERS, TEA_AFTER } from '../../src/shared/vocab';
@@ -671,7 +672,7 @@ async function checkReview(game: Page, state: () => GameState, n: number) {
   const card = game.locator(`[data-scene="review"][data-over="${n}"]`);
   await expect(card).toBeVisible();
   await expect(card.locator('.review-tag')).toHaveText('Review');
-  await expect(card).toContainText(`Over ${n} of ${OVERS}`);
+  await expect(card).toContainText(`Over ${n}`);
   const over = state().overs[n - 1]!;
   for (let rank = 1; rank <= 11; rank += 1) {
     await expect(card.locator(`.sc-row[data-rank="${rank}"] .sc-answer`)).toHaveText(answerOf(over.theme, rank));
@@ -683,7 +684,7 @@ async function checkReview(game: Page, state: () => GameState, n: number) {
     await expect(plate.locator('.unit-said')).toHaveText(call.text);
     await expect(plate.locator('.chip')).toHaveCount(1);
     const total = state().overs.slice(0, n).reduce((sum, o) => sum + runsFor(o.calls[name]!, { powerplay: o.powerplay }), 0);
-    await expect(plate.locator('.unit-runs .counter')).toHaveAttribute('aria-label', String(total));
+    await expect(plate.locator('.tins')).toHaveAttribute('aria-label', runsText(total, { plus: false }));
   }
   // Nothing from an over not played yet.
   const text = await game.locator('body').innerText();
@@ -779,7 +780,7 @@ test('Over review at the result, on a phone: any over, then Next goes back to th
   const longest = Object.keys(sample.questions).sort((a, b) => b.length - a.length)[0]!;
   const gap = await game.evaluate((theme) => {
     document.querySelector('.review .o-theme')!.textContent = theme;
-    return document.querySelector('.review-tag')!.getBoundingClientRect().left - document.querySelector('.review .o-pp')!.getBoundingClientRect().right;
+    return document.querySelector('.review .o-pp')!.getBoundingClientRect().left - document.querySelector('.review-tag')!.getBoundingClientRect().right;
   }, longest);
   expect(gap).toBeGreaterThan(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no sideways scroll').toBeLessThanOrEqual(390);
