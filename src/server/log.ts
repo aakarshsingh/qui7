@@ -3,9 +3,10 @@
  * Replaying it rebuilds the state; undo drops the last line.
  * Lives under data/runs/ (gitignored). Never logs to the console.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { GameEvent } from '../shared/game/events';
+import { replaceFile } from './files';
 
 export interface LogEntry {
   /** Server time the event was accepted. */
@@ -48,11 +49,7 @@ export class EventLog {
   /** Removes the last event, rewriting the file atomically. */
   dropLast(): LogEntry | undefined {
     const last = this.entries.pop();
-    if (last) {
-      const tmp = `${this.path}.tmp`;
-      writeFileSync(tmp, this.entries.map((e) => `${JSON.stringify(e)}\n`).join(''));
-      renameSync(tmp, this.path);
-    }
+    if (last) replaceFile(this.path, this.entries.map((e) => `${JSON.stringify(e)}\n`).join(''));
     return last;
   }
 }

@@ -127,7 +127,7 @@
 - Phase 8: the roster is a line per team plus one row to add or edit (team
   name, players as "Asha, Bilal"; no team name for a solo player). `saveEntry`
   takes names; players exist only through their teams. The roster and history live in `data/store/qui7.json` (lowdb 7
-  `LowSync` + `JSONFileSync`; not lowdb 8, which needs Node 26, and not
+  `LowSync`, written by `replaceFile` in `server/files`, which retries a rename Windows refuses; not lowdb 8, which needs Node 26, and not
   `JSONFileSyncPreset`, which goes in-memory under `NODE_ENV=test`). They stay
   outside the event log: roster edits are their own socket message, so Undo
   never touches them. History keeps player names, so past results outlive

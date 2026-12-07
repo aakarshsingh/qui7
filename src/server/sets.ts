@@ -5,9 +5,10 @@
  * An uploaded set (hosted, through admin) is checked by the same schema and
  * written to the data folder's tests/, under a plain file name.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { QuestionSetSchema, describeIssues, type QuestionSet } from '../shared/schema';
+import { replaceFile } from './files';
 
 export interface SetListing {
   id: string;
@@ -77,9 +78,6 @@ export function saveSet(dir: string, name: unknown, raw: unknown): SaveOutcome {
   const parsed = QuestionSetSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, problems: describeIssues(parsed.error.issues) };
   mkdirSync(dir, { recursive: true });
-  const path = join(dir, `${name}.json`);
-  const temp = `${path}.${process.pid}.tmp`;
-  writeFileSync(temp, `${JSON.stringify(raw, null, 2)}\n`);
-  renameSync(temp, path);
+  replaceFile(join(dir, `${name}.json`), `${JSON.stringify(raw, null, 2)}\n`);
   return { ok: true, id: `${basename(dir)}/${name}` };
 }

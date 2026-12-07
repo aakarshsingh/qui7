@@ -18,6 +18,7 @@ import { HistorySchema, RosterSchema, describeIssues, type Entry, type History, 
 import { seriesTable, type SeriesRow } from '../shared/scoring';
 import { alreadyPlayed, type Played, type SetSummary, type StoreView } from '../shared/views';
 import { UNIT_NAME_MAX } from '../shared/vocab';
+import { replaceFile } from './files';
 
 export type HistoryTest = History['tests'][number];
 export type Outcome = { ok: true } | { ok: false; reason: string };
@@ -52,7 +53,10 @@ export class Store {
     const file = join(dir, Store.FILE);
     try {
       // The file adapter itself: lowdb's preset swaps in memory when NODE_ENV is "test".
-      this.db = new LowSync<Data>(new JSONFileSync<Data>(file), { players: [], entries: [], tests: [] });
+      // Its own write gives up if Windows refuses the rename for a moment; ours tries again.
+      const adapter = new JSONFileSync<Data>(file);
+      const write = (data: Data) => replaceFile(file, JSON.stringify(data, null, 2));
+      this.db = new LowSync<Data>({ read: () => adapter.read(), write }, { players: [], entries: [], tests: [] });
       this.db.read();
     } catch (err) {
       throw new Error(`the store ${file} can't be read: ${err instanceof Error ? err.message : String(err)}`);
