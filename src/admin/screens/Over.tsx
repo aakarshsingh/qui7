@@ -1,12 +1,12 @@
 /**
- * Admin's over, and the Super Ball on the backup list. On the left, the key.
- * On the right, the turn: the strategic timeout's controls while the question
- * is up (Play, Bad light, end it); then the batting order with each locked
- * call and what it scores, the entry for the unit in, and Fix for a lock-in;
- * then the reveal steps, which Next walks through. Below, the runs: what the
- * game shows, and the true total. The clock counts on the server's time.
- * On a phone the turn comes first and the key below it; a tap on a key row
- * fills the entry, like a drag.
+ * Admin's over, and the Super Ball on the backup list, ordered by use (Phase
+ * 14D). First the turn: the strategic timeout's controls while the question is
+ * up (Play, Bad light, end it), then the entry for the unit in (or a Fix), then
+ * the reveal steps, which Next walks through. Under it the key. Then the
+ * lock-ins, each call with what it scores and Fix, and the runs. On a laptop
+ * those last two are a second column; on a phone they follow the key. While an
+ * entry is open the key runs in two columns straight under it (compact on a
+ * phone), so the entry and all 11 rows share one screen. The clock counts on the server's time.
  */
 import { useEffect, useState } from 'preact/hooks';
 import { serverNow } from '../../client/socket';
@@ -111,29 +111,30 @@ function Batting({
   );
 }
 
-function Runs({ view }: { view: AdminView }) {
-  const shown = new Map(view.shownStandings.map((s) => [s.name, s.runs]));
+/** Runs as the room sees them; while the card is being revealed, also what they come to once it's done (F7). */
+function Runs({ view, revealing }: { view: AdminView; revealing: boolean }) {
+  const after = new Map(view.standings.map((s) => [s.name, s.runs]));
   return (
     <section class="panel" aria-label="Runs">
       <h3>Runs</h3>
-      <table class="runs-table">
+      <table class={`runs-table ${revealing ? 'revealing' : ''}`}>
         <thead>
           <tr>
             <th />
             <th>Unit</th>
-            <th title="What the game shows now">On the game</th>
-            <th title="Including rows not yet turned">True</th>
+            <th>{revealing ? 'On screen' : 'Runs'}</th>
+            {revealing ? <th>After the reveal</th> : null}
             <th>Thalas</th>
             <th>DRS</th>
           </tr>
         </thead>
         <tbody>
-          {view.standings.map((s) => (
+          {view.shownStandings.map((s) => (
             <tr key={s.name}>
               <td class="pos">{s.position}</td>
               <td class="nm">{s.name}</td>
-              <td>{signed(shown.get(s.name) ?? 0)}</td>
-              <td class="true">{signed(s.runs)}</td>
+              <td class={revealing ? '' : 'true'}>{signed(s.runs)}</td>
+              {revealing ? <td class="true">{signed(after.get(s.name) ?? 0)}</td> : null}
               <td>
                 {Array.from({ length: s.thalas }, (_, i) => (
                   <JerseyIcon key={i} title="Thala" class="jersey" />
@@ -180,36 +181,17 @@ export function OverScreen({ view, press }: { view: AdminView; press: Press }) {
     return canCallDrs(earlier);
   };
 
+  const entryOpen = (fixing && fixCall) || (unitIn && (stage === 'answers' || stage === 'superBall'));
+  const revealing = stage === 'card' && (over!.revealed < XI || (hasWides(over!) && !over!.wides));
+
   return (
-    <main class="admin-main play">
-      <AnswerKey
-        title={title}
-        list={list}
-        calls={calls}
-        powerplay={powerplay}
-        revealed={sb ? (sb.revealed ? XI : 0) : over!.revealed}
-        onTap={tap}
-      />
-      <div class="side">
+    <main class={`admin-main play ${entryOpen ? 'entering' : ''}`}>
+      <div class="lead">
         <section class="panel turn" aria-label="The turn" data-stage={stage}>
-          <h2>
-            {stage === 'question'
-              ? 'The question is up'
-              : stage === 'answers'
-                ? 'The answers'
-                : stage === 'card'
-                  ? 'The card'
-                  : 'The Super Ball: one answer each'}
-          </h2>
+          {stage === 'answers' ? null : (
+            <h2>{stage === 'question' ? 'The question is up' : stage === 'card' ? 'The card' : 'The Super Ball: one answer each'}</h2>
+          )}
           {stage === 'question' ? <Clock view={view} press={press} /> : null}
-          <Batting
-            order={order}
-            calls={calls}
-            unitIn={stage === 'question' ? null : unitIn}
-            powerplay={powerplay}
-            canFix={canFix}
-            fix={(unit) => setFixing({ unit, was: JSON.stringify(calls[unit]) })}
-          />
           {fixing && fixCall ? (
             <AnswerEntry
               key={`fix-${fixing.unit}`}
@@ -252,7 +234,28 @@ export function OverScreen({ view, press }: { view: AdminView; press: Press }) {
           {stage === 'card' ? <p class="sub">Next takes each step; Enter works too.</p> : null}
           {sb && !unitIn ? <p class="sub">All in. Next reveals the backup list.</p> : null}
         </section>
-        <Runs view={view} />
+        <AnswerKey
+          title={title}
+          list={list}
+          calls={calls}
+          powerplay={powerplay}
+          revealed={sb ? (sb.revealed ? XI : 0) : over!.revealed}
+          onTap={tap}
+        />
+      </div>
+      <div class="side">
+        <section class="panel" aria-label="Lock-ins">
+          <h3>Lock-ins</h3>
+          <Batting
+            order={order}
+            calls={calls}
+            unitIn={stage === 'question' ? null : unitIn}
+            powerplay={powerplay}
+            canFix={canFix}
+            fix={(unit) => setFixing({ unit, was: JSON.stringify(calls[unit]) })}
+          />
+        </section>
+        <Runs view={view} revealing={revealing} />
       </div>
     </main>
   );

@@ -157,8 +157,8 @@
   split on a phone (Next, Undo and Bad light pinned at the bottom). On a mobile
   viewport an over-wide element widens the layout and zooms the page out, so
   `innerWidth` grows with it: check widths against the device's 390 px, not
-  `innerWidth`. A key-row click or tap fills the entry (13F; it was touch only).
-  Timeouts count with `serverNow()`, never `Date.now()`.
+  `innerWidth`. A key-row click or tap fills the entry; while one is open (`.play.entering`,
+  14D) the key is two columns. Timeouts count with `serverNow()`, never `Date.now()`.
 - Phase 12: question sets reach a hosted server through `POST /api/sets`
   (JSON `{ name, set }`, key in `x-qui7-admin-key`, up to 1 MB). It checks the
   method, then origin, key, content type, size, JSON and schema, and saves

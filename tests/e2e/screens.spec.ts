@@ -216,8 +216,23 @@ async function shoot(browser: Browser, name: string, server: RunningServer) {
   await phone.waitForTimeout(300);
   const width = await phone.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth));
   expect(width, `${name} (${scene}): admin fits the phone`).toBeLessThanOrEqual(390);
+  expect(await phone.locator('.control-bar .next').evaluate((b) => b.scrollWidth - b.clientWidth), `${name}: Next holds its words`).toBeLessThanOrEqual(1);
   await phone.screenshot({ path: join(SHOTS, `admin-${name}-390.png`), fullPage: true });
   await phone.close();
+  if (scene !== 'over' && scene !== 'superBall') return;
+  // The over screen on the laptop too (Phase 14D).
+  const laptop = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await laptop.goto(`${server.url}/admin/`);
+  await laptop.getByRole('button', { name: 'Unlock' }).click();
+  await laptop.getByRole('button', { name: 'No', exact: true }).click();
+  await expect(laptop.locator('.control-bar')).toBeVisible();
+  await laptop.waitForTimeout(300);
+  await laptop.screenshot({ path: join(SHOTS, `admin-${name}-1280.png`) });
+  if (await laptop.locator('.entry').count()) {
+    const last = await laptop.locator('.key-list[aria-label="The XI"]').evaluate((el) => el.getBoundingClientRect().bottom);
+    expect(last, `${name}: the entry and all 11 rows on one laptop screen`).toBeLessThanOrEqual(800);
+  }
+  await laptop.close();
 }
 
 for (const [name, script] of Object.entries(SCENES)) {

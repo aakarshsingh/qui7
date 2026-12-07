@@ -128,9 +128,10 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
 .runs-table .true { font-weight: 700; color: var(--gold); }
 .runs-table .jersey { width: 16px; height: 16px; vertical-align: -3px; }
 
-/* the over: the key on the left, the turn and the runs on the right */
+/* the over, by use (14D): the turn over the key on the left; the lock-ins and the runs on the right */
 .admin-main.play { grid-template-columns: minmax(420px, 1.2fr) minmax(380px, 1fr); align-items: start; }
-.play .side { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.play .lead, .play .side { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.play .runs-table td { white-space: nowrap; }
 @media (max-width: 900px) { .admin-main.play { grid-template-columns: 1fr; } }
 .key-head { display: flex; flex-direction: column; gap: 6px; }
 .key-meta { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
@@ -154,6 +155,16 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
 .key-row.called { border-color: var(--gold-dim); }
 .key-row.near { background: transparent; border-style: dashed; }
 .key-row.near .offer { font-weight: 400; font-size: 12px; color: var(--cream-faint); }
+/* while an entry is open: the rows straight under it, in two columns, and the question after them;
+   figures and fundas wait for the card, aliases and callers stay */
+.play.entering .lead { gap: 12px; }
+.play.entering .turn { padding: 0; border: 0; background: none; gap: 10px; }
+.play.entering .key { padding: 12px; gap: 12px; }
+.play.entering .key-head { order: 1; }
+.play.entering .key-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.play.entering .key-row { grid-template-columns: 22px minmax(0, 1fr) auto; align-content: center; padding: 5px 10px; }
+.play.entering .key-row .fig, .play.entering .key-row .funda { display: none; }
+.play.entering .key-row .aka { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .key-wides { margin: 0; font-size: 14px; color: var(--cream-dim); }
 
 .turn h2 { font-size: 17px; }
@@ -237,25 +248,43 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
   .control-bar .drive { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; align-items: stretch; gap: 8px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: var(--plate); border-top: 3px solid transparent; border-image: var(--ribbon) 3; }
   .control-bar .drive button { flex: none; padding-left: 10px; padding-right: 10px; }
   .control-bar .drive .next { flex: 1 1 auto; min-width: 0; white-space: normal; line-height: 1.2; }
+  /* Next only names the lock to make: smaller, and a 16-letter name stays inside it */
+  .control-bar .drive .next.waiting { font-size: 15px; overflow-wrap: anywhere; }
   .control-bar .strip-toggle { display: inline-flex; align-items: center; }
   .control-bar .strip:not(.open) .slot:not(.now), .control-bar .strip:not(.open) .tea { display: none; }
   .strip .slot { max-width: 100%; min-height: 32px; box-sizing: border-box; }
-  .admin-main { padding-bottom: 104px; }
+  /* room for the fixed bar, even with Next on two lines */
+  .admin-main { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
   .notice { bottom: 96px; }
 
   .admin button, .admin .link { min-height: 44px; }
   .admin input[type=text], .admin input:not([type]) { min-height: 44px; font-size: 16px; }
-  .choice, .team, .switch, .key-row, .bat-row, .suggestions li, .steps li { min-height: 44px; box-sizing: border-box; }
+  .choice, .team, .switch, .key-row, .bat-row, .suggestions li { min-height: 44px; box-sizing: border-box; }
   .team { flex-wrap: wrap; row-gap: 0; column-gap: 6px; }
   .team .nm { margin-right: auto; min-width: 0; font-size: 14px; letter-spacing: .04em; }
   .team .who { flex-basis: 100%; order: 1; }
   .add-row input, .admin .add-row input.team-name { flex: 1 1 0; min-width: 0; }
   .admin .add-row input.team-name { flex-basis: 100%; }
 
-  .admin-main.play .side { order: -1; }
   .key-row { grid-template-columns: 24px minmax(0, 1fr) auto 40px; padding: 8px; }
   .key-row .fig { white-space: normal; text-align: right; }
-  .bat-row { grid-template-columns: 18px minmax(0, 8em) minmax(0, 1fr) auto 30px auto; gap: 8px; }
+  /* while an entry is open, the key is a compact pad: rank, answer and runs; a called row is gold.
+     Aliases wait for the card too, and the lock-ins say who called what. */
+  .play.entering { padding-top: 10px; }
+  .play.entering .lead { gap: 10px; }
+  .play.entering .turn { gap: 8px; }
+  .play.entering .entry { padding: 10px 12px; gap: 6px; }
+  .play.entering .key { padding: 8px; gap: 10px; }
+  .play.entering .key-row { grid-template-columns: 18px minmax(0, 1fr) auto; gap: 0 6px; align-items: center; height: 44px; padding: 2px 7px; }
+  .play.entering .key-row .ans { font-size: 14px; line-height: 1.3; max-height: 2.6em; overflow: hidden; overflow-wrap: anywhere; }
+  .play.entering .key-row .aka, .play.entering .key-row .who { display: none; }
+  .play.entering .key-row.called { border-color: var(--gold); background: rgba(239, 183, 46, .14); }
+  /* a lock-in: the answer under the name, so both can be read */
+  .bat-row { grid-template-columns: 18px minmax(0, 1fr) auto 30px auto; gap: 0 8px; padding: 4px 10px; }
+  .bat-row > * { grid-row: 1 / 3; }
+  .bat-row .nm, .bat-row .said { grid-column: 2; }
+  .bat-row .nm { grid-row: 1; }
+  .bat-row .said { grid-row: 2; }
   .choice { flex-wrap: wrap; row-gap: 2px; }
   .choice .meta { flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; }
   .choice .nm { min-width: 0; overflow-wrap: anywhere; }
@@ -265,6 +294,8 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
   .runs-table td { white-space: nowrap; }
   /* the name takes what's left and is cut with an ellipsis */
   .runs-table td.nm { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; letter-spacing: 0; }
+  /* two run columns: the DRS column gives way to the names (the lock-ins show DRS) */
+  .runs-table.revealing th:last-child, .runs-table.revealing td:last-child { display: none; }
   .pp-pick .n { font-size: 32px; }
 }
 </style>

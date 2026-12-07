@@ -170,7 +170,14 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
   await openAdmin(page, server.url);
   const next = page.locator('.control-bar .next');
   const turn = page.getByRole('region', { name: 'The turn' });
+  const lockIns = page.getByRole('region', { name: 'Lock-ins' });
+  const runs = page.getByRole('region', { name: 'Runs' });
   const key = page.getByRole('region', { name: 'Answer key' });
+  /** A unit's runs before this over, as the Runs table writes them, plus `more`. */
+  const runsBefore = (name: string, more = 0) => {
+    const n = state().overs.slice(0, -1).reduce((sum, o) => sum + runsFor(o.calls[name]!, o), more);
+    return n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0';
+  };
 
   await test.step('the key: ranks 1–11 with figures, aliases and runs, then the near misses', async () => {
     await expect(key).toContainText(sample.questions[GEOGRAPHY].text);
@@ -259,6 +266,18 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
     await expect(game.locator('.crease')).toHaveCount(0);
   });
 
+  await test.step('ordered by use: the entry over the key on the left, lock-ins and runs on the right; one Runs column', async () => {
+    const at = async (l: typeof turn) => (await l.boundingBox())!;
+    const [entry, keyBox, locks, runsBox] = [await at(turn), await at(key), await at(lockIns), await at(runs)];
+    expect(entry.y).toBeLessThan(keyBox.y);
+    expect(keyBox.x).toBe(entry.x);
+    expect(locks.x).toBeGreaterThan(entry.x + entry.width);
+    expect(locks.y).toBeLessThan(runsBox.y);
+    await expect(runs.locator('th')).toHaveText(['', 'Unit', 'Runs', 'Thalas', 'DRS']);
+    // A locked call the room hasn't seen scored isn't in it yet.
+    await expect(runs.locator('tr', { hasText: first }).locator('td').nth(2)).toHaveText(runsBefore(first));
+  });
+
   await test.step('a click or a drag from the key fills the entry and folds the list', async () => {
     const entry = turn.getByRole('form', { name: `Answer for ${second}` });
     await key.locator('.key-row[data-rank="5"]').click();
@@ -287,14 +306,14 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
     await expect(game.locator('[data-stage="card"]')).toBeVisible({ timeout: CARD_BUSY_MS + 2_000 });
     expect(sent.slice(before), 'nothing between the last lock and the card').toEqual(['timeOut']);
     expect(runsFor(over().calls[third]!, over())).toBe(-2);
-    await expect(turn.locator(`.bat-row[data-unit="${third}"] .worth`)).toHaveText('−2');
+    await expect(lockIns.locator(`.bat-row[data-unit="${third}"] .worth`)).toHaveText('−2');
     await page.waitForTimeout(CARD_BUSY_MS);
   });
 
   await test.step('Fix with no change just closes; Clear empties the box', async () => {
     const fixes = () => sent.filter((c) => c === 'fixLock').length;
     const open = async () => {
-      await turn.locator(`.bat-row[data-unit="${second}"]`).getByRole('button', { name: 'Fix' }).click();
+      await lockIns.locator(`.bat-row[data-unit="${second}"]`).getByRole('button', { name: 'Fix' }).click();
       return turn.getByRole('form', { name: `Fix ${second}'s answer` });
     };
     let fix = await open();
@@ -313,7 +332,7 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
   });
 
   await test.step('a tap never selects a control\'s words; the answer box stays selectable', async () => {
-    await turn.locator(`.bat-row[data-unit="${second}"]`).getByRole('button', { name: 'Fix' }).click();
+    await lockIns.locator(`.bat-row[data-unit="${second}"]`).getByRole('button', { name: 'Fix' }).click();
     const fix = turn.getByRole('form', { name: `Fix ${second}'s answer` });
     const select = (css: string) =>
       page.locator(css).first().evaluate((el) => getComputedStyle(el).userSelect || getComputedStyle(el).webkitUserSelect);
@@ -327,7 +346,7 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
 
   await test.step('Fix changes the game text once', async () => {
     const snaps = await watchPlate(game, second);
-    await turn.locator(`.bat-row[data-unit="${second}"]`).getByRole('button', { name: 'Fix' }).click();
+    await lockIns.locator(`.bat-row[data-unit="${second}"]`).getByRole('button', { name: 'Fix' }).click();
     const fix = turn.getByRole('form', { name: `Fix ${second}'s answer` });
     await expect(fix.getByLabel('Answer')).toHaveValue(answerOf(GEOGRAPHY, 3));
     await fix.getByLabel('Answer').fill('Nobody on it');
@@ -348,6 +367,10 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
     const close = n === TEA_AFTER ? 'Take Tea' : n === OVERS ? 'To the result' : `Close over ${n}`;
     await expect(steps).toHaveText(['Reveal 1 to 7', 'Reveal 8 to 9', 'Reveal 10 to 11', 'Show the Wides', close]);
     await expect(steps.nth(0)).toHaveClass(/now/);
+    await expect(runs.locator('th')).toHaveText(['', 'Unit', 'On screen', 'After the reveal', 'Thalas', 'DRS']);
+    const out = runs.locator('tr', { hasText: third }).locator('td');
+    await expect(out.nth(2)).toHaveText(runsBefore(third));
+    await expect(out.nth(3)).toHaveText(runsBefore(third, -2));
     expect(over().lit, 'lit by itself, no Light up').toBe(true);
     await next.click();
     await expect.poll(() => over().revealed).toBe(7);
@@ -360,6 +383,15 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
     await expect.poll(() => over().revealed, { timeout: batchBusyMs(7) + 2_000 }).toBe(9);
     await expect(steps.nth(2)).toHaveClass(/now/);
     await expect(next).toHaveText('Reveal 10 to 11');
+    await page.waitForTimeout(batchBusyMs(2));
+    await next.click();
+    await expect.poll(() => over().revealed).toBe(11);
+    await page.waitForTimeout(batchBusyMs(2));
+    await next.click();
+    await expect.poll(() => over().wides).toBe(true);
+    // Fully revealed: the two agree, so one column again.
+    await expect(runs.locator('th')).toHaveText(['', 'Unit', 'Runs', 'Thalas', 'DRS']);
+    await expect(out.nth(2)).toHaveText(runsBefore(third, -2));
   });
 });
 

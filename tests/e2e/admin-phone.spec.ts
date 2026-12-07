@@ -219,6 +219,20 @@ test('an over on a phone: the turn first, tap to fill, Go locks, each stage fits
     expect(await minHeight(page, sel), sel).toBeGreaterThanOrEqual(44);
   }
 
+  // By use (Phase 14D): the entry, DRS, Lock, Timed out and all 11 key rows are on the first screenful, clear of the bars.
+  const hidden = () =>
+    page.evaluate(() => {
+      const top = document.querySelector('.control-bar')!.getBoundingClientRect().bottom;
+      const bottom = document.querySelector('.control-bar .drive')!.getBoundingClientRect().top;
+      const wanted = ['.entry input.answer', '.entry .switch', '.entry .primary', '.entry .danger', '.key-list[aria-label="The XI"] .key-row'];
+      const out = wanted.flatMap((q) => [...document.querySelectorAll(q)]).filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.top < top - 1 || r.bottom > bottom + 1;
+      });
+      return { scrolled: scrollY, count: wanted.flatMap((q) => [...document.querySelectorAll(q)]).length, out: out.map((el) => `${el.textContent} at ${Math.round(el.getBoundingClientRect().top)}`) };
+    });
+  expect(await hidden(), 'no scrolling in the answers stage').toEqual({ scrolled: 0, count: 15, out: [] });
+
   const first = currentOver(state())!.order[0]!;
   const third = sample.questions[theme].ranks[2].answer as string;
   // The placeholder says "tap" and fits the box.
@@ -241,11 +255,26 @@ test('an over on a phone: the turn first, tap to fill, Go locks, each stage fits
   await box.press('Enter');
   await expect.poll(() => currentOver(state())!.calls[first]).toMatchObject({ text: third, result: { kind: 'rank', rank: 3 } });
 
+  // The next unit in, with a row already called: still one screenful.
+  await expect(page.getByRole('form', { name: `Answer for ${currentOver(state())!.order[1]}` })).toBeVisible();
+  expect(await hidden(), 'the second unit in').toEqual({ scrolled: 0, count: 15, out: [] });
+  await expect(page.locator('.key-row[data-rank="3"]')).toHaveClass(/called/);
+
   // Stage 3: the card arrives by itself once every unit is in.
   for (const u of currentOver(state())!.order.slice(1)) send({ type: 'lockAnswer', unit: u, text: 'Nobody', rank: null, drs: false });
   await expect(page.locator('.turn[data-stage="card"]')).toBeVisible({ timeout: CARD_BUSY_MS + 5_000 });
   await expect(page.locator('.control-bar .next')).toHaveText(/^Reveal 1 to \d+$/); // the card lights up by itself
   await screenOk(page, 'the card');
+  // No entry now: the steps come first.
+  const steps = await page.locator('.steps').boundingBox();
+  expect(steps!.y, 'the steps before the key').toBeLessThan((await page.locator('.key').boundingBox())!.y);
+  // The page ends clear of the fixed bar (round 1, F5).
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  const foot = await page.evaluate(() => ({
+    last: Math.max(...[...document.querySelectorAll('.panel')].map((el) => el.getBoundingClientRect().bottom)),
+    bar: document.querySelector('.control-bar .drive')!.getBoundingClientRect().top,
+  }));
+  expect(foot.last, 'the last panel ends above the bar').toBeLessThanOrEqual(foot.bar);
 });
 
 test('Tea and the result fit a phone', async ({ page }) => {
