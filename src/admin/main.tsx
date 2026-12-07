@@ -35,7 +35,7 @@ import { TestSetup } from './screens/TestSetup';
 
 /** A refusal stays on screen this long. */
 const NOTICE_MS = 6_000;
-/** A press with no answer by now is let go, so the bar never stays dead (F6). */
+/** A press with no answer by now is let go, so the bar never stays dead. */
 const REPLY_MS = 4_000;
 
 const unlocked = signal(false);

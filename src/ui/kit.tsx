@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 /**
- * The scoreboard kit: every piece with a Replay button, for the Phase 5
- * check. Made-up names only.
+ * The scoreboard kit: every piece with a Replay button. Made-up
+ * names only.
  */
 import '../styles/tokens.css';
 import '../styles/game.css';
@@ -11,6 +11,7 @@ import type { ComponentChildren, Ref, RefObject } from 'preact';
 import { render } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { CARD_BEAT_MS, FLAP_SETTLE_MS, FLIP_MS, HANG_IN_MS, ROW_INTERVAL_MS } from '../shared/motion';
+import { runsText as fmt } from '../shared/runs';
 import { RUNS_TAIL, RUNS_TOP, STRATEGIC_TIMEOUT_S } from '../shared/vocab';
 import { Counter } from './Counter';
 import { BadLightIcon, BallIcon, BatIcon, JerseyIcon, LockIcon, PlayIcon } from './icons';
@@ -22,7 +23,6 @@ import { SplitFlap } from './SplitFlap';
 const UNITS = ['GULLIES', 'YORKERS', 'BOUNCER', 'SWEEPER'];
 const THEMES = ['Sports', 'Pop Culture', 'Geography', 'Words & Language', 'Food & Drink', 'History & Politics', 'Brands & Business'];
 const runsFor = (rank: number) => (rank <= 7 ? RUNS_TOP[rank - 1]! : RUNS_TAIL[rank - 8]!);
-const fmt = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
 
 /** Remounts its children on Replay, so mount animations run again. */
 function Section({ title, note, children, replay = true }: { title: string; note: string; children: ComponentChildren; replay?: boolean }) {
@@ -481,7 +481,7 @@ function Kit() {
     <main class="game kit">
       <hr class="ribbon" />
       <h1>QUI7 scoreboard kit</h1>
-      <p class="kit-note">Phase 5 check. Every piece has Replay. Names and data are made up.</p>
+      <p class="kit-note">Every piece has Replay. Names and data are made up.</p>
       <Section title="1 · Hung plates" note="Each row drops onto its hook, swings a little and settles. No bounce, no glow.">
         <HungPlates />
       </Section>
@@ -491,7 +491,7 @@ function Kit() {
       <Section title="3 · Runs counter" note="Rolls one run at a time, up or down, digit drums like a manual board." replay={false}>
         <Counters />
       </Section>
-      <Section title="4 · Lamps and hits" note="Light up warms rows 2, 5 and 9 red like bulbs, with no names. Reveal turns the hits gold." replay={false}>
+      <Section title="4 · Lamps and hits" note="Light up warms rows 2, 5 and 9 to a bulb white, with no names. Reveal turns the hits gold." replay={false}>
         <Lamps />
       </Section>
       <Section title="5 · Powerplay plates" note="At Tea the leaders pick 5, 6 or 7 blind; the pick turns gold, then all three turn over." replay={false}>

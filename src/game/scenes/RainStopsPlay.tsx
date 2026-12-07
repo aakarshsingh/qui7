@@ -1,10 +1,10 @@
 /**
- * The covers: one screen over the whole game, in three kinds (Phase 13C).
+ * The covers: one screen over the whole game, in three kinds.
  * - **Bad light**: the host's pause outside the strategic timeout. The covers
  *   are drawn across the ground, then the words.
  * - **Third umpire**: the page puts it up by itself for any undo, so the
  *   change happens under it and no revealed row ever un-flips in view.
- * - **Rain stops play**: the page lost the server (Phase 13B); it comes off
+ * - **Rain stops play**: the page lost the server; it comes off
  *   when the link is back.
  * `leaving` fades it away; `instant` puts it up at once.
  */

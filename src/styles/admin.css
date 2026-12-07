@@ -1,5 +1,9 @@
 /* The admin window: Lord's green, so it never looks like the claret game window. */
 
+/* In a layer, so each page's own head styles win, whatever order the files load in.
+   The whole file is inside it; left unindented. */
+@layer base {
+
 .admin {
   --field: var(--a-field);
   --field2: var(--a-field2);
@@ -9,7 +13,8 @@
   --plate-edge: var(--a-plate-edge);
   --cream: var(--a-cream);
   --cream-dim: var(--a-cream-dim);
-  --cream-faint: var(--a-cream-faint);
+  --cream-faint: #8fa092; /* 4.5:1 on every ground; the token is too dark for words */
+  --edge: #5f8f77; /* 3:1: the edge of a control; --line only divides */
   --ink: var(--a-ink);
   color: var(--cream);
   font-family: var(--text-font);
@@ -42,8 +47,10 @@
   font: 14px var(--plate-font);
   color: var(--cream);
   background: transparent;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 4px;
   padding: 8px 14px;
   cursor: pointer;
+}
+
 }

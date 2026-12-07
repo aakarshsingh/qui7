@@ -10,14 +10,14 @@
  * second press, so it can't be hit by accident. Beside the unit in, admin's
  * own count of their time at the crease.
  */
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { serverNow } from '../client/socket';
 import type { CommandType } from '../shared/game/commands';
 import { resultOf } from '../shared/game/reducer';
 import { fold, suggest, WIDE_OPTION, type Suggestion } from '../shared/match';
 import { runsFor } from '../shared/scoring';
 import { THALA_RANK, TOP_ORDER, XI } from '../shared/vocab';
-import { RANK_TYPE, signed, type KeyList } from './AnswerKey';
+import { RANK_TYPE, signed, TOUCH, type KeyList } from './AnswerKey';
 import type { Press } from './ControlBar';
 
 /** An armed Timed out stands down after this long. */
@@ -26,11 +26,10 @@ const ARM_MS = 4_000;
 /** Letters needed before the top suggestion is chosen by itself (an exact match needs fewer). */
 const PICK_FROM = 2;
 
-/** A touch screen taps the key; a laptop clicks or drags it. */
-const PLACEHOLDER =
-  typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
-    ? 'Type it, or tap the key'
-    : 'Type it, or click or drag from the key';
+const PLACEHOLDER = TOUCH ? 'Type it, or tap the key' : 'Type it, or click or drag from the key';
+
+/** The crease count stops at 59:59. */
+const CREASE_MAX_S = 59 * 60 + 59;
 
 const same = (a: Suggestion, b: Suggestion) =>
   a.kind === b.kind && (a.kind === 'wide' || a.rank === (b as Exclude<Suggestion, { kind: 'wide' }>).rank);
@@ -59,14 +58,14 @@ function worth(s: Suggestion, drs: boolean, powerplay: boolean): string {
   return `Rank ${s.rank}: ${saved}`;
 }
 
-/** Admin's count of the unit's time at the crease, m:ss on the server's clock. */
+/** Admin's count of the unit's time at the crease, m:ss on the server's clock, up to 59:59. */
 function Crease({ since }: { since: number }) {
   const [now, setNow] = useState(serverNow);
   useEffect(() => {
     const t = setInterval(() => setNow(serverNow()), 250);
     return () => clearInterval(t);
   }, []);
-  const s = Math.max(0, Math.floor((now - since) / 1000));
+  const s = Math.min(CREASE_MAX_S, Math.max(0, Math.floor((now - since) / 1000)));
   return (
     <span class="crease" title="Time at the crease: only you see this">
       {Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}
@@ -102,6 +101,9 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
   const [over, setOver] = useState(false);
   const box = useRef<HTMLInputElement>(null);
   const seenTap = useRef(tapped?.n);
+  /** Ties the suggestion list to the box, for screen readers. */
+  const listId = useId();
+  const optionId = (s: Suggestion) => `${listId}-${s.kind === 'wide' ? 'wide' : s.rank}`;
 
   useEffect(() => box.current?.focus(), []);
   useEffect(() => {
@@ -190,7 +192,12 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
         ref={box}
         class="answer"
         type="text"
+        role="combobox"
         aria-label="Answer"
+        aria-autocomplete="list"
+        aria-controls={listId}
+        aria-expanded={options.length > 0}
+        aria-activedescendant={options.length > 0 && selected ? optionId(selected) : undefined}
         placeholder={PLACEHOLDER}
         autocomplete="off"
         spellcheck={false}
@@ -207,10 +214,11 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
           }
         }}
       />
-      <ul class="suggestions" role="listbox" aria-label="Suggestions">
+      <ul id={listId} class="suggestions" role="listbox" aria-label="Suggestions">
         {options.map((s) => (
           <li
             key={s.kind === 'wide' ? 'wide' : s.rank}
+            id={optionId(s)}
             role="option"
             aria-selected={selected !== null && same(s, selected)}
             class={s.wide ? 'wide' : ''}

@@ -1,6 +1,6 @@
 /**
- * Admin's over, and the Super Ball on the backup list, ordered by use (Phase
- * 14D). First the turn: the strategic timeout's controls while the question is
+ * Admin's over, and the Super Ball on the backup list, ordered by use.
+ * First the turn: the strategic timeout's controls while the question is
  * up (Play, Bad light, end it), then the entry for the unit in (or a Fix), then
  * the reveal steps, which Next walks through. Under it the key. Then the
  * lock-ins, each call with what it scores and Fix, and the runs. On a laptop
@@ -23,7 +23,7 @@ import type { Press } from '../ControlBar';
 /**
  * The steps after the card is up, in order; Next names each one. The card
  * lights up by itself, so the list is this over's batches (to each called row,
- * the tail apart), the Wides only if there are any, then close (pivot 4).
+ * the tail apart), the Wides only if there are any, then close.
  */
 function steps(view: AdminView): { labels: string[]; at: number } | null {
   const over = view.overs.at(-1);
@@ -111,7 +111,7 @@ function Batting({
   );
 }
 
-/** Runs as the room sees them; while the card is being revealed, also what they come to once it's done (F7). */
+/** Runs as the room sees them; while the card is being revealed, also what they come to once it's done. */
 function Runs({ view, revealing }: { view: AdminView; revealing: boolean }) {
   const after = new Map(view.standings.map((s) => [s.name, s.runs]));
   return (

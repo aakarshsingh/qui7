@@ -111,7 +111,7 @@
   scaled to the window. Look at a morph frame by frame by pausing
   `document.getAnimations()`, not by eye.
 - Phase 6: the game page's layout CSS lives in `src/game/index.html`'s
-  head (styles before the first render), on a 1280×720 screen. The first view
+  head (styles before the first render), on a 1280×720 screen. `styles/*.css` sit in `@layer base`: any head rule beats them, however specific. The first view
   after a socket (re)connect is drawn still; only later views animate. Under
   `npm run dev` the page talks to port 7777, whose server must list Vite's
   origins in `extraOrigins` (`npm run demo:over` does; `serve` doesn't).

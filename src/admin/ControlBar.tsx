@@ -113,8 +113,8 @@ export function ControlBar({
 }) {
   const offline = status !== 'open';
   const ready = nextReady(view);
-  // Not connected: say so where the host is looking, not only with the small dot (F6).
-  // A press the server is holding through a roll: say it's taken (F10).
+  // Not connected: say so where the host is looking, not only with the small dot.
+  // A press the server is holding through a roll: say it's taken.
   const label = offline ? 'Reconnecting…' : view.held ? `${view.held} · on its way` : (view.next?.label ?? 'Nothing left to do');
   const why = offline ? 'Not connected to the server: reconnecting by itself' : undefined;
   const badLight = view.allowed.includes('timeoutPause') ? 'timeoutPause' : 'coversOn';

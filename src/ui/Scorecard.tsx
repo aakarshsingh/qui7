@@ -12,6 +12,7 @@
  * while the room watched, which hang in with their answer.
  */
 import { CARD_SETTLE_MS, LAMP_SPREAD, LAMP_WARM_MS } from '../shared/motion';
+import { runsText } from '../shared/runs';
 import type { RowView, WideView } from '../shared/views';
 import { POWERPLAY_FACTOR, TAIL, TOP_ORDER, WIDE_RUNS } from '../shared/vocab';
 import { Lamp } from './Lamp';
@@ -21,7 +22,7 @@ import { HANG_MS, Plate, type PlateTone } from './Plate';
 const FIRST_ROW_MS = 500;
 const ROW_STAGGER_MS = 70;
 
-export const runsText = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+export { runsText };
 
 const isTail = (rank: number) => (TAIL as readonly number[]).includes(rank);
 

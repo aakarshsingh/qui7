@@ -211,7 +211,7 @@ test('an over on a phone: the turn first, tap to fill, Go locks, each stage fits
 
   // Stage 2: the answers.
   await page.getByRole('button', { name: 'End the timeout' }).tap();
-  const box = page.getByRole('textbox', { name: 'Answer' });
+  const box = page.getByRole('combobox', { name: 'Answer' });
   await expect(box).toBeVisible();
   await screenOk(page, 'the answers');
   expect(await box.getAttribute('enterkeyhint')).toBe('go');
@@ -246,6 +246,7 @@ test('an over on a phone: the turn first, tap to fill, Go locks, each stage fits
   expect(hint.text).toMatch(/tap/);
   expect(hint.text).not.toMatch(/drag|click/);
   expect(hint.fits, `"${hint.text}" fits the box`).toBe(true);
+  await expect(page.locator('.key-head .sub')).toContainText('tap a row to fill the answer box');
 
   await page.locator('.key-row[data-rank="3"]').tap();
   await expect(box).toHaveValue(third);

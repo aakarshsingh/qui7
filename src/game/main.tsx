@@ -4,7 +4,7 @@
  * is drawn still, so a reload never replays motion. The screen is drawn at
  * 1280×720 and scaled to the window.
  *
- * Safety, the covers (Phase 13C): Bad light while the host calls it; the
+ * Safety, the covers: Bad light while the host calls it; the
  * Third umpire, put up by the page itself for an undo (the state number going
  * back) unless it only steps back a rules slide or an over's review, so the
  * change is drawn still under it and nothing un-flips in view;
@@ -67,7 +67,7 @@ function onView(v: GameView, isLive: boolean) {
   const back = isLive && lastSeq >= 0 && v.seq < lastSeq && v.scene !== 'setup';
   const from = lastScene;
   const review = v.review?.over.n ?? null;
-  // Stepping back a rules slide (Phase 14A), or on or off an over's review (Phase 14B), takes nothing back: no Third umpire.
+  // Stepping back a rules slide, or on or off an over's review, takes nothing back: no Third umpire.
   const sameScene = from === v.scene;
   const undo = back && !(sameScene && (v.scene === 'conditions' || review !== lastReview));
   lastSeq = v.seq;

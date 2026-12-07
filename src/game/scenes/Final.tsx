@@ -8,6 +8,7 @@
  * about series shows.
  */
 import { useRef } from 'preact/hooks';
+import { runsText } from '../../shared/runs';
 import type { GameView } from '../../shared/views';
 import { AnswersPanel } from '../../ui/AnswersPanel';
 import { JerseyIcon } from '../../ui/icons';
@@ -16,8 +17,6 @@ import { XI } from '../../shared/vocab';
 import { Header } from './SetOrder';
 
 type Result = NonNullable<GameView['result']>;
-
-const minus = (runs: number) => (runs < 0 ? `−${-runs}` : String(runs));
 
 /** The series table's own styles (the final's layout is in the page's head). */
 const SERIES_CSS = `
@@ -67,7 +66,7 @@ export function Final({ view }: { view: GameView }) {
                 <JerseyIcon key={i} title="Thala" />
               ))}
             </span>
-            <span class="tot">{minus(s.runs)}</span>
+            <span class="tot">{runsText(s.runs, { plus: false })}</span>
           </div>
         ))}
       </div>
@@ -89,7 +88,7 @@ export function Final({ view }: { view: GameView }) {
                 <span class="player">{r.player}</span>
                 <span class="teams">{r.teams.join(' · ')}</span>
               </span>
-              <span class="runs">{minus(r.runs)}</span>
+              <span class="runs">{runsText(r.runs, { plus: false })}</span>
               <span class="won" title="Tests won">
                 {r.won}
               </span>

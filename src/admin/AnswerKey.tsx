@@ -3,10 +3,11 @@
  * figures, aliases, runs on offer (doubled in the Powerplay) and who called
  * each one, then the near misses, which count as Wides. Rows already turned on
  * the game are marked. Any row can be dragged into the answer entry, or
- * clicked or tapped into it (13F: a mouse click fills it too).
+ * clicked or tapped into it.
  */
 import type { LockedCall } from '../shared/game/reducer';
 import { resultOf } from '../shared/game/reducer';
+import { runsText as signed } from '../shared/runs';
 import type { ListEntry } from '../shared/schema';
 import { runsFor } from '../shared/scoring';
 import { TOP_ORDER, XI } from '../shared/vocab';
@@ -14,8 +15,10 @@ import { TOP_ORDER, XI } from '../shared/vocab';
 /** What a drag from the key carries: the rank. */
 export const RANK_TYPE = 'application/x-qui7-rank';
 
-/** Runs as the host reads them: +3, −5, 0. */
-export const signed = (runs: number) => (runs > 0 ? `+${runs}` : runs < 0 ? `−${-runs}` : '0');
+export { signed };
+
+/** A touch screen taps the key; a laptop clicks or drags it. */
+export const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 export interface KeyList {
   text: string;
@@ -114,7 +117,7 @@ export function AnswerKey({
         </p>
         <p class="small">{list.smallPrint}</p>
         <span class="sub">
-          {list.measure} · click or drag a row into the answer box
+          {list.measure} · {TOUCH ? 'tap a row to fill the answer box' : 'click or drag a row into the answer box'}
         </span>
       </div>
       <ol class="key-list" aria-label="The XI">

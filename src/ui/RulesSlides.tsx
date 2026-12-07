@@ -1,5 +1,5 @@
 /**
- * The rules as six slides (Phase 14A): one source for the game's Playing
+ * The rules as six slides: one source for the game's Playing
  * conditions, stepped by the host's Next, and /rules, clicked through by
  * players before the night. Each slide is one picture built from the
  * scoreboard's own pieces and a line or two; with `animate` the pieces hang
@@ -11,6 +11,7 @@
  */
 import { Fragment, type ComponentChildren } from 'preact';
 import { RULE_SLIDES } from '../shared/game/scenes';
+import { runsText as runs } from '../shared/runs';
 import { POWERPLAY_FACTOR, RUNS_TAIL, RUNS_TOP, STRATEGIC_TIMEOUT_S, THALA_RANK, WIDE_RUNS } from '../shared/vocab';
 import { BallIcon, BatIcon, JerseyIcon, LockIcon } from './icons';
 import { HANG_MS } from './Plate';
@@ -116,8 +117,6 @@ const CSS = `
   .slide .sl-thala .icon.jersey { width: 64px; height: 64px; }
 }
 `;
-
-const runs = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
 
 /** The pieces of a slide hang in one after another, unless drawn still. */
 function hanger(animate: boolean) {

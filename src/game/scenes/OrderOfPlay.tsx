@@ -6,6 +6,7 @@
  */
 import { Fragment } from 'preact';
 import { battingOrder } from '../../shared/game/batting';
+import { runsText } from '../../shared/runs';
 import type { GameView } from '../../shared/views';
 import { OVERS, TEA_AFTER } from '../../shared/vocab';
 import { BatIcon, JerseyIcon, LockIcon } from '../../ui/icons';
@@ -54,7 +55,7 @@ export function OrderOfPlay({ view }: { view: GameView }) {
               ))}
               {s.name === firstIn ? <BatIcon class="bat" title="Bats first" /> : null}
             </span>
-            <span class="tot">{s.runs < 0 ? `−${-s.runs}` : s.runs}</span>
+            <span class="tot">{runsText(s.runs, { plus: false })}</span>
           </div>
         ))}
         {view.stillToPlay ? (

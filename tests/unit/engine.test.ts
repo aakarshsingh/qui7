@@ -533,7 +533,7 @@ describe('Over review (Phase 14B)', () => {
     d.send({ type: 'showReview', over: 1 });
     expect(d.state.scene).toBe('board');
     expect(d.state.review).toBe(1);
-    expect(nextAction(d.state)).toEqual({ command: 'closeReview', label: 'Back to the board' });
+    expect(nextAction(d.state)).toEqual({ command: 'closeReview', label: 'Back to the order of play' });
     expect(undoLabel(d.state)).toBe('Review over 1');
     // Read-only: nothing else moves while an over is on review.
     for (const body of [{ type: 'openOver' }, { type: 'showConditions' }] as Body[]) expect(d.try(body).ok, body.type).toBe(false);
@@ -541,7 +541,7 @@ describe('Over review (Phase 14B)', () => {
     expect(d.state.review).toBe(2);
     d.send({ type: 'closeReview' });
     expect(d.state.review).toBeNull();
-    expect(undoLabel(d.state)).toBe('Back to the board');
+    expect(undoLabel(d.state)).toBe('Back to the order of play');
     const { seq: _s, last: _l, ...after } = d.state;
     const { seq: _s0, last: _l0, ...was } = before;
     expect(after).toEqual(was);

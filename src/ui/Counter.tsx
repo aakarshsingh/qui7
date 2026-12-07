@@ -50,7 +50,7 @@ export function Counter({ value, animate = false, minDigits = 1 }: { value: numb
   const digits = String(Math.abs(shown)).padStart(minDigits, '0').split('').map(Number);
   return (
     <span class="counter" aria-label={String(value)}>
-      <span class="sign">{shown < 0 ? '−' : shown > 0 ? '' : ''}</span>
+      <span class="sign">{shown < 0 ? '−' : ''}</span>
       {digits.map((d, i) => (
         <Drum key={digits.length - i} digit={d} stepMs={stepMs} />
       ))}

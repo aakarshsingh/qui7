@@ -8,7 +8,7 @@
  * refused it, so the link stops and says so instead of retrying. Each view
  * carries the server's time, kept as an offset for `serverNow()`.
  *
- * Link health (F6, F20): a phone can leave a socket hanging after it wakes,
+ * Link health: a phone can leave a socket hanging after it wakes,
  * neither open nor closed, or open but dead. So a connect attempt gets a few
  * seconds; an open link pings the server and is dropped when it goes quiet;
  * and the page checks the link at once when it is shown again, comes back

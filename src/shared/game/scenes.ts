@@ -18,7 +18,7 @@ export type { Scene };
 
 /** Scenes an over can be reviewed from, and how Next and Undo name the way back (Phase 14B). */
 const REVIEW_BACK: Partial<Record<Scene, string>> = {
-  board: 'Back to the board',
+  board: 'Back to the order of play',
   tea: 'Back to Tea',
   final: 'Back to the result',
 };

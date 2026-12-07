@@ -5,7 +5,7 @@
  * plates stand in a column in batting order; in stage 3 the same plates
  * slide right and become the scoreboard. During the reveal each plate gets a
  * runs chip, labelled "This over" (a DRS save shows its cost struck through,
- * then 0), its "Total" rolls (Phase 14C), and the panel re-sorts by runs (the
+ * then 0), its "Total" rolls, and the panel re-sorts by runs (the
  * caller passes the order), sliding the plates to their new places.
  * With `hang`, plates hang in one by one; with `live`, changes move.
  */
@@ -28,7 +28,7 @@ const LONG_NAME = 12;
 export interface Chip {
   key: string;
   runs: number;
-  /** DRS saved this call: what it would have cost, shown struck through before the 0 (F4). */
+  /** DRS saved this call: what it would have cost, shown struck through before the 0. */
   cost?: number;
 }
 

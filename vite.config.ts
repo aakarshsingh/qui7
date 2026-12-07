@@ -19,21 +19,6 @@ const pages = Object.fromEntries(
     .filter(([, file]) => existsSync(file)),
 );
 
-/**
- * The rules page is plain HTML with its own styles; this gives it the
- * bundled fonts (via the shared tokens) without editing the page.
- */
-const rulesFonts = (): Plugin => ({
-  name: 'qui7-rules-fonts',
-  transformIndexHtml: {
-    order: 'pre',
-    handler(html, ctx) {
-      if (!ctx.filename.replace(/\\/g, '/').endsWith('/rules/index.html')) return html;
-      return html.replace('</head>', '<link rel="stylesheet" href="/styles/tokens.css">\n</head>');
-    },
-  },
-});
-
 /** Prints the kit page's address when the dev server starts. */
 const kitUrl = (): Plugin => ({
   name: 'qui7-kit-url',
@@ -47,7 +32,7 @@ const kitUrl = (): Plugin => ({
 
 export default defineConfig({
   root,
-  plugins: [preact(), rulesFonts(), kitUrl()],
+  plugins: [preact(), kitUrl()],
   server: { host: '127.0.0.1', strictPort: false },
   build: {
     outDir: resolve(here, 'dist'),

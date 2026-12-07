@@ -143,7 +143,7 @@ if (mode === 'over') {
   const order = currentOver(session.state)!.order;
   const plan: Record<number, { c: Call; drs?: boolean }> = { 0: { c: 2, drs: true }, 1: { c: null }, 2: { c: 'out' }, 3: { c: 9 } };
   await lockIns((unit) => plan[order.indexOf(unit)] ?? { c: 1 });
-  process.stdout.write('\n\nAll answers in. Admin\'s Next would now read "Light up". Enter or Ctrl+C to stop.');
+  process.stdout.write('\n\nAll answers in, and the called rows light up by themselves. Admin\'s Next reads "' + nextAction(session.state)!.label + '". Enter or Ctrl+C to stop.');
   await enter();
   stop();
 }
@@ -158,7 +158,7 @@ const PLAN: Record<string, Call[]> = {
 /** One DRS each, at most: BOUNCER in over 4 (rank 10 → 0), SWEEPER in over 6 (rank 9 → 0). */
 const DRS: Record<string, number> = { BOUNCER: 4, SWEEPER: 6 };
 
-await step('Playing conditions: the rules card, the same text as /rules.', () => send({ type: 'showConditions' }));
+await step('Playing conditions: the first of the six rules slides, the same as /rules.', () => send({ type: 'showConditions' }));
 await step('Back to the order of play.', () => send({ type: 'hideConditions' }));
 
 for (let n = 1; n <= 7; n += 1) {
@@ -191,7 +191,7 @@ for (let n = 1; n <= 7; n += 1) {
     }
   }
   if (nextAction(session.state)?.command === 'showWides') {
-    await step('Show the Wides: the off-list answers, −2 each.', () => send({ type: 'showWides' }));
+    await step('Show the Wides: the off-list answers.', () => send({ type: 'showWides' }));
   }
   await step(n === 4 ? 'Take Tea.' : n === 7 ? 'To the result.' : `Close over ${n}.`, () => send({ type: 'closeOver' }));
 }

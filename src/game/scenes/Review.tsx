@@ -1,5 +1,5 @@
 /**
- * Over review (Phase 14B): a closed over's card back on the game for a debate,
+ * Over review: a closed over's card back on the game for a debate,
  * as it ended: every row turned, the Wides, each team's plate with that over's
  * runs and its total as it stood. It is the over's own card, drawn still, with
  * a "Review" tag, so the two can't drift apart.

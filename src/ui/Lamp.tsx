@@ -1,6 +1,6 @@
 /**
- * A scorecard row's lamp. Off is a dark plate; on is red, warming up like a
- * bulb; a hit turns gold. Lamps never say whose answer they hold.
+ * A scorecard row's lamp. Off is a dark plate; on is bulb white, warming up
+ * like a lamp; a hit turns gold. Lamps never say whose answer they hold.
  */
 import type { ComponentChildren } from 'preact';
 import { LAMP_WARM_MS } from '../shared/motion';

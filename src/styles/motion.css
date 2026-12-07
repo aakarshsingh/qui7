@@ -6,6 +6,10 @@
  * fallbacks only.
  */
 
+/* In a layer, so each page's own head styles win, whatever order the files load in.
+   The whole file is inside it; left unindented. */
+@layer base {
+
 /* A hung plate: dropped onto its hook, a small swing, then still. Swings from the top. */
 @keyframes hang {
   0% {
@@ -32,7 +36,7 @@
   animation-delay: var(--delay, 0ms);
 }
 
-/* A bulb warming up: from cold filament to full red, a touch uneven, no halo. */
+/* A bulb warming up: from cold filament to full white, a touch uneven, no halo. */
 @keyframes warm {
   0% {
     filter: brightness(0.25) saturate(0.6);
@@ -136,4 +140,6 @@
   .timeout-fill {
     transition: none;
   }
+}
+
 }

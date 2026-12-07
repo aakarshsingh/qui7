@@ -94,7 +94,7 @@ function useShownStage(stage: OverStage, live: boolean) {
   return { shown, flash, entered: entered.current };
 }
 
-/** When each row turns, from the first row after `from` to `to`: one per interval, no holds (pivot 4). */
+/** When each row turns, from the first row after `from` to `to`: one per interval, no holds. */
 export function flipTimes(from: number, to: number): [rank: number, atMs: number][] {
   return Array.from({ length: Math.max(0, to - from) }, (_, i) => [from + 1 + i, i * ROW_INTERVAL_MS]);
 }

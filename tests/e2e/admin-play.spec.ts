@@ -29,6 +29,8 @@ type Send = (body: Body) => void;
 const SAMPLE_DIR = resolve('data/sample');
 const SET_ID = 'sample/test-sample';
 const sample = JSON.parse(readFileSync(join(SAMPLE_DIR, 'test-sample.json'), 'utf8'));
+/** The set's public text (questions, figures, fundas); an answer inside it can't be told apart by a scan. */
+const PUBLIC_TEXT = JSON.stringify(sample, (k, v) => (k === 'answer' || k === 'aliases' ? undefined : v));
 const GEOGRAPHY = 'SAMPLE Geography';
 const answerOf = (theme: string, rank: number): string => sample.questions[theme].ranks[rank - 1].answer;
 
@@ -103,6 +105,47 @@ async function openAdmin(page: Page, url: string) {
   await page.getByRole('button', { name: 'Unlock' }).click();
   await page.getByRole('button', { name: 'No', exact: true }).click();
   await expect(page.locator('.control-bar')).toBeVisible();
+}
+
+/**
+ * The contrast of every visible match: its words (or, with `edge`, its border) against
+ * what is painted behind it, opacity included. A gradient counts as its first colour.
+ */
+async function contrast(page: Page, selector: string, edge = false): Promise<{ what: string; ratio: number }[]> {
+  return page.locator(selector).evaluateAll((els, edge) => {
+    type Rgba = [number, number, number, number];
+    const parse = (c: string): Rgba => {
+      const [r = 0, g = 0, b = 0, a = 1] = (c.match(/rgba?\([^)]*\)/)?.[0] ?? 'rgba(0,0,0,0)').match(/[\d.]+/g)!.map(Number);
+      return [r, g, b, a];
+    };
+    const mix = (top: Rgba, under: Rgba, alpha = top[3]): Rgba => [0, 1, 2].map((i) => top[i]! * alpha + under[i]! * (1 - alpha)).concat(1) as Rgba;
+    const behind = (el: Element | null): Rgba => {
+      if (!el) return [0, 0, 0, 1];
+      const s = getComputedStyle(el);
+      const image = s.backgroundImage.startsWith('linear-gradient') ? parse(s.backgroundImage) : ([0, 0, 0, 0] as Rgba);
+      return mix(image, mix(parse(s.backgroundColor), behind(el.parentElement)));
+    };
+    const light = ([r, g, b]: Rgba) => {
+      const [x, y, z] = [r, g, b].map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+      return 0.2126 * x + 0.7152 * y + 0.0722 * z;
+    };
+    return els
+      .filter((el) => el.getClientRects().length > 0)
+      .map((el) => {
+        let opacity = 1;
+        for (let e: Element | null = el; e; e = e.parentElement) opacity *= Number(getComputedStyle(e).opacity);
+        const ground = behind(edge ? el.parentElement : el);
+        const ink = parse(edge ? getComputedStyle(el).borderTopColor : getComputedStyle(el).color);
+        const [hi, lo] = [light(mix(ink, ground, ink[3] * opacity)), light(ground)].sort((a, b) => b - a) as [number, number];
+        return { what: `${el.className}: ${el.textContent}`, ratio: (hi + 0.05) / (lo + 0.05) };
+      });
+  }, edge);
+}
+
+async function expectContrast(page: Page, selector: string, least: number, edge = false) {
+  const all = await contrast(page, selector, edge);
+  expect(all.length, `${selector} is on the page`).toBeGreaterThan(0);
+  expect(all.filter((c) => c.ratio < least), `${selector}: at least ${least}:1`).toEqual([]);
 }
 
 /** Command types admin sends from now on. */
@@ -185,6 +228,7 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
     await expect(key.locator('.key-row.near')).toHaveCount(sample.questions[GEOGRAPHY].nearMisses.length);
     await expect(key.locator('.key-row[data-rank="9"] .ans')).toHaveText(answerOf(GEOGRAPHY, 9));
     await expect(key.locator('.key-row[data-rank="1"] .offer')).toHaveText('+1');
+    await expect(key.locator('.key-head .sub')).toContainText('click or drag a row into the answer box');
     await expect(key.locator('.key-row[data-rank="9"] .offer')).toHaveText('−5');
   });
 
@@ -223,10 +267,15 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
     await expect(top).toContainText(answerOf(GEOGRAPHY, 9));
     await expect(top).toHaveAttribute('aria-selected', 'true');
     await expect(entry.getByRole('option').last()).toHaveText('Not on the list (Wide)');
+    // The list belongs to the box, for a screen reader too.
+    await expect(box).toHaveAttribute('aria-expanded', 'true');
+    expect(await box.getAttribute('aria-controls')).toBe(await entry.getByRole('listbox').getAttribute('id'));
+    expect(await box.getAttribute('aria-activedescendant')).toBe(await top.getAttribute('id'));
     await expect(entry.locator('.will-score')).toContainText('−5');
     // Picking folds the list away; the note already says the rank and runs. Typing opens it again.
     await top.click();
     await expect(entry.getByRole('option')).toHaveCount(0);
+    await expect(box).toHaveAttribute('aria-expanded', 'false');
     await expect(box).toHaveValue(answerOf(GEOGRAPHY, 9));
     await expect(entry.locator('.will-score')).toContainText('Rank 9');
     await entry.getByLabel('DRS').check();
@@ -395,6 +444,85 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
   });
 });
 
+test('colours: Timed out is red; faint words, played overs, control edges and the refused key can be read', async ({ page, context }) => {
+  const { server, state } = await serve((send, state) => {
+    setUp(send, TWO);
+    playOver(send, state, 1);
+    send({ type: 'openOver' });
+    send({ type: 'timeoutEnd' });
+  });
+  await openAdmin(page, server.url);
+  // The page's own rules win over the shared ones.
+  const red = await page.getByRole('button', { name: 'Timed out' }).evaluate((b) => ({ words: getComputedStyle(b).color, edge: getComputedStyle(b).borderTopColor }));
+  expect(red).toEqual({ words: 'rgb(255, 179, 179)', edge: 'rgb(224, 96, 108)' });
+  await expectContrast(page, '.strip .slot.played span, .strip .slot.played b, .strip .tea', 4.5);
+  await expectContrast(page, '.key-row .rk, .key-row.near .offer, .key-head .sub, .runs-table th, .runs-table .pos, .crease', 4.5);
+  await expectContrast(page, '.entry input.answer, .admin .secondary', 3, true);
+  // The hint in the box is the same faint colour.
+  const faint = await page.locator('.key-head .sub').evaluate((el) => getComputedStyle(el).color);
+  expect(await page.locator('.entry input.answer').evaluate((el) => getComputedStyle(el, '::placeholder').color)).toBe(faint);
+  // This turn began a day ago: the crease count stops at 59:59.
+  await expect(page.locator('.crease')).toHaveText('59:59');
+  // The steps still to come, on the card.
+  for (const u of currentOver(state())!.order) {
+    const outcome = server.session.command({ type: 'lockAnswer', unit: u, text: 'Nobody', rank: null, drs: false, seq: state().seq }, 'admin');
+    expect(outcome.ok).toBe(true);
+  }
+  await expect(page.locator('.steps li').first()).toBeVisible();
+  await expectContrast(page, '.steps li', 4.5);
+
+  // The game's faint words too.
+  const game = await context.newPage();
+  await game.goto(`${server.url}/game/`);
+  await expect(game.locator('[data-stage="card"]')).toBeVisible();
+  await expectContrast(game, '.sc-rank, .q-source, .sc-wides-k', 4.5);
+
+  // A keyed server refuses a wrong key, and says so legibly.
+  const keyedData = mkdtempSync(join(tmpdir(), 'qui7-data-'));
+  dirs.push(keyedData);
+  const keyed = await startServer({ port: 0, dataDir: keyedData, staticRoot: out, setDirs: [SAMPLE_DIR], adminKey: 'a-key-for-this-test' });
+  servers.push(keyed);
+  await page.goto(`${keyed.url}/admin/`);
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await page.getByRole('button', { name: 'No', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Admin key' }).fill('wrong');
+  await page.getByRole('textbox', { name: 'Admin key' }).press('Enter');
+  await expect(page.locator('.refused')).toBeVisible();
+  await expectContrast(page, '.lock-screen .refused, .lock-screen .hint', 4.5);
+  await expectContrast(page, '.lock-screen input', 3, true);
+});
+
+test('the entry and all 11 rows fit a laptop, even with an alias on every row and three rows called', async ({ page }) => {
+  const SPORTS = 'SAMPLE Sports';
+  expect(sample.questions[SPORTS].ranks.every((r: { aliases: string[] }) => r.aliases.length > 0)).toBe(true);
+  const { server } = await serve((send, state) => {
+    setUp(send, [...THREE, unit('SILLYMIDOFFSIDES', ['Esha'])]);
+    const at = state().order!.overs.indexOf(SPORTS) + 1;
+    for (let n = 1; n < at; n += 1) {
+      if (n === TEA_AFTER + 1) takeTea(send, state, at === 5 ? 6 : 5);
+      playOver(send, state, 1);
+    }
+    if (at === TEA_AFTER + 1) takeTea(send, state, 6);
+    send({ type: 'openOver' });
+    send({ type: 'timeoutEnd' });
+    // Three calls on three lines of the two-column key.
+    for (const [i, u] of currentOver(state())!.order.slice(0, 3).entries()) {
+      const rank = [1, 5, 9][i]!;
+      send({ type: 'lockAnswer', unit: u, text: answerOf(SPORTS, rank), rank, drs: true });
+    }
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openAdmin(page, server.url);
+  await page.evaluate(() => document.fonts.ready);
+  const key = page.locator('.key-list[aria-label="The XI"]');
+  expect(await key.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(800);
+  // A called row says who has it in the alias's place; the alias still finds it.
+  await expect(key.locator('.key-row.called .caller:visible')).toHaveCount(3);
+  await expect(key.locator('.key-row .aka:visible')).toHaveCount(8);
+  await page.locator('.entry input.answer').fill(sample.questions[SPORTS].ranks[0].aliases[0]);
+  await expect(page.getByRole('option').first()).toContainText(answerOf(SPORTS, 1));
+});
+
 test('a team that has used its DRS sees "DRS used" in words', async ({ page }) => {
   const { server, state } = await serve((send, state) => {
     setUp(send, TWO);
@@ -560,7 +688,8 @@ async function checkReview(game: Page, state: () => GameState, n: number) {
   // Nothing from an over not played yet.
   const text = await game.locator('body').innerText();
   for (const theme of Object.keys(sample.questions).filter((t) => !state().overs.some((o) => o.theme === t))) {
-    expect(text).not.toContain(answerOf(theme, 1));
+    const hidden = [...sample.questions[theme].ranks, ...sample.questions[theme].nearMisses].map((r) => r.answer as string);
+    expect(hidden.filter((a) => !PUBLIC_TEXT.includes(a) && text.includes(a)), `${theme} is not played yet`).toEqual([]);
   }
 }
 
@@ -615,7 +744,7 @@ test('Over review: from the board, and at Tea mid-pick; it switches, Undo steps 
   await row.locator('[data-over="1"]').click();
   await expect.poll(() => state().review).toBe(1);
   await checkReview(game, state, 1);
-  await expect(next).toHaveText('Back to the board');
+  await expect(next).toHaveText('Back to the order of play');
   await next.click();
   await expect.poll(() => state().review).toBeNull();
   await expect(next).toHaveText('Start over 5');

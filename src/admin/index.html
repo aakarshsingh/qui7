@@ -15,8 +15,9 @@ body { min-height: 100vh; }
 .admin button:disabled { opacity: .45; cursor: default; }
 .admin input[type=text], .admin input:not([type]) {
   font: 15px var(--text-font); color: var(--cream); background: var(--plate);
-  border: 1px solid var(--line); border-radius: 4px; padding: 7px 10px; box-sizing: border-box;
+  border: 1px solid var(--edge); border-radius: 4px; padding: 7px 10px; box-sizing: border-box;
 }
+.admin input::placeholder { color: var(--cream-faint); opacity: 1; }
 .admin input:focus-visible, .admin button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .admin h1, .admin h2, .admin h3 { font-family: var(--plate-font); font-weight: 700; margin: 0; }
 .admin .wm { font: 700 15px var(--plate-font); letter-spacing: .2em; }
@@ -32,10 +33,10 @@ body { min-height: 100vh; }
 .lock-screen .choices { display: flex; gap: 12px; }
 .lock-screen .choices button { min-width: 96px; }
 .lock-screen .hint { font-size: 13px; color: var(--cream-faint); }
-.lock-screen .refused { color: var(--red); font-weight: 600; }
+.lock-screen .refused { color: #ff9c9c; font-weight: 600; }
 /* A tap or long-press on a control never selects its words (Android's dictionary sheet covered Next). Typing boxes stay selectable. */
 /* Undo names what it will undo on a small second line, cut short so it never crowds Next. */
-.control-bar .undo { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.15; }
+.control-bar .undo { display: inline-flex; flex-direction: column; align-items: center; }
 .control-bar .undo-what { display: block; max-width: 9.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .72em; opacity: .8; }
 button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggestions, .pp-picks, .entry-foot, .entry-actions { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 
@@ -50,7 +51,7 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
 .strip .slot b { font-weight: 700; color: var(--cream-faint); }
 .strip .slot span { overflow: hidden; text-overflow: ellipsis; }
 .strip .slot svg { width: 13px; height: 13px; flex: none; color: var(--gold-dim); }
-.strip .slot.played { opacity: .5; }
+.strip .slot.played { color: var(--cream-faint); border-color: var(--plate-edge); }
 .strip .slot.now { border-color: var(--gold); color: var(--cream); }
 .strip .slot.now b { color: var(--gold); }
 .strip .slot.pick { border-color: var(--gold); border-style: dashed; }
@@ -85,7 +86,7 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
 .panel .sub { font-size: 13px; color: var(--cream-faint); }
 .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .row input[type=text], .row input:not([type]) { flex: 1; min-width: 120px; }
-.choice { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.choice { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 4px; cursor: pointer; }
 .choice:has(input:checked) { border-color: var(--gold); background: rgba(239, 183, 46, .07); }
 .choice:has(input:disabled) { opacity: .5; cursor: default; }
 .choice input { accent-color: var(--gold); width: 16px; height: 16px; margin: 0; }
@@ -118,7 +119,7 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
 
 /* a primary button on the screen (Next keeps the big one) */
 .admin .primary { font: 700 15px var(--plate-font); letter-spacing: .03em; color: var(--ink); background: linear-gradient(var(--gold-light), var(--gold-deep)); border: 1px solid var(--gold-edge); border-radius: 4px; padding: 8px 16px; cursor: pointer; }
-.admin .danger { border-color: var(--red-edge); color: #ffb3b3; }
+.admin .danger { border-color: #e0606c; color: #ffb3b3; }
 .admin .danger.armed { background: var(--red-deep); color: #fff; }
 .runs-table { width: 100%; border-collapse: collapse; font: 14px var(--plate-font); }
 .runs-table th { font: 11px var(--plate-font); letter-spacing: .12em; text-transform: uppercase; color: var(--cream-faint); text-align: left; padding: 0 8px 6px 0; }
@@ -128,7 +129,7 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
 .runs-table .true { font-weight: 700; color: var(--gold); }
 .runs-table .jersey { width: 16px; height: 16px; vertical-align: -3px; }
 
-/* the over, by use (14D): the turn over the key on the left; the lock-ins and the runs on the right */
+/* the over, by use: the turn over the key on the left; the lock-ins and the runs on the right */
 .admin-main.play { grid-template-columns: minmax(420px, 1.2fr) minmax(380px, 1fr); align-items: start; }
 .play .lead, .play .side { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 .play .runs-table td { white-space: nowrap; }
@@ -156,7 +157,8 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
 .key-row.near { background: transparent; border-style: dashed; }
 .key-row.near .offer { font-weight: 400; font-size: 12px; color: var(--cream-faint); }
 /* while an entry is open: the rows straight under it, in two columns, and the question after them;
-   figures and fundas wait for the card, aliases and callers stay */
+   figures and fundas wait for the card. A row has one line under its answer at most: its aliases,
+   or who called it, so all 11 fit a laptop screen */
 .play.entering .lead { gap: 12px; }
 .play.entering .turn { padding: 0; border: 0; background: none; gap: 10px; }
 .play.entering .key { padding: 12px; gap: 12px; }
@@ -165,6 +167,7 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
 .play.entering .key-row { grid-template-columns: 22px minmax(0, 1fr) auto; align-content: center; padding: 5px 10px; }
 .play.entering .key-row .fig, .play.entering .key-row .funda { display: none; }
 .play.entering .key-row .aka { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.play.entering .key-row.called .aka { display: none; }
 .key-wides { margin: 0; font-size: 14px; color: var(--cream-dim); }
 
 .turn h2 { font-size: 17px; }
@@ -215,7 +218,7 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
 .leaders { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .leaders p { margin: 0; font: 17px var(--plate-font); }
 .pp-picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.admin .pp-pick { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--plate); color: var(--cream); cursor: pointer; }
+.admin .pp-pick { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 10px; border: 1px solid var(--edge); border-radius: 6px; background: var(--plate); color: var(--cream); cursor: pointer; }
 .pp-pick .n { font: 700 40px/1 var(--plate-font); }
 .pp-pick .theme { display: flex; align-items: center; gap: 5px; font: 13px var(--text-font); color: var(--cream-dim); text-align: center; }
 .pp-pick .theme svg { width: 13px; height: 13px; flex: none; color: var(--gold-dim); }

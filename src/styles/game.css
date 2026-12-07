@@ -1,5 +1,9 @@
 /* The game window: laid out for 16:9 at 1920×1080, readable in a 1280×720 Zoom share. */
 
+/* In a layer, so each page's own head styles win, whatever order the files load in.
+   The whole file is inside it; left unindented. */
+@layer base {
+
 .game {
   --field: var(--g-field);
   --field2: var(--g-field2);
@@ -10,7 +14,7 @@
   --done: var(--g-done);
   --cream: var(--g-cream);
   --cream-dim: var(--g-cream-dim);
-  --cream-faint: var(--g-cream-faint);
+  --cream-faint: #a88d88; /* 4.5:1 on every ground; the token is too dark for words */
   --ink: var(--g-ink);
   color: var(--cream);
   font-family: var(--text-font);
@@ -69,7 +73,7 @@
   background: linear-gradient(var(--red), var(--red-deep));
   border-color: var(--red-edge);
 }
-/* a lamp on the card (pivot 4): a bulb white, clear of the tail's red and the hit's gold,
+/* a lamp on the card: a bulb white, clear of the tail's red and the hit's gold,
    so a lamp turning gold still reads as a hit. (A called tail row keeps the red `.lit` above.) */
 .plate.lamp.lit {
   background: linear-gradient(#f1efe6, #c9c4b4);
@@ -352,4 +356,6 @@
 }
 .pp-slot.dim {
   opacity: 0.45;
+}
+
 }
