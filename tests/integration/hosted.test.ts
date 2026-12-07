@@ -179,8 +179,10 @@ describe('hosted, as Railway starts it', () => {
     }
     expect((await upload(server, '{not json', withKey)).status).toBe(400);
     expect((await upload(server, JSON.stringify({ name: 'a', set: sample }), { ...withKey, 'content-type': 'text/plain' })).status).toBe(415);
-    const big = JSON.stringify({ name: 'big', set: { pad: 'x'.repeat(1024 * 1024) } });
-    expect((await upload(server, big, withKey)).status).toBe(413);
+    for (const mb of [1, 3]) {
+      const big = JSON.stringify({ name: 'big', set: { pad: 'x'.repeat(mb * 1024 * 1024) } });
+      expect((await upload(server, big, withKey)).status, `${mb} MB: the refusal arrives`).toBe(413);
+    }
     expect((await fetch(`${server.url}/api/sets`)).status).toBe(405);
     expect(existsSync(join(dir, 'tests', 'big.json'))).toBe(false);
   });

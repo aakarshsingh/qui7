@@ -136,7 +136,9 @@ export function createHttp({
     if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) {
       return reply(res, 415, { ok: false, reason: 'send the set as application/json' });
     }
-    if (Number(req.headers['content-length'] ?? 0) > MAX_UPLOAD_BYTES) {
+    // Too big to read out: refused at once. Anything smaller is read to its end first (below), since
+    // closing while it is still being sent can drop the connection before the reason arrives.
+    if (Number(req.headers['content-length'] ?? 0) > 4 * MAX_UPLOAD_BYTES) {
       res.setHeader('connection', 'close');
       return reply(res, 413, { ok: false, reason: 'the set is over 1 MB' });
     }
