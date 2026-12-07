@@ -36,7 +36,7 @@ npm run show
 This builds the pages and prints three addresses, all on this laptop only:
 
 - **Admin:** `http://127.0.0.1:7777/admin`. Keep this window private.
-- **Game:** `http://127.0.0.1:7777/game`. Share only this window.
+- **Game:** `http://127.0.0.1:7777/game`. Share only this window. Make it full screen (F11) or 16:9; any other shape leaves plain bands around the picture.
 - **Rules:** `http://127.0.0.1:7777/rules`.
 
 ### 2. In person, admin on your phone (LAN mode)

@@ -30,36 +30,38 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #160508; }
 .holding-line { font: 18px var(--plate-font); letter-spacing: .2em; text-transform: uppercase; color: var(--cream-dim); }
 
 /* setting the order of play: the flap board */
-.so-title { top: 86px; left: 0; right: 0; text-align: center; font: 700 14px var(--plate-font); letter-spacing: .34em; text-transform: uppercase; color: var(--gold); }
-.so-board { top: 124px; left: 50%; transform: translateX(-50%); padding: 26px 40px 26px 30px; font-size: 26px; display: grid; gap: 8px; }
+.so-title { top: 74px; left: 0; right: 0; text-align: center; font: 700 14px var(--plate-font); letter-spacing: .34em; text-transform: uppercase; color: var(--gold); }
+.so-board { top: 106px; left: 50%; transform: translateX(-50%); padding: 26px 40px 26px 30px; font-size: 34px; display: grid; gap: 12px; }
 .flap-row { display: flex; align-items: center; gap: 18px; }
-.flap-n { width: 1.2em; text-align: right; font: 700 26px var(--plate-font); color: var(--gold); }
-.tea-line { display: flex; align-items: center; gap: 14px; font: 700 12px var(--plate-font); letter-spacing: .3em; text-transform: uppercase; color: var(--gold); padding-left: 50px; }
+.flap-n { width: 1.2em; text-align: right; font: 700 34px var(--plate-font); color: var(--gold); }
+.tea-line { display: flex; align-items: center; gap: 14px; font: 700 12px var(--plate-font); letter-spacing: .3em; text-transform: uppercase; color: var(--gold); padding-left: 59px; }
 .tea-line::after { content: ""; flex: 1; height: 3px; background: var(--ribbon); }
 .credit { bottom: 34px; left: 0; right: 0; margin: 0; text-align: center; font-size: 15px; color: var(--cream-dim); }
 .credit i { font-style: normal; color: var(--cream); letter-spacing: .08em; }
 
 /* the order of play */
-.slots { top: 84px; left: 40px; width: 740px; bottom: 44px; padding: 38px 24px 0; }
-.slot { display: grid; grid-template-columns: 48px 1fr 84px; align-items: center; height: 50px; margin-bottom: 8px; }
-.slot .n { font: 700 26px var(--plate-font); color: var(--gold); text-align: center; }
-.slot .plate { height: 100%; min-height: 0; box-sizing: border-box; font-size: 20px; letter-spacing: .14em; text-transform: uppercase; }
-.slot .plate .icon { font-size: 22px; }
-.slot .s { text-align: center; font: 11px var(--plate-font); letter-spacing: .14em; text-transform: uppercase; color: var(--cream-faint); }
+/* both panels run the height of the stage; their rows share it */
+.slots { top: 84px; left: 40px; width: 670px; bottom: 44px; padding: 38px 10px 18px 14px; display: flex; flex-direction: column; gap: 9px; }
+.slot { flex: 1; min-height: 0; display: grid; grid-template-columns: 52px 1fr 76px; align-items: center; }
+.slot .n { font: 700 32px var(--plate-font); color: var(--gold); text-align: center; }
+.slot .plate { height: 100%; min-height: 0; box-sizing: border-box; font-size: 23px; letter-spacing: .12em; text-transform: uppercase; }
+.slot .plate .icon { font-size: 26px; }
+.slot .s { display: flex; flex-direction: column; align-items: center; gap: 4px; font: 12px var(--plate-font); letter-spacing: .14em; text-transform: uppercase; color: var(--cream-faint); }
 .slot.next .s { color: var(--gold); }
+.slot .x2 { font: 700 24px/1 var(--plate-font); letter-spacing: 0; color: var(--gold); }
 .slot.done .n { color: var(--cream-faint); }
-.slot-tea { height: 22px; margin-bottom: 8px; display: flex; align-items: center; gap: 12px; padding-left: 48px; color: var(--gold); font: 700 11px var(--plate-font); letter-spacing: .3em; text-transform: uppercase; }
+.slot-tea { flex: none; height: 20px; display: flex; align-items: center; gap: 12px; padding-left: 52px; color: var(--gold); font: 700 13px var(--plate-font); letter-spacing: .3em; text-transform: uppercase; }
 .slot-tea::after { content: ""; flex: 1; height: 2px; background: var(--ribbon); }
-.standings { top: 84px; right: 40px; width: 420px; bottom: 44px; padding: 38px 18px 0; display: flex; flex-direction: column; gap: 9px; }
-.srow { flex: none; height: 58px; box-sizing: border-box; }
-.srow .pos { width: 28px; font-size: 20px; color: var(--cream-faint); }
+.standings { top: 84px; right: 40px; width: 510px; bottom: 44px; padding: 38px 18px 18px; display: flex; flex-direction: column; gap: 9px; }
+.srow { flex: 0 1 88px; min-height: 58px; box-sizing: border-box; }
+.srow .pos { width: 28px; font-size: 22px; color: var(--cream-faint); }
 .srow:first-of-type .pos { color: var(--gold); }
-.srow .nm { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 21px; letter-spacing: .14em; overflow: hidden; }
+.srow .nm { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 23px; letter-spacing: .08em; overflow: hidden; }
 .srow .bat { font-size: 22px; color: var(--gold); }
-.srow .tot { font: 700 30px var(--plate-font); letter-spacing: 0; }
-.still-to-play { margin-top: 8px; align-self: flex-start; padding: 10px 14px; border: 1px dashed var(--plate-edge); border-radius: 4px; display: flex; flex-direction: column; gap: 6px; }
-.still-to-play .k { font: 700 10px var(--plate-font); letter-spacing: .26em; text-transform: uppercase; color: var(--gold); }
-.still-to-play .still { font: 12px var(--plate-font); letter-spacing: .12em; text-transform: uppercase; color: var(--cream-dim); }
+.srow .tot { font: 700 38px var(--plate-font); letter-spacing: 0; }
+.still-to-play { flex: none; margin-top: auto; padding: 12px 16px; border: 1px dashed var(--plate-edge); border-radius: 4px; display: flex; flex-direction: column; gap: 6px; }
+.still-to-play .k { font: 700 12px var(--plate-font); letter-spacing: .26em; text-transform: uppercase; color: var(--gold); }
+.still-to-play .still { font: 16px var(--plate-font); letter-spacing: .12em; text-transform: uppercase; color: var(--cream-dim); }
 
 /* the over: the theme, the over and its balls sit in the top-left corner in every stage */
 .o-head { top: 3.5%; left: 2.5%; display: flex; gap: 18px; align-items: center; }
@@ -70,6 +72,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #160508; }
 .o-text { display: flex; flex-direction: column; font-size: 28px; gap: .3em; }
 .q-text { font-weight: 500; line-height: 1.3; }
 .q-small { font-size: .6em; color: var(--cream-dim); font-style: italic; }
+.ball-x { display: inline-flex; align-items: center; gap: .15em; }
+.ball-x2 { font-size: .8em; line-height: 1; color: var(--gold); }
 .xi { font-family: var(--plate-font); color: var(--gold); margin-right: .4em; }
 .q-source { color: var(--cream-faint); font-size: 14px; }
 
@@ -86,16 +90,21 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #160508; }
   .timeout-fill, .timeout-n, .timeout-mark, .timeout-label { transition: none; }
 }
 
-/* the units: one size in stages 2 and 3, so they only slide */
-.answers-panel { box-sizing: border-box; display: grid; gap: 10px; width: 34%; }
-.plate.unit { font-size: 22px; min-height: 64px; box-sizing: border-box; flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; padding: 6px 16px; }
+/* the units: one size in stages 2 and 3, so they only slide. Four plates or five run the height of the card; fewer stop at 120px */
+.answers-panel { box-sizing: border-box; display: grid; gap: 10px; width: 37%; height: 62%; grid-auto-rows: minmax(64px, 120px); align-content: start; }
+.plate.unit { font-size: 23px; min-height: 64px; box-sizing: border-box; flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; padding: 6px 16px; }
 .plate.unit.in { border-color: var(--gold); }
-.unit-top { display: flex; align-items: center; gap: 10px; }
-.unit-top .bat { color: var(--gold); }
-.unit-name { letter-spacing: .14em; }
-.unit-runs { margin-left: auto; font-weight: 700; letter-spacing: 0; }
+.unit-top, .unit-id, .unit-say, .unit-runs, .unit-over { display: flex; align-items: center; gap: 10px; }
+.unit-id, .unit-say { flex: 1; min-width: 0; }
+.unit-runs, .unit-over { flex: none; gap: 8px; }
+/* what each number is (Phase 14C): the running total, and what this over did to it */
+.unit-k { font: 700 11px/1 var(--plate-font); letter-spacing: .14em; text-transform: uppercase; color: var(--cream-dim); }
+.unit-id .bat { color: var(--gold); }
+.unit-name { letter-spacing: .08em; }
+.unit-name.long { font-size: .84em; letter-spacing: .04em; }
+.unit-runs .counter { font-size: 34px; letter-spacing: 0; }
 .unit-line { display: flex; align-items: center; gap: 10px; min-height: 1.15em; }
-.unit-said { flex: 1; min-width: 0; font: italic 19px var(--text-font); letter-spacing: 0; color: var(--cream); overflow: hidden; text-overflow: ellipsis; }
+.unit-said { flex: 1; min-width: 0; font: italic 21px var(--text-font); letter-spacing: 0; color: var(--cream); overflow: hidden; text-overflow: ellipsis; }
 .unit.timed .unit-said { font: 14px var(--plate-font); letter-spacing: .14em; text-transform: uppercase; color: var(--cream-faint); }
 .drs { flex: none; font: 11px var(--plate-font); letter-spacing: .16em; padding: 2px 6px; border: 1px solid var(--cream-dim); border-radius: 2px; color: var(--cream); }
 
@@ -126,11 +135,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #160508; }
 .answers .q-source, .card .q-source { bottom: 2.2%; left: 2.5%; }
 
 /* stage 2: the units hang in, in a column at the centre */
-.answers .answers-panel { top: 31%; left: 33%; }
+.answers .answers-panel { top: 31%; left: 31.5%; }
 
 /* stage 3: the plates slide right and become the scoreboard; the scorecard drops in on the left */
 .card .answers-panel { top: 31%; right: 2.5%; }
-.card .scorecard { top: 31%; left: 2.5%; width: 59%; bottom: 7%; }
+.card .scorecard { top: 31%; left: 2.5%; width: 56%; bottom: 7%; }
 
 /* ---------------------------------------------------------------- the reveal */
 /* Baskerville's figures are not all one width: centre each on its drum, so 10 doesn't read as 1 0 */
@@ -145,8 +154,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #160508; }
 .sc-wide { display: inline-block; color: var(--cream); }
 .o-pp { font: 700 13px var(--plate-font); letter-spacing: .18em; text-transform: uppercase; color: var(--ink); background: linear-gradient(var(--gold-light), var(--gold-deep)); padding: 4px 8px; border-radius: 2px; }
 .unit-jerseys { display: inline-flex; gap: 2px; font-size: 18px; }
-.chip { flex: none; font: 700 15px var(--plate-font); letter-spacing: 0; padding: 1px 8px; border-radius: 2px; border: 1px solid var(--gold); color: var(--gold); }
+.chip { flex: none; font: 700 18px var(--plate-font); letter-spacing: 0; padding: 1px 8px; border-radius: 2px; border: 1px solid var(--gold); color: var(--gold); }
 .chip.down { border-color: var(--tail-ink); color: var(--tail-ink); }
+/* a DRS save: the struck cost stands clear of the 0, so −10 and 0 never read as −100 */
+.chip-cost { margin-right: 8px; color: var(--tail-ink); }
 .chip.zero { border-color: var(--cream-dim); color: var(--cream-dim); }
 /* a chip drops onto the plate; a new Thala jersey pops in, small and quick */
 @keyframes chip-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
@@ -156,47 +167,53 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #160508; }
 
 /* ---------------------------------------------------------------- Tea: the Powerplay */
 .pp-k { font: 13px var(--plate-font); letter-spacing: .3em; text-transform: uppercase; color: var(--gold); }
-.pp-title { top: 92px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.pp-leader { font: 700 56px var(--plate-font); letter-spacing: .16em; }
-.pp-leader.level { font-size: 30px; letter-spacing: .12em; }
-.pp-sub { color: var(--cream-dim); font-size: 19px; }
-.pp-still { top: 300px; left: 40px; width: 236px; display: flex; flex-direction: column; gap: 10px; transition: opacity .5s; }
+.pp-title { top: 80px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pp-leader { font: 700 68px var(--plate-font); letter-spacing: .16em; }
+.pp-leader.level { font-size: 32px; letter-spacing: .12em; }
+.pp-sub { color: var(--cream-dim); font-size: 23px; }
+.pp-still { top: 310px; left: 40px; width: 224px; display: flex; flex-direction: column; gap: 10px; transition: opacity .5s; }
 .pp-still.gone { opacity: 0; }
-.pp-still .plate { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; min-height: 40px; }
-.pp-row { top: 290px; left: 0; right: 0; display: flex; justify-content: center; gap: 32px; }
+.pp-still .plate { font-size: 16px; line-height: 1.3; letter-spacing: .08em; text-transform: uppercase; min-height: 78px; white-space: normal; }
+.pp-row { top: 310px; left: 0; right: 0; display: flex; justify-content: center; gap: 26px; }
+/* tall plates, like the numbers hung on a scoreboard */
+.powerplay .plate.pp { width: 220px; height: 320px; gap: 24px; }
+.powerplay .pp .pp-n { font-size: 150px; }
+.powerplay .pp .pp-n.small { font-size: 60px; }
+.powerplay .pp .icon { font-size: 40px; }
+.powerplay .pp .pp-t { font-size: 22px; letter-spacing: .08em; }
+.powerplay .pp .pp-x { font-size: 18px; letter-spacing: .14em; }
 /* the pick turns over only when it is made in view */
 .pp-slot.pick:not(.turn) .flip { animation: none; }
 
 /* ---------------------------------------------------------------- names of any length: one line, cut cleanly */
 .unit-name, .srow .nm-text, .final-row .nm, .pp-leader { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .unit-name, .srow .nm-text, .final-row .nm { flex: 0 1 auto; }
-.unit-top > :not(.unit-name), .srow .nm > :not(.nm-text), .srow .pos, .srow .tot, .final-row .pos, .final-row .tot { flex: none; }
+.unit-id > :not(.unit-name), .srow .nm > :not(.nm-text), .srow .pos, .srow .tot, .final-row .pos, .final-row .tot { flex: none; }
 .srow .tot { margin-left: 12px; }
 .pp-leader { max-width: 1180px; }
 
 /* ---------------------------------------------------------------- the final */
-.final-table { top: 84px; left: 50%; transform: translateX(-50%); width: 760px; padding: 40px 28px 26px; display: flex; flex-direction: column; gap: 12px; }
-.with-series .final-table { left: 40px; transform: none; width: 740px; }
-.result { font: 700 34px var(--plate-font); letter-spacing: .06em; text-align: center; color: var(--gold); }
-.final-table .ribbon { margin: 4px 0 8px; }
-.final-row { height: 62px; box-sizing: border-box; }
-.final-row .pos { width: 34px; font-size: 22px; color: var(--cream-faint); }
-.final-row .nm { font-size: 24px; letter-spacing: .14em; }
-.final-row .jerseys { display: inline-flex; gap: 2px; font-size: 20px; flex: 1; overflow: hidden; }
-.final-row .tot { font: 700 32px var(--plate-font); letter-spacing: 0; }
-.final-row.winner { height: 92px; border-color: var(--gold); }
-.final-row.winner .pos { color: var(--gold); font-size: 30px; }
-.final-row.winner .nm { font-size: 36px; }
-.final-row.winner .jerseys { font-size: 28px; }
-.final-row.winner .tot { font-size: 48px; color: var(--gold); }
-.series-table { top: 84px; right: 40px; width: 420px; padding: 40px 20px 20px; }
+/* as tall as its rows, centred; the rows give way when there are five */
+.final-table { top: 84px; bottom: 44px; left: 50%; transform: translateX(-50%); width: 1000px; height: fit-content; max-height: 592px; margin: auto 0; padding: 40px 28px 26px; display: flex; flex-direction: column; gap: 12px; }
+.with-series .final-table { left: 40px; transform: none; width: 740px; height: auto; margin: 0; }
+.result { font: 700 42px var(--plate-font); letter-spacing: .06em; text-align: center; color: var(--gold); }
+.final-table .ribbon { flex: none; margin: 4px 0 8px; }
+.final-row { flex: 0 1 92px; min-height: 56px; box-sizing: border-box; }
+.final-row .pos { width: 40px; font-size: 26px; color: var(--cream-faint); }
+.final-row .nm { font-size: 30px; letter-spacing: .14em; }
+.final-row .jerseys { display: inline-flex; gap: 2px; font-size: 24px; flex: 1; overflow: hidden; }
+.final-row .tot { font: 700 42px var(--plate-font); letter-spacing: 0; }
+.final-row.winner { flex-basis: 136px; border-color: var(--gold); }
+.final-row.winner .pos { color: var(--gold); font-size: 34px; }
+.final-row.winner .nm { font-size: 44px; }
+.with-series .final-row.winner .nm { font-size: 36px; }
+.final-row.winner .jerseys { font-size: 32px; }
+.final-row.winner .tot { font-size: 64px; color: var(--gold); }
+.series-table { top: 84px; right: 40px; bottom: 44px; width: 420px; padding: 40px 20px 20px; }
 .series-name { font: 700 22px var(--plate-font); letter-spacing: .12em; }
 
 /* ---------------------------------------------------------------- the Super Ball (laid out as an over's card) */
 .super-ball .o-over { font-style: italic; }
-
-/* ---------------------------------------------------------------- Playing conditions */
-.playing-conditions .pc-scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; }
 
 /* ---------------------------------------------------------------- The covers: Bad light, Third umpire, Rain stops play */
 .rain-cover { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;

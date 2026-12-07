@@ -8,13 +8,14 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { expect, test, type Browser } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 import { build } from 'vite';
 import { startServer, type RunningServer } from '../../src/server/index';
 import { Session } from '../../src/server/session';
 import { SetLibrary } from '../../src/server/sets';
 import { Store } from '../../src/server/store';
 import type { Command } from '../../src/shared/game/commands';
+import type { UnitInfo } from '../../src/shared/game/events';
 import { currentOver, type GameState } from '../../src/shared/game/reducer';
 import { nextAction, RULE_SLIDES } from '../../src/shared/game/scenes';
 
@@ -65,9 +66,9 @@ function forbidden(state: GameState): string[] {
   return hidden.filter((h) => !called.has(h) && !PUBLIC_TEXT.includes(h));
 }
 
-const setUp = (send: Send, series = false) => {
+const setUp = (send: Send, series = false, units: UnitInfo[] = UNITS) => {
   send({ type: 'loadSet', setId: 'sample/test-sample' } as Body);
-  send({ type: 'pickUnits', units: UNITS });
+  send({ type: 'pickUnits', units });
   if (series) send({ type: 'setSeries', on: true, name: 'Winter Series' });
   send({ type: 'setOrder' });
 };
@@ -90,14 +91,14 @@ function playOver(send: Send, state: () => GameState, rank: (n: number, position
 const varied = (n: number, i: number) => (i === 3 ? null : ((n + i * 4) % 11) + 1);
 const level = () => 1;
 
-function toTea(send: Send, state: () => GameState, rank = varied, series = false) {
-  setUp(send, series);
+function toTea(send: Send, state: () => GameState, rank = varied, series = false, units: UnitInfo[] = UNITS) {
+  setUp(send, series, units);
   send({ type: 'toss' });
   for (let n = 1; n <= 4; n++) playOver(send, state, rank);
 }
 
-function toFinal(send: Send, state: () => GameState, rank = varied, series = false) {
-  toTea(send, state, rank, series);
+function toFinal(send: Send, state: () => GameState, rank = varied, series = false, units: UnitInfo[] = UNITS) {
+  toTea(send, state, rank, series, units);
   if (state().powerplay!.leader === null) send({ type: 'teaToss' });
   send({ type: 'pickPowerplay', over: 6 });
   send({ type: 'confirmPowerplay' });
@@ -245,5 +246,140 @@ test('screens: /rules', async ({ browser }) => {
       if (n < RULE_SLIDES.length) await page.getByRole('button', { name: 'Next' }).click();
     }
     await page.close();
+  }
+});
+
+// ---------------------------------------------------------------- Phase 14C: the plates, the ×2 ball, the layout
+
+const FIVE: UnitInfo[] = [...UNITS, { entry: 'e-FIFTH', name: 'NIGHTWATCHPERSON', kind: 'team', players: ['Hari', 'Indu'] }];
+
+async function openGame(browser: Browser, server: RunningServer) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  await page.goto(`${server.url}/game/`);
+  await expect(page.locator('[data-scene]').first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(400);
+  return page;
+}
+
+/** Every `inner` sits inside its closest `outer`, and inside the 1280×720 stage. */
+async function expectInside(page: Page, inner: string, outer: string, label: string) {
+  const out = await page.evaluate(
+    ([inner, outer]) =>
+      [...document.querySelectorAll(inner!)].flatMap((el) => {
+        const a = el.getBoundingClientRect();
+        const b = el.parentElement!.closest(outer!)!.getBoundingClientRect();
+        const ok = a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1 && b.bottom <= 720 && b.right <= 1280;
+        return ok ? [] : [`${el.className}: ${el.textContent}`];
+      }),
+    [inner, outer],
+  );
+  expect(out, label).toEqual([]);
+}
+
+/** How far down the stage the lowest of these reaches. */
+const bottomOf = (page: Page, selector: string) =>
+  page.evaluate((q) => Math.max(...[...document.querySelectorAll(q)].map((el) => el.getBoundingClientRect().bottom)), selector);
+
+// The architect picks one at the check: (a) is the one in the page, (b) is laid over it here.
+const PLATES_B = `
+.plate.unit { display: grid; grid-template: "id over total" 1fr "say over total" 1fr / minmax(0, 1fr) auto auto; column-gap: 12px; align-items: center; }
+.unit-top, .unit-line { display: contents; }
+.unit-id { grid-area: id; align-self: end; }
+.unit-say { grid-area: say; align-self: start; }
+.unit-over, .unit-runs { flex-direction: column; justify-content: center; gap: 4px; margin: 0; }
+.unit-over { grid-area: over; }
+.unit-over .chip { font-size: 22px; padding: 3px 10px; }
+.unit-runs { grid-area: total; min-width: 64px; padding: 6px 8px; border: 1px solid var(--gold); border-radius: 3px; align-items: center; }
+`;
+
+test("plates: the total and this over's runs are labelled; five teams fit; both treatments photographed", async ({ browser }) => {
+  for (const [count, units] of [[5, FIVE], [4, UNITS], [2, UNITS.slice(0, 2)]] as const) {
+    const server = await serve((send, state) => {
+      toTea(send, state, varied, false, [...units]);
+      if (state().powerplay!.leader === null) send({ type: 'teaToss' });
+      send({ type: 'pickPowerplay', over: 5 });
+      send({ type: 'confirmPowerplay' });
+      send({ type: 'openOver' });
+      send({ type: 'timeoutEnd' });
+      const over = currentOver(state())!;
+      const answer = (r: number) => sample.questions[over.theme].ranks[r - 1].answer;
+      const [a, b, c, d, e] = over.order;
+      send({ type: 'lockAnswer', unit: a!, text: answer(7), rank: 7, drs: false });
+      send({ type: 'lockAnswer', unit: b!, text: answer(8), rank: 8, drs: true }); // saved: −10 struck, 0
+      if (c) send({ type: 'lockAnswer', unit: c, text: answer(9), rank: 9, drs: false });
+      if (d) send({ type: 'timeOut', unit: d });
+      if (e) send({ type: 'lockAnswer', unit: e, text: 'Zzqx', rank: null, drs: false });
+      while (nextAction(state())!.command === 'revealBatch') send({ type: 'revealBatch' });
+      if (nextAction(state())!.command === 'showWides') send({ type: 'showWides' });
+    });
+    const page = await openGame(browser, server);
+    await expect(page.locator('.plate.unit')).toHaveCount(count);
+    for (const plate of await page.locator('.plate.unit').all()) {
+      await expect(plate.locator('.unit-runs .unit-k')).toHaveText('Total');
+      await expect(plate.locator('.unit-over .unit-k')).toHaveText('This over');
+      await expect(plate.locator('.unit-over .chip')).toHaveCount(1);
+    }
+    // DRS saved −10: the struck cost stands clear of the 0, so it never reads as −100.
+    const gap = await page.locator('.chip.saved .chip-cost').evaluate((s) => {
+      const zero = document.createRange();
+      zero.selectNode(s.nextSibling!);
+      return zero.getBoundingClientRect().left - s.getBoundingClientRect().right;
+    });
+    expect(gap).toBeGreaterThanOrEqual(6);
+    const cut = await page.locator('.unit-name').evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth && !e.parentElement!.querySelector('.jersey')).map((e) => `${e.textContent} ${e.scrollWidth} > ${e.clientWidth}`));
+    expect(cut, 'no name is cut, jerseys aside').toEqual([]);
+    for (const [name, css] of [['a-labels', ''], ['b-gold-total', PLATES_B]] as const) {
+      const tag = css ? await page.addStyleTag({ content: css }) : null;
+      await expectInside(page, '.unit-runs, .unit-over, .unit-said, .unit-name', '.plate.unit', `${count} teams, ${name}`);
+      await expectInside(page, '.plate.unit', '.answers-panel', `${count} teams, ${name}`);
+      await page.screenshot({ path: join(SHOTS, `plates-${name}-${count}-teams.png`) });
+      await tag?.evaluate((el) => (el as unknown as HTMLElement).remove());
+    }
+    if (count >= 4) expect(await bottomOf(page, '.plate.unit'), 'the plates run the height of the card').toBeGreaterThan(650);
+    await page.close();
+  }
+});
+
+test('the Powerplay over is marked ×2 once confirmed: on the board, on its ball in every over, and in a review', async ({ browser }) => {
+  const server = await serve((send, state) => toTea(send, state));
+  const page = await openGame(browser, server);
+  const send: Send = (body) => {
+    const outcome = server.session.command({ ...body, seq: server.session.state.seq }, 'admin');
+    if (!outcome.ok) throw new Error(`${body.type}: ${outcome.reason}`);
+  };
+  send({ type: 'showReview', over: 1 });
+  await expect(page.locator('.review .balls')).toBeVisible();
+  await expect(page.locator('.ball-x2'), 'not before the confirm').toHaveCount(0);
+  send({ type: 'closeReview' });
+  if (server.session.state.powerplay!.leader === null) send({ type: 'teaToss' });
+  send({ type: 'pickPowerplay', over: 6 });
+  send({ type: 'confirmPowerplay' });
+  await expect(page.locator('[data-scene="board"]')).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('.slot .x2')).toHaveText('×2');
+  await expect(page.locator('.slot[data-over="6"] .x2')).toHaveCount(1);
+  send({ type: 'showReview', over: 2 });
+  await expect(page.locator('.review .ball-x2')).toHaveText('×2');
+  send({ type: 'closeReview' });
+  send({ type: 'openOver' });
+  await expect(page.locator('.ball-x2')).toHaveText('×2');
+  await expect(page.locator('.balls .set').nth(1).locator('> *').nth(1), 'the sixth ball').toHaveClass(/ball-x/);
+  await page.close();
+});
+
+test('layout: the between-overs screens use the stage, and fit with 1 team and with 5', async ({ browser }) => {
+  for (const [count, units] of [[1, UNITS.slice(0, 1)], [4, UNITS], [5, FIVE]] as const) {
+    const at = async (name: string, script: (send: Send, state: () => GameState) => void, inner: string, outer: string, reaches: number) => {
+      const page = await openGame(browser, await serve(script));
+      await expectInside(page, inner, outer, `${name}, ${count} teams`);
+      if (count >= 4) expect(await bottomOf(page, inner), `${name}, ${count} teams: reaches down the stage`).toBeGreaterThan(reaches);
+      await page.screenshot({ path: join(SHOTS, `layout-${name}-${count}-teams.png`) });
+      await page.close();
+    };
+    const list = [...units];
+    await at('board', (send) => (setUp(send, false, list), send({ type: 'toss' })), '.slot, .srow, .still-to-play', '.frame', 640);
+    await at('tea', (send, state) => toTea(send, state, varied, false, list), '.pp-slot, .pp-still .plate, .pp-leader', '.scene', 600);
+    await at('final', (send, state) => toFinal(send, state, varied, false, list), '.final-row, .result', '.frame', 600);
+    await at('final-series', (send, state) => toFinal(send, state, varied, true, list), '.final-row, .result, .series-row', '.frame', 600);
   }
 });

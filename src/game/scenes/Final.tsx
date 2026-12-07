@@ -21,9 +21,9 @@ const minus = (runs: number) => (runs < 0 ? `−${-runs}` : String(runs));
 
 /** The series table's own styles (the final's layout is in the page's head). */
 const SERIES_CSS = `
-.series-table { display: flex; flex-direction: column; gap: 6px; max-height: 600px; overflow: hidden; }
+.series-table { display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
 .series-table .series-name { margin-bottom: 6px; }
-.series-row { display: grid; grid-template-columns: 26px 1fr auto 28px; align-items: baseline; gap: 10px; padding: 6px 0; border-bottom: 1px solid rgba(241, 232, 207, .12); }
+.series-row { display: grid; grid-template-columns: 26px 1fr auto 28px; align-items: baseline; gap: 10px; flex: 0 1 62px; align-content: center; padding: 2px 0; border-bottom: 1px solid rgba(241, 232, 207, .12); }
 .series-row .pos { font: 15px var(--plate-font); color: var(--cream-faint); }
 .series-row .who { display: flex; flex-direction: column; min-width: 0; }
 .series-row .player { font: 17px var(--plate-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -1,7 +1,8 @@
 /**
  * The order of play between overs: what's been played, what's next, Tea, and
  * the three locks; the standings sorted by runs; the locked three only as an
- * unordered "Still to play" list; the bat on the unit who bats first next.
+ * unordered "Still to play" list; the bat on the unit who bats first next; ×2
+ * on the Powerplay over once it is confirmed.
  */
 import { Fragment } from 'preact';
 import { battingOrder } from '../../shared/game/batting';
@@ -13,6 +14,7 @@ import { Header } from './SetOrder';
 export function OrderOfPlay({ view }: { view: GameView }) {
   const order = view.order!;
   const next = order.played + 1;
+  const double = view.powerplay?.confirmed ? view.powerplay.pick : null;
   const firstIn = view.toss && next <= OVERS ? battingOrder(view.toss, next)[0] : null;
   const after = order.played === 0 ? 'Before the first over' : `After ${order.played} over${order.played === 1 ? '' : 's'}`;
   return (
@@ -31,7 +33,10 @@ export function OrderOfPlay({ view }: { view: GameView }) {
                 <span class={`plate ${status === 'done' ? 'done' : status === 'next' ? 'now' : theme === null ? 'locked' : ''}`}>
                   {theme ?? <LockIcon title="Locked until the Powerplay" />}
                 </span>
-                <span class="s">{status === 'done' ? 'Played' : status === 'next' ? 'Next' : ''}</span>
+                <span class="s">
+                  {n === double ? <b class="x2">×2</b> : null}
+                  {status === 'done' ? 'Played' : status === 'next' ? 'Next' : ''}
+                </span>
               </div>
             </Fragment>
           );

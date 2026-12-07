@@ -17,21 +17,21 @@ import { HANG_MS } from './Plate';
 
 const CSS = `
 .playing-conditions, .rp-slide { container-type: inline-size; }
-.slide { box-sizing: border-box; display: flex; flex-direction: column; gap: 26px; padding: 44px 64px 48px; color: var(--cream); font: 25px/1.5 var(--text-font); }
+.slide { box-sizing: border-box; display: flex; flex-direction: column; gap: 26px; padding: 44px 64px 48px; color: var(--cream); font: 27px/1.5 var(--text-font); }
 .slide * { box-sizing: border-box; }
 .playing-conditions > .slide { inset: 0; }
 .slide-head { display: flex; flex-direction: column; gap: 10px; }
 .slide-kicker { font: 700 15px/1 var(--plate-font); letter-spacing: .28em; text-transform: uppercase; color: var(--gold); }
 .slide-title { margin: 0; font: 700 50px/1.1 var(--plate-font); letter-spacing: .03em; }
 .slide-head .ribbon { width: 120px; height: 4px; }
-.slide-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 56px; align-items: center; }
+.slide-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 52px; align-items: center; }
 .slide-pic { display: flex; flex-direction: column; align-items: center; gap: 22px; }
-.slide-words p { margin: 0 0 18px; }
+.slide-words p { margin: 0 0 18px; text-wrap: balance; }
 .slide-words p:last-child { margin-bottom: 0; }
 .slide-words b { color: var(--gold); font-weight: 700; }
 .slide-words .term { font-family: var(--plate-font); color: var(--gold); white-space: nowrap; }
 .slide-words .twist { padding-left: 18px; border-left: 4px solid var(--gold); color: var(--cream-dim); font-style: italic; }
-.slide .plate { font-size: 21px; }
+.slide .plate { font-size: 23px; }
 .slide .sl-runs { margin-left: auto; font: 700 22px var(--plate-font); letter-spacing: 0; color: var(--gold); }
 .slide .sl-runs.down { color: var(--tail-ink); }
 .slide .sl-chip { flex: none; margin-left: auto; font: 700 18px var(--plate-font); letter-spacing: 0; padding: 2px 10px; border-radius: 2px; border: 1px solid var(--gold); color: var(--gold); }
@@ -44,12 +44,13 @@ const CSS = `
 .slide .plate.hit .sl-drs, .slide .plate.hit .sl-chip { border-color: var(--ink); }
 
 /* 1: a Test, the seven balls */
-.slide .balls.sl-big { font-size: 44px; }
+.slide .balls.sl-big { font-size: 52px; gap: .4em; }
+.slide .balls.sl-big .set { gap: .22em; }
 .slide .balls.sl-big .tea { font-size: 0.34em; }
-.slide .sl-result { min-width: 420px; justify-content: center; }
+.slide .sl-result { width: 100%; min-height: 96px; margin-top: 28px; font-size: 34px; justify-content: center; }
 
 /* 2: an over */
-.slide .sl-q { width: 100%; white-space: normal; padding: 14px 20px; line-height: 1.35; }
+.slide .sl-q { width: 100%; white-space: normal; padding: 14px 18px; font-size: 21px; line-height: 1.35; }
 .slide .sl-q b { color: var(--gold); margin-right: 8px; }
 .slide .sl-77 { width: 100%; display: flex; align-items: center; gap: 14px; }
 .slide .sl-77 .bar { flex: 1; height: 6px; background: var(--ribbon); border-radius: 1px; }
@@ -67,15 +68,16 @@ const CSS = `
 .slide .sl-card .wides { font-size: 13px; letter-spacing: .1em; }
 
 /* 4: DRS */
-.slide .sl-plates { width: 100%; display: flex; flex-direction: column; gap: 12px; }
-.slide .sl-plates .plate { min-height: 58px; }
+.slide .sl-plates { width: 100%; display: flex; flex-direction: column; gap: 18px; }
+.slide .sl-plates .plate { min-height: 96px; font-size: 27px; }
+.slide .sl-plates .sl-chip { font-size: 26px; }
 
 /* 5: Tea and the Powerplay */
 .slide .sl-pp { display: flex; gap: 22px; }
-.slide .sl-pp .plate.pp { width: 150px; height: 150px; }
-.slide .sl-pp .pp-n { font-size: 72px; }
-.slide .sl-pp .icon { width: 26px; height: 26px; }
-.slide .sl-pp .pp-x { font-size: 17px; letter-spacing: .1em; }
+.slide .sl-pp .plate.pp { width: 184px; height: 270px; }
+.slide .sl-pp .pp-n { font-size: 116px; }
+.slide .sl-pp .icon { width: 34px; height: 34px; }
+.slide .sl-pp .pp-x { font-size: 24px; letter-spacing: .1em; }
 
 /* 6: Thalas and ties */
 .slide .sl-thala { display: flex; align-items: center; gap: 22px; }
@@ -90,9 +92,11 @@ const CSS = `
   .slide-title { font-size: 32px; }
   .slide-kicker { font-size: 12px; letter-spacing: .16em; }
   .slide-body { grid-template-columns: 1fr; gap: 26px; }
+  .slide-words p { text-wrap: wrap; }
   .slide .plate { font-size: 16px; min-height: 40px; padding: 0 10px; }
-  .slide .balls.sl-big { font-size: 22px; }
-  .slide .sl-result { min-width: 0; width: 100%; }
+  .slide .balls.sl-big { font-size: 22px; gap: .75em; }
+  .slide .balls.sl-big .set { gap: .4em; }
+  .slide .sl-result { min-height: 40px; margin-top: 0; font-size: 16px; }
   .slide .sl-card { grid-template-columns: 34px 1fr 44px; gap: 4px 8px; }
   .slide .sl-card .rk { font-size: 15px; }
   .slide .sl-card .wides { font-size: 10px; letter-spacing: 0; }
@@ -100,10 +104,13 @@ const CSS = `
   .slide .sl-runs { font-size: 18px; }
   .slide .sl-tail { margin-left: 42px; }
   .slide .sl-chip { font-size: 15px; padding: 1px 7px; }
-  .slide .sl-plates .plate { min-height: 46px; }
+  .slide .sl-plates { gap: 12px; }
+  .slide .sl-plates .plate { min-height: 46px; font-size: 16px; }
+  .slide .sl-plates .sl-chip { font-size: 15px; }
   .slide .sl-pp { gap: 10px; }
   .slide .sl-pp .plate.pp { width: 96px; height: 96px; gap: 6px; }
   .slide .sl-pp .pp-n { font-size: 44px; }
+  .slide .sl-pp .icon { width: 26px; height: 26px; }
   .slide .sl-pp .pp-x { font-size: 12px; padding: 2px 4px; }
   .slide .sl-ladder .plate { min-width: 0; width: 100%; }
   .slide .sl-thala .icon.jersey { width: 64px; height: 64px; }

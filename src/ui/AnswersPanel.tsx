@@ -4,8 +4,8 @@
  * together, only once locked. The bat marks the unit in. In stage 2 the
  * plates stand in a column in batting order; in stage 3 the same plates
  * slide right and become the scoreboard. During the reveal each plate gets a
- * runs chip per row (a DRS save shows its cost struck through, then 0), its
- * total rolls, and the panel re-sorts by runs (the
+ * runs chip, labelled "This over" (a DRS save shows its cost struck through,
+ * then 0), its "Total" rolls (Phase 14C), and the panel re-sorts by runs (the
  * caller passes the order), sliding the plates to their new places.
  * With `hang`, plates hang in one by one; with `live`, changes move.
  */
@@ -22,6 +22,8 @@ import { runsText } from './Scorecard';
 const FIRST_PLATE_MS = 300;
 /** Plates slide to their new places when the panel re-sorts. */
 const RESORT_MS = 600;
+/** Names longer than this (up to 16) are set a size smaller, so they aren't cut. */
+const LONG_NAME = 12;
 
 export interface Chip {
   key: string;
@@ -64,26 +66,36 @@ export function AnswersPanel({ order, calls, unitIn, runs, thalas = {}, chips = 
             style={style}
           >
             <span class="unit-top">
-              {unit === unitIn ? <BatIcon class="bat" title="In" /> : null}
-              <b class="unit-name">{unit}</b>
-              <span class="unit-jerseys">
-                {Array.from({ length: thalas[unit] ?? 0 }, (_, j) => (
-                  <JerseyIcon key={j} title="Thala" class={live && j >= (earned.current![unit] ?? 0) ? 'pop' : ''} />
-                ))}
+              <span class="unit-id">
+                {unit === unitIn ? <BatIcon class="bat" title="In" /> : null}
+                <b class={`unit-name ${unit.length > LONG_NAME ? 'long' : ''}`}>{unit}</b>
+                <span class="unit-jerseys">
+                  {Array.from({ length: thalas[unit] ?? 0 }, (_, j) => (
+                    <JerseyIcon key={j} title="Thala" class={live && j >= (earned.current![unit] ?? 0) ? 'pop' : ''} />
+                  ))}
+                </span>
               </span>
               <span class="unit-runs">
+                <span class="unit-k">Total</span>
                 <Counter value={runs[unit] ?? 0} animate={live} />
               </span>
             </span>
             <span class="unit-line">
-              <span class="unit-said">{call ? (call.timedOut ? 'Timed out' : call.text) : ''}</span>
-              {call?.drs ? <span class="drs">DRS</span> : null}
-              {(chips[unit] ?? []).map((c) => (
-                <span key={c.key} class={`chip ${c.runs > 0 ? 'up' : c.runs < 0 ? 'down' : 'zero'} ${c.cost ? 'saved' : ''} ${live ? 'chip-in' : ''}`}>
-                  {c.cost ? <s class="chip-cost">{runsText(c.cost)}</s> : null}
-                  {runsText(c.runs)}
+              <span class="unit-say">
+                <span class="unit-said">{call ? (call.timedOut ? 'Timed out' : call.text) : ''}</span>
+                {call?.drs ? <span class="drs">DRS</span> : null}
+              </span>
+              {chips[unit]?.length ? (
+                <span class="unit-over">
+                  <span class="unit-k">This over</span>
+                  {chips[unit].map((c) => (
+                    <span key={c.key} class={`chip ${c.runs > 0 ? 'up' : c.runs < 0 ? 'down' : 'zero'} ${c.cost ? 'saved' : ''} ${live ? 'chip-in' : ''}`}>
+                      {c.cost ? <s class="chip-cost">{runsText(c.cost)}</s> : null}
+                      {runsText(c.runs)}
+                    </span>
+                  ))}
                 </span>
-              ))}
+              ) : null}
             </span>
           </div>
         );

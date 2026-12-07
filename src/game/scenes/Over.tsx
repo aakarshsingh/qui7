@@ -30,18 +30,25 @@ const FLASH_PEAK_MS = 200;
 type Order = NonNullable<GameView['order']>;
 type Standing = GameView['standings'][number];
 
-/** The order of play as balls beside "Over N of 7": four, Tea, three. */
-function Balls({ order, now }: { order: Order; now: number }) {
+/** The order of play as balls beside "Over N of 7": four, Tea, three; the confirmed Powerplay over's ball says ×2. */
+function Balls({ order, now, double }: { order: Order; now: number; double: number | null }) {
   const tone = (n: number) => (n < now ? 'done' : n === now ? 'now' : order.overs[n - 1] === null ? 'locked' : '');
   const set = (from: number, to: number) => (
     <span class="set">
-      {Array.from({ length: to - from + 1 }, (_, i) => (
-        <BallIcon key={from + i} class={tone(from + i)} />
-      ))}
+      {Array.from({ length: to - from + 1 }, (_, i) => from + i).map((n) =>
+        n === double ? (
+          <span key={n} class="ball-x">
+            <BallIcon class={tone(n)} />
+            <b class="ball-x2">×2</b>
+          </span>
+        ) : (
+          <BallIcon key={n} class={tone(n)} />
+        ),
+      )}
     </span>
   );
   return (
-    <span class="balls" role="img" aria-label={`Over ${now} of ${OVERS}. Four overs, then Tea, then three.`}>
+    <span class="balls" role="img" aria-label={`Over ${now} of ${OVERS}. Four overs, then Tea, then three.${double ? ` Over ${double} counts double.` : ''}`}>
       {set(1, TEA_AFTER)}
       <span class="tea">Tea</span>
       {set(TEA_AFTER + 1, OVERS)}
@@ -199,7 +206,7 @@ export function Over({ view, live }: { view: GameView; live: boolean }) {
           <span>
             Over {over.n} of {OVERS}
           </span>
-          {view.order ? <Balls order={view.order} now={over.n} /> : null}
+          {view.order ? <Balls order={view.order} now={over.n} double={view.powerplay?.confirmed ? view.powerplay.pick : null} /> : null}
           {over.powerplay ? <span class="o-pp">Powerplay ×2</span> : null}
         </span>
       </div>
