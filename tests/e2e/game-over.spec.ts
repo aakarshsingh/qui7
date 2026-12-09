@@ -109,8 +109,12 @@ test('the order of play and an over in three stages', async ({ page }) => {
     const still = await page.locator('.still-to-play .still').allTextContents();
     expect([...still].sort()).toEqual([...overs.slice(4)].sort());
     expect(still).not.toEqual(overs.slice(4));
-    await expect(page.locator('.standings .srow')).toHaveCount(UNITS.length);
-    await expect(page.locator(`.standings .srow[data-unit="${state().toss![0]}"] .bat`)).toHaveCount(1);
+    // Before over 1: the batting order on the flap board, the toss winner on top with the bat; no tins (16F3).
+    await expect(page.locator('.batting .brow')).toHaveCount(UNITS.length);
+    expect(await page.locator('.batting .brow').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.unit))).toEqual(state().toss);
+    await expect(page.locator(`.batting .brow[data-unit="${state().toss![0]}"] .bat`)).toHaveCount(1);
+    await expect(page.locator('.batting .won')).toHaveText('Won the toss');
+    await expect(page.locator('[data-scene="board"] .tins')).toHaveCount(0);
   });
 
   await test.step('stage 1: the question at centre stage, the timeout at 77 and paused, nothing else', async () => {

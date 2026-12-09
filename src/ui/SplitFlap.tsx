@@ -21,9 +21,11 @@ export interface SplitFlapProps {
   delayMs?: number;
   /** Total time to settle. */
   settleMs?: number;
+  /** Smaller cells, in px, for a narrow board (the toss's names, 16F3); the board's own size otherwise. */
+  cellPx?: { w: number; h: number };
 }
 
-export function SplitFlap({ text, locked = false, cells, animate = false, delayMs = 0, settleMs = FLAP_SETTLE_MS }: SplitFlapProps) {
+export function SplitFlap({ text, locked = false, cells, animate = false, delayMs = 0, settleMs = FLAP_SETTLE_MS, cellPx }: SplitFlapProps) {
   const target = locked ? '' : text.toUpperCase().slice(0, cells).padEnd(cells, ' ');
   const [shown, setShown] = useState<string[] | null>(animate ? Array.from({ length: cells }, () => ' ') : null);
 
@@ -65,10 +67,18 @@ export function SplitFlap({ text, locked = false, cells, animate = false, delayM
     );
   }
   const chars = shown ?? [...target];
+  // A smaller cell keeps the board's look: the split a hair above the middle, the letter about 3/4 of the height.
+  const size = cellPx
+    ? {
+        width: `${cellPx.w}px`,
+        height: `${cellPx.h}px`,
+        background: `linear-gradient(var(--g-claret) ${cellPx.h / 2 - 1}px, var(--g-board) ${cellPx.h / 2 - 1}px ${cellPx.h / 2 + 1}px, var(--g-claret) ${cellPx.h / 2 + 1}px)`,
+      }
+    : undefined;
   return (
-    <span class="flap" aria-label={locked ? 'Locked' : text}>
+    <span class="flap" aria-label={locked ? 'Locked' : text} style={cellPx ? { gap: '4px', fontSize: `${Math.round(cellPx.h * 0.75)}px` } : undefined}>
       {chars.map((c, i) => (
-        <span key={i} class={`cell ${c === ' ' ? 'space' : ''} ${!settled ? 'ticking' : ''}`} style={{ '--dur': `${FLAP_TICK_MS}ms` }}>
+        <span key={i} class={`cell ${c === ' ' ? 'space' : ''} ${!settled ? 'ticking' : ''}`} style={{ '--dur': `${FLAP_TICK_MS}ms`, ...size }}>
           {c}
         </span>
       ))}

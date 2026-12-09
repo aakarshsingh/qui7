@@ -20,6 +20,10 @@ export const FLIP_MS = 700;
 /** Split-flap board when setting the order of play. */
 export const FLAP_TICK_MS = 70;
 export const FLAP_SETTLE_MS = 2_400;
+/** One flap board row starts this long after the one above: the order of play, and the toss's names. */
+export const FLAP_ROW_MS = 180;
+/** The toss on the flap board (16F3): every name started, every cell settled; Next waits for it. */
+export const tossMs = (units: number): number => Math.max(0, units - 1) * FLAP_ROW_MS + FLAP_SETTLE_MS;
 
 // The over's three stages (.state/design/over-flow.md)
 /** Stage 1 → 2: the clock gives way and the question's pieces scatter. */

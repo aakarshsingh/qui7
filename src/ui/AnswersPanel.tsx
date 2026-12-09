@@ -3,14 +3,14 @@
  * what the team said, its DRS mark and its Thala jerseys; what this over did to
  * them, painted on the ground; and their total on tins. The words and the DRS
  * arrive together, only once locked. The bat, under the name, marks the unit in.
- * In stage 2 the rows stand in a column in batting order; in stage 3 the same
- * rows slide right and become the scoreboard (`card`), with "This over" and the
- * stripe. A DRS save shows its cost struck above the 0. The caller passes the
+ * In stage 2 the rows stand in a column in batting order, with no totals, since
+ * the order isn't a ranking (T7); in stage 3 the same rows slide right and
+ * become the scoreboard (`card`), and This over, the stripe and the tins arrive. A DRS save shows its cost struck above the 0. The caller passes the
  * order and the totals, and says when they move; a new order slides the rows
  * to their places. With `hang`, rows hang in
  * one by one; with `live`, changes move.
  */
-import { useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { CARD_MORPH_MS, HANG_IN_MS, SORT_MOVE_MS } from '../shared/motion';
 import type { CallView } from '../shared/views';
 import { BatIcon, Jerseys } from './icons';
@@ -21,6 +21,8 @@ import { Tins } from './Tins';
 
 /** The first row waits for the scatter to get going. */
 const FIRST_PLATE_MS = 300;
+/** The fade that brings This over, the stripe and the tins in, ending a little after the rows settle (index.html). */
+const ARRIVE_MS = 300;
 /** What a team said stays on one line down to this size, then wraps. */
 const SAID_LINE_PX = 17;
 
@@ -47,13 +49,15 @@ export interface AnswersPanelProps {
   chips?: Record<string, Chip[]>;
   /** On an over's card: This over and the stripe. */
   card?: boolean;
+  /** The total tins and their heading; an over shows them only with its card (T7). */
+  totals?: boolean;
   /** The heading over the runs column on a card: "This over", or "Super Ball" (T18). */
   overLabel?: string;
   hang?: boolean;
   live?: boolean;
 }
 
-export function AnswersPanel({ order, calls, unitIn, runs, swap = false, moving = null, thalas = {}, chips = {}, card = false, overLabel = 'This over', hang = false, live = false }: AnswersPanelProps) {
+export function AnswersPanel({ order, calls, unitIn, runs, swap = false, moving = null, thalas = {}, chips = {}, card = false, totals = true, overLabel = 'This over', hang = false, live = false }: AnswersPanelProps) {
   const root = useRef<HTMLDivElement>(null);
   // With reduced motion the rows simply change places.
   useMorph(root, order.join(' '), live && !prefersReducedMotion(), SORT_MOVE_MS);
@@ -62,17 +66,30 @@ export function AnswersPanel({ order, calls, unitIn, runs, swap = false, moving 
   if (!live || !earned.current) earned.current = { ...thalas };
   const still = useRef(new Set<string>());
   if (!live) for (const [unit, list] of Object.entries(chips)) for (const c of list) still.current.add(`${unit} ${c.key}`);
-  // This over and the stripe wait for the rows to slide in, when the card arrives live.
-  const arrived = useRef({ card, live: false });
-  if (card && !arrived.current.card) arrived.current.live = live;
+  // This over and the stripe wait for the rows to slide in, when the card arrives live; so do the tins and
+  // Total, unless they were up already (the Super Ball's level totals). Once in, the fade is dropped, so a
+  // row moved in the sort never plays it again.
+  const arrived = useRef({ card, totals, live: false, tins: false });
+  if (card && !arrived.current.card) {
+    arrived.current.live = live;
+    arrived.current.tins = live && !arrived.current.totals;
+  }
   arrived.current.card = card;
-  const arrive = arrived.current.live ? 'arrive' : '';
+  arrived.current.totals = totals;
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!card || !arrived.current.live) return;
+    const t = setTimeout(() => setSettled(true), CARD_MORPH_MS + ARRIVE_MS);
+    return () => clearTimeout(t);
+  }, [card]);
+  const arrive = arrived.current.live && !settled ? 'arrive' : '';
+  const tinsArrive = arrived.current.tins && !settled ? 'arrive' : '';
 
   return (
     <div class={`answers-panel ${card ? 'scoring' : ''}`} ref={root} style={{ '--n': String(order.length), '--morph': `${CARD_MORPH_MS}ms` }}>
       <div class="units-head" data-morph="units-head">
         {card ? <span class={`k-over ${arrive}`}>{overLabel} </span> : null}
-        <span class="k-total">Total</span>
+        {totals ? <span class={`k-total ${tinsArrive}`}>Total</span> : null}
       </div>
       {/* in front of every row, the moving one too */}
       {card ? <i class={`stripe ${arrive}`} style={{ zIndex: 3 }} /> : null}
@@ -104,7 +121,8 @@ export function AnswersPanel({ order, calls, unitIn, runs, swap = false, moving 
                 </span>
               ))}
             </span>
-            <Tins value={runs[unit] ?? 0} animate={swap} />
+            {/* without totals, an empty slot keeps the row's columns, so it slides the same way */}
+            {totals ? <Tins value={runs[unit] ?? 0} animate={swap} class={tinsArrive} /> : <span class="tins-slot" />}
           </div>
         );
       })}

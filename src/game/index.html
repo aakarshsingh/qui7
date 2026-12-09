@@ -163,13 +163,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #171415; }
 .answers .o-text, .card .o-text { top: 79px; left: 32px; max-width: 1216px; max-height: 80px; }
 .answers .q-source, .card .q-source { bottom: 9px; left: 32px; }
 
-/* stage 2: the units hang in, in a column at the centre */
-.answers .answers-panel { top: 190px; left: 438px; }
-/* the totals hang beside the names until the card needs room for This over, then slide right as it arrives */
-.unit .tins, .k-total { transition: transform var(--morph) cubic-bezier(.3, .1, .25, 1); }
+/* stage 2: the units hang in, in a column at the centre: the name boards alone, no totals in batting order (T7) */
+.answers .answers-panel { top: 190px; left: 506px; }
+/* This over, the stripe, the tins and Total arrive as the rows settle into the card */
 @keyframes arrive { from { opacity: 0; } }
 .arrive { animation: arrive 300ms calc(var(--morph) - 150ms) ease-out backwards; }
-.answers .unit .tins, .answers .k-total { transform: translateX(-128px); }
 
 /* stage 3: the rows slide right and become the scoreboard; the scorecard drops in on the left */
 .card .answers-panel { top: 190px; right: 32px; }
@@ -267,7 +265,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #171415; }
 .rain-line { font-size: var(--t-name); }
 
 @media (prefers-reduced-motion: reduce) {
-  .unit .tins, .k-total { transition: none; }
   .arrive { animation: none; }
   .flap-shutter.down, .pp-slot.pick.turn .flip, .chip.chip-in, .icon.jersey.pop, .rain-cover, .rain-cover.leaving, .rain-cover[data-cover], .rain-cover[data-cover] > * { animation: none !important; }
 }

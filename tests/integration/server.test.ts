@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import type { Command } from '../../src/shared/game/commands';
 import { currentOver } from '../../src/shared/game/reducer';
-import { batchBusyMs, CARD_BUSY_MS, sortMs } from '../../src/shared/motion';
+import { batchBusyMs, CARD_BUSY_MS, sortMs, tossMs } from '../../src/shared/motion';
 import { stageOf } from '../../src/shared/game/scenes';
 import { startServer, type RunningServer } from '../../src/server/index';
 import { Session } from '../../src/server/session';
@@ -32,12 +32,18 @@ afterEach(() => {
 
 // ---------------------------------------------------------------- session, no sockets
 
+/** Each session's clock runs this far ahead of the test's, so `toOver` can wait out the toss (16F3). */
+const ahead = new WeakMap<Session, { ms: number }>();
+
 function session(now: () => number = () => Date.now()) {
-  return new Session({
+  const skew = { ms: 0 };
+  const s = new Session({
     logPath: join(dir, 'runs', 'current.jsonl'),
     sets: new SetLibrary([SAMPLE_DIR]),
-    now,
+    now: () => now() + skew.ms,
   });
+  ahead.set(s, skew);
+  return s;
 }
 
 /** Sends a command from admin at the session's current seq. */
@@ -53,6 +59,8 @@ function toOver(s: Session) {
   ] as Body[]) {
     const out = send(s, body);
     if (!out.ok) throw new Error(`${body.type}: ${out.reason}`);
+    // The names settle on the flap board after the toss: the clock moves past it.
+    if (body.type === 'toss') ahead.get(s)!.ms += tossMs(UNITS.length);
   }
 }
 
@@ -176,6 +184,22 @@ describe('the session', () => {
     expect(s.busy()).toBe(true);
     t.now += 1;
     expect(s.busy()).toBe(false);
+  });
+
+  it('holds Next while the names settle on the toss\'s flap board (16F3)', () => {
+    const t = { now: 1_000 };
+    const s = session(() => t.now);
+    for (const body of [{ type: 'loadSet', setId: SET_ID }, { type: 'pickUnits', units: UNITS }, { type: 'setOrder' }] as Body[]) expect(send(s, body).ok).toBe(true);
+    expect(send(s, { type: 'toss' }).ok).toBe(true);
+    const seq = s.state.seq;
+    t.now += tossMs(UNITS.length) - 1;
+    expect(s.busy(), 'the names still settling').toBe(true);
+    send(s, { type: 'openOver' });
+    expect(s.state.seq, 'Next held, not run').toBe(seq);
+    expect(s.heldLabel()).not.toBeNull();
+    t.now += 1;
+    expect(s.busy()).toBe(false);
+    s.close();
   });
 
   it('lets Undo or Bad light cancel a held press', () => {

@@ -14,7 +14,7 @@ import type { GameEvent } from '../shared/game/events';
 import { boardMoves, everyScoreIn, sortBoard } from '../shared/board';
 import { currentOver, hasWides, reduce, replay, tallies, type GameState } from '../shared/game/reducer';
 import { nextAction, stageOf, undoLabel, unitIn } from '../shared/game/scenes';
-import { batchBusyMs, CARD_BUSY_MS, FLIP_MS, LAMP_WARM_MS, ROLL_MAX_MS, waveBusyMs } from '../shared/motion';
+import { batchBusyMs, CARD_BUSY_MS, FLIP_MS, LAMP_WARM_MS, ROLL_MAX_MS, tossMs, waveBusyMs } from '../shared/motion';
 import type { SeriesRow } from '../shared/scoring';
 import type { StoreView } from '../shared/views';
 import { TimeoutClock } from './clock';
@@ -85,6 +85,9 @@ export function busyMs(before: GameState, after: GameState, event: GameEvent): n
       return ROLL_MAX_MS;
     case 'powerplayConfirmed':
       return FLIP_MS;
+    case 'tossed':
+      // The names settle on the flap board in batting order (16F3).
+      return tossMs(after.units.length);
     case 'answerLocked':
     case 'timedOut':
       // The last lock of an over: the beat, the card morphs in, and its lamps light.

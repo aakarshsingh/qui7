@@ -334,6 +334,7 @@ export function Over({ view, live, review = false }: { view: GameView; live: boo
           thalas={thalas}
           chips={chipsOf(over.rows, flipped, over.wides, over.widesShown, over.timedOut, landed)}
           card={shown === 'card'}
+          totals={shown === 'card'}
           hang={entered.answers}
           live={live}
         />

@@ -52,6 +52,8 @@ const undoCover = signal(false);
 /** The link to the server has been down for more than NO_SERVER_MS. */
 const noServer = signal(false);
 let noServerTimer: ReturnType<typeof setTimeout> | undefined;
+/** The toss was just seen live: the order of play ticks its names into place (16F3). */
+const tossLive = signal(false);
 /** A scene held on screen a moment after the state moved on, so the room sees its ending. */
 const holding = signal<'tea' | 'superBall' | null>(null);
 
@@ -93,6 +95,8 @@ function onView(v: GameView, isLive: boolean) {
       hold(null); // the host moved on: stop holding
     }
     live.value = isLive && !undo;
+    // Set on a scene change; an undo on the same board draws it still, so it never ticks again.
+    if (v.scene !== from || undo) tossLive.value = isLive && !undo && from === 'order' && v.scene === 'board';
     view.value = v;
   });
 }
@@ -238,7 +242,7 @@ function Scene() {
     case 'order':
       return <SetOrder key={k} view={v} live={isLive} covered={noServer.value || undoCover.value || !!v.covers} />;
     case 'board':
-      return <OrderOfPlay key={k} view={v} />;
+      return <OrderOfPlay key={k} view={v} toss={tossLive.value} covered={noServer.value || undoCover.value || !!v.covers} />;
     case 'conditions':
       return <PlayingConditions key={k} slide={v.slide ?? 1} live={isLive} />;
     case 'over':

@@ -18,6 +18,7 @@ import type { Command } from '../../src/shared/game/commands';
 import type { UnitInfo } from '../../src/shared/game/events';
 import { currentOver, type GameState } from '../../src/shared/game/reducer';
 import { nextAction, RULE_SLIDES } from '../../src/shared/game/scenes';
+import { tossMs } from '../../src/shared/motion';
 
 type Body = Command extends infer C ? (C extends Command ? Omit<C, 'seq'> : never) : never;
 type Send = (body: Body) => void;
@@ -589,11 +590,122 @@ test('the answers stage: the same rows in batting order, no stripe or This over;
   await expectCardFits(page, 'the answers stage');
   expect(await page.locator('.unit').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.unit))).toEqual(order);
   await expect(page.locator('.stripe')).toHaveCount(0);
-  await expect(page.locator('.units-head')).toHaveText('Total');
+  await expect(page.locator('.units-head')).toHaveText(''); // in batting order: no Total, no tins (T7)
+  await expect(page.locator('.answers-panel .tins')).toHaveCount(0);
   await expect(page.locator('.bat')).toHaveCount(1);
   await expect(page.locator(`.unit[data-unit="${order[1]}"] .bat`)).toBeVisible();
   expect(await page.locator('.bat').evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 203, 61)');
   await page.screenshot({ path: join(SHOTS, 'card-answers-5-teams-1280.png') });
+  await page.close();
+});
+
+test('no totals while the rows are in batting order: at 1, 4 and 5 teams, the answers stage has no tins and stands centred; the tins arrive with the card (T7)', async ({ browser }) => {
+  test.setTimeout(90_000);
+  for (const units of [UNITS.slice(0, 1), UNITS, FIVE]) {
+    const n = units.length;
+    const server = await serve((send) => {
+      setUp(send, false, [...units]);
+      send({ type: 'toss' });
+      send({ type: 'openOver' });
+      send({ type: 'timeoutEnd' });
+    });
+    const order = currentOver(server.session.state)!.order;
+    const press: Send = (body) => {
+      const s = server.session;
+      const outcome = s.command({ ...body, seq: s.state.seq } as Command, 'admin');
+      if (!outcome.ok) throw new Error(`${body.type}: ${outcome.reason}`);
+    };
+    // Opened in the answers stage: as after a reload, drawn still.
+    let page = await openGame(browser, server);
+    await expect(page.locator('[data-stage="answers"]')).toBeVisible();
+    await expect(page.locator('.answers-panel .tins'), `${n} teams`).toHaveCount(0);
+    await expect(page.locator('.k-total, .k-over, .stripe'), `${n} teams`).toHaveCount(0);
+    const boards = await page.locator('.unit-board').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; }));
+    for (const c of boards) expect(Math.abs(c - 640), `${n} teams: the column stands centred`).toBeLessThan(2);
+    await page.screenshot({ path: join(SHOTS, `answers-no-totals-${n}.png`) });
+
+    // Locked one by one, live: still no totals; then the card, with This over, the stripe and the tins arriving.
+    for (const unit of order.slice(0, -1)) press({ type: 'lockAnswer', unit, text: `Call ${unit}`, rank: 3, drs: false });
+    await page.waitForTimeout(300);
+    await expect(page.locator('.answers-panel .tins')).toHaveCount(0);
+    press({ type: 'lockAnswer', unit: order.at(-1)!, text: 'Call last', rank: 3, drs: false });
+    await expect(page.locator('[data-stage="card"]')).toBeVisible();
+    await expect(page.locator('.answers-panel .tins')).toHaveCount(n);
+    expect(await page.locator('.unit .tins').evaluateAll((els) => els.every((e) => e.classList.contains('arrive'))), 'the tins arrive with This over').toBe(true);
+    await expect(page.locator('.k-over')).toHaveClass(/arrive/);
+    await page.waitForTimeout(2_000);
+    expect(await page.locator('.unit .tins').evaluateAll((els) => els.map((e) => getComputedStyle(e).opacity)), 'in place once the card has settled').toEqual(Array(n).fill('1'));
+    // Settled, the tins drop their fade, so a row moved in the sort never plays it again.
+    expect(await page.locator('.answers-panel .arrive').count(), 'no fade left once settled').toBe(0);
+    await expect(page.locator('.k-total')).toHaveText('Total');
+    await page.close();
+
+    // A reload in the card: the tins are simply there.
+    page = await openGame(browser, server);
+    await expect(page.locator('[data-stage="card"]')).toBeVisible();
+    await expect(page.locator('.answers-panel .tins')).toHaveCount(n);
+    expect(await page.locator('.unit .tins').evaluateAll((els) => els.some((e) => e.classList.contains('arrive'))), 'drawn still').toBe(false);
+    await page.close();
+  }
+});
+
+test('the toss on the flap board: the batting order, the winner on top with the bat, no tins until over 1; ticks only when seen live (16F3)', async ({ browser }) => {
+  test.setTimeout(90_000);
+  for (const units of [UNITS.slice(0, 1), UNITS, FIVE]) {
+    const n = units.length;
+    const server = await serve((send) => setUp(send, false, [...units]));
+    const page = await openGame(browser, server);
+    await expect(page.locator('[data-scene="order"]')).toBeVisible();
+    await page.waitForTimeout(3_500); // the order of play has settled
+    const s = server.session;
+    while (s.busy()) await page.waitForTimeout(100);
+    expect(s.command({ type: 'toss', seq: s.state.seq }, 'admin').ok).toBe(true);
+    const toss = s.state.toss!;
+    await expect(page.locator('[data-scene="board"]')).toBeVisible();
+    await page.waitForTimeout(150);
+    expect(await page.locator('.batting .cell.ticking').count(), `${n} teams: seen live, the names tick`).toBeGreaterThan(0);
+    await page.waitForTimeout(tossMs(n) + 300);
+    await expect(page.locator('.batting .cell.ticking')).toHaveCount(0);
+    expect(await page.locator('.batting .brow').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.unit)), `${n} teams`).toEqual(toss);
+    expect(await page.locator('.batting .brow .flap').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(toss);
+    await expect(page.locator(`.batting .brow[data-unit="${toss[0]}"] .won`)).toHaveText('Won the toss');
+    await expect(page.locator('.batting .bat')).toHaveCount(1);
+    await expect(page.locator('[data-scene="board"] .tins')).toHaveCount(0);
+    await expectInside(page, '.brow, .won', '.batting', `${n} teams`);
+    await expectInside(page, '.batting .flap', '.scene', `${n} teams`);
+    await page.screenshot({ path: join(SHOTS, `toss-board-${n}.png`) });
+
+    // Bad light, then Undo, on the same board: drawn still under the Third umpire, never ticking again.
+    expect(s.command({ type: 'coversOn', seq: s.state.seq }, 'admin').ok).toBe(true);
+    await page.waitForTimeout(300);
+    expect(s.undo(s.state.seq).ok).toBe(true);
+    await page.waitForTimeout(150);
+    expect(await page.locator('.batting .cell.ticking').count(), `${n} teams: an undo`).toBe(0); // now, not after a retry
+    // Back from Playing conditions: still too.
+    await page.waitForTimeout(2_600);
+    expect(s.command({ type: 'showConditions', seq: s.state.seq }, 'admin').ok).toBe(true);
+    await expect(page.locator('[data-scene="conditions"]')).toBeVisible();
+    expect(s.command({ type: 'hideConditions', seq: s.state.seq }, 'admin').ok).toBe(true);
+    await expect(page.locator('[data-scene="board"]')).toBeVisible();
+    await page.waitForTimeout(150);
+    expect(await page.locator('.batting .cell.ticking').count(), `${n} teams: back from the rules`).toBe(0); // now, not after a retry
+    await page.close();
+
+    // A reload: the same board, drawn still.
+    const again = await openGame(browser, server);
+    await expect(again.locator('.batting .brow')).toHaveCount(n);
+    await expect(again.locator('.batting .cell.ticking')).toHaveCount(0);
+    await again.close();
+  }
+  // From over 1 on: the standings with their tins, as before.
+  const after = await serve((send, state) => {
+    setUp(send);
+    send({ type: 'toss' });
+    playOver(send, state, varied);
+  });
+  const page = await openGame(browser, after);
+  await expect(page.locator('.batting')).toHaveCount(0);
+  await expect(page.locator('.standings .srow .tins')).toHaveCount(UNITS.length);
   await page.close();
 });
 
@@ -634,7 +746,7 @@ test('layout: the between-overs screens use the stage, and fit with 1 team and w
     };
     const list = [...units];
     await at('order', (send) => setUp(send, false, list), '.flap-row, .tea-line, .credit', '.scene', 640);
-    await at('board', (send) => (setUp(send, false, list), send({ type: 'toss' })), '.slot, .srow, .still-to-play', '.scene', 640);
+    await at('board', (send) => (setUp(send, false, list), send({ type: 'toss' })), '.slot, .brow, .flap, .won, .still-to-play', '.scene', 640);
     await at('tea', (send, state) => toTea(send, state, varied, false, list), '.pp-slot, .pp-still, .pp-leader', '.scene', 600);
     await at('final', (send, state) => toFinal(send, state, varied, false, list), '.final-row, .result', '.scene', 600);
     await at('final-series', (send, state) => toFinal(send, state, varied, true, list), '.final-row, .result, .series-row', '.scene', 600);

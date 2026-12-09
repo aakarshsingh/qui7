@@ -502,7 +502,12 @@ test('A level final: the Super Ball, then a Tied Test', async ({ page }) => {
   await expect(page.locator('[data-scene="superBall"]')).toBeVisible();
   await expect(page.locator('.q-text')).toContainText(sample.superBall.text);
   for (const unit of state().superBall!.order) send({ type: 'timeOut', unit });
+  const contenders = state().superBall!.order.length;
   send({ type: 'revealSuperBall' });
+  // The level totals were up all along: the reveal never fades them out and in again (16F2).
+  await expect(page.locator('[data-scene="superBall"] .answers-panel.scoring')).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await page.locator('[data-scene="superBall"] .unit .tins').evaluateAll((els) => els.map((e) => getComputedStyle(e).opacity))).toEqual(Array(contenders).fill('1'));
   // The room sees the list turn over, then the result.
   await expect(page.locator('[data-scene="superBall"] .sc-answer')).toHaveCount(11);
   await expect(page.locator('[data-scene="final"] .result')).toHaveText('Tied Test', { timeout: 8_000 });
@@ -704,7 +709,7 @@ test('the flap board clatters once as it settles and the order of play knocks; s
     await expect(page.locator('[data-scene="setup"]')).toBeVisible();
   });
 
-  await test.step('Sound on: one clatter while the board settles, then one knock for the order of play', async () => {
+  await test.step('Sound on: one clatter while the board settles, then the toss: one knock for the order of play and the names\' clatter', async () => {
     await page.keyboard.press('s');
     send({ type: 'setOrder' });
     await page.waitForTimeout(BOARD_SETTLE_MS);
@@ -712,7 +717,8 @@ test('the flap board clatters once as it settles and the order of play knocks; s
     await pressWhenStill(server, page, { type: 'toss' });
     await expect(page.locator('[data-scene="board"]')).toBeVisible();
     await page.waitForTimeout(300);
-    expect(await sounds(page)).toEqual(['clatter', 'knock']);
+    // The toss: a knock for the order of play, then its names clatter onto their board (16F3).
+    expect(await sounds(page)).toEqual(['clatter', 'knock', 'clatter']);
   });
 
   await test.step('a reload draws the order of play still, in silence, with the sound already on', async () => {
@@ -872,7 +878,7 @@ test('the clatter stops when the covers go on, and reduced motion is silent (16F
     send({ type: 'coversOff' });
   });
 
-  await test.step('an early toss cuts it short too, and its knock is the only sound left', async () => {
+  await test.step('an early toss cuts it short too; Bad light cuts the toss\'s own clatter', async () => {
     while (server.session.busy()) await page.waitForTimeout(100);
     expect(server.session.undo(server.session.state.seq).ok).toBe(true); // Resume play
     expect(server.session.undo(server.session.state.seq).ok).toBe(true); // Bad light
@@ -884,13 +890,20 @@ test('the clatter stops when the covers go on, and reduced motion is silent (16F
     send({ type: 'toss' });
     await expect(page.locator('[data-scene="board"]')).toBeVisible();
     await page.waitForTimeout(300);
-    expect(await sounds(page)).toEqual(['clatter', 'clatter', 'knock']);
+    expect(await sounds(page)).toEqual(['clatter', 'clatter', 'knock', 'clatter']);
     expect(await page.evaluate(() => (window as unknown as { stopped: string[] }).stopped)).toEqual(['clatter', 'clatter']);
+    // The names still settling: Bad light cuts their clatter short (16F3).
+    send({ type: 'coversOn' });
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => (window as unknown as { stopped: string[] }).stopped)).toEqual(['clatter', 'clatter', 'clatter']);
+    send({ type: 'coversOff' });
   });
 
   await test.step('with reduced motion, the board is drawn still and silent', async () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     while (server.session.busy()) await page.waitForTimeout(100);
+    expect(server.session.undo(server.session.state.seq).ok).toBe(true); // Resume play
+    expect(server.session.undo(server.session.state.seq).ok).toBe(true); // Bad light
     expect(server.session.undo(server.session.state.seq).ok).toBe(true); // the toss
     expect(server.session.undo(server.session.state.seq).ok).toBe(true); // the order
     await expect(page.locator('[data-scene="setup"]')).toBeVisible();
