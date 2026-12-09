@@ -16,7 +16,9 @@ import { SetLibrary } from '../../src/server/sets';
 import type { Command } from '../../src/shared/game/commands';
 import { currentOver, tallies, type GameState } from '../../src/shared/game/reducer';
 import { nextAction, RULE_SLIDES } from '../../src/shared/game/scenes';
-import { batchBusyMs, CARD_BUSY_MS, FLIP_MS, ROW_INTERVAL_MS, SCORE_MS, SCORE_PAUSE_MS, SORT_STEP_MS } from '../../src/shared/motion';
+import { CLANK_S, KNOCK_S } from '../../src/game/sound';
+import { PP_HOLD_MS } from '../../src/game/scenes/Powerplay';
+import { batchBusyMs, CARD_BEAT_MS, CARD_BUSY_MS, FLAP_SETTLE_MS, FLIP_MS, ROW_INTERVAL_MS, SCORE_MS, SCORE_PAUSE_MS, SORT_STEP_MS } from '../../src/shared/motion';
 import { standings } from '../../src/shared/scoring';
 
 type Body = Command extends infer C ? (C extends Command ? Omit<C, 'seq'> : never) : never;
@@ -237,11 +239,20 @@ test('the reveal: the card lights up by itself, batches to each call, runs, the 
   });
 });
 
-/** Stands in for the browser's audio: counts the clanks, each with its time after the page opened. */
-const fakeAudio = () => {
-  const w = window as unknown as { clanks: number[]; AudioContext: unknown };
+/** Each sound's burst, by which the stand-in tells them apart. */
+const LENGTHS = { clank: CLANK_S, knock: KNOCK_S };
+
+/**
+ * Stands in for the browser's audio: counts every sound by kind (16F1), and
+ * the clanks again with their times after the page opened; and any sound cut short.
+ */
+const fakeAudio = (lengths: { clank: number; knock: number }) => {
+  const w = window as unknown as { clanks: number[]; sounds: string[]; stopped: string[]; AudioContext: unknown };
   w.clanks = [];
-  const node = () => ({ connect: (n: unknown) => n, start: () => {}, stop: () => {}, gain: { value: 0, setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} }, frequency: { value: 0 }, type: '', buffer: null });
+  w.sounds = [];
+  w.stopped = [];
+  const node = () => ({ connect: (n: unknown) => n, start: () => {}, stop: () => {}, gain: { value: 0, setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {}, linearRampToValueAtTime: () => {} }, frequency: { value: 0, setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} }, Q: { value: 0 }, type: '', buffer: null });
+  const kindOf = (seconds: number) => (Math.abs(seconds - lengths.clank) < 1e-3 ? 'clank' : Math.abs(seconds - lengths.knock) < 1e-3 ? 'knock' : 'clatter');
   w.AudioContext = class {
     currentTime = 0;
     sampleRate = 8_000;
@@ -260,9 +271,22 @@ const fakeAudio = () => {
     createGain = node;
     createOscillator = node;
     createBiquadFilter = node;
-    createBuffer = () => ({ getChannelData: () => new Float32Array(8) });
-    // A clank is heard only while the audio runs.
-    createBufferSource = () => ({ ...node(), start: () => (this.state === 'running' ? w.clanks.push(performance.now()) : 0) });
+    createBuffer = (_channels: number, length: number, rate: number) => ({ duration: length / rate, getChannelData: () => new Float32Array(8) });
+    // Each sound has one burst of noise; it is heard only while the audio runs.
+    createBufferSource = () => {
+      const source: Omit<ReturnType<typeof node>, 'buffer'> & { buffer: { duration: number } | null } = { ...node(), buffer: null };
+      source.start = () => {
+        if (this.state !== 'running' || !source.buffer) return;
+        const kind = kindOf(source.buffer.duration);
+        w.sounds.push(kind);
+        if (kind === 'clank') w.clanks.push(performance.now());
+      };
+      // A sound cut short before its end (16F1: the clatter under the covers).
+      source.stop = () => {
+        if (source.buffer) w.stopped.push(kindOf(source.buffer.duration));
+      };
+      return source;
+    };
   };
 };
 
@@ -276,7 +300,7 @@ test('how a score goes up: the runs, a pause, the tins with one clank; then the 
   const order = currentOver(state())!.order;
   // Batting order: a tail call, a Wide, another Wide, then 3. After: 3 runs, then the two on −2, then −5.
   const calls = [8, null, null, 3] as const;
-  await page.addInitScript(fakeAudio);
+  await page.addInitScript(fakeAudio, LENGTHS);
   await page.goto(`${server.url}/game/`);
   await expect(page.locator('[data-stage="answers"]')).toBeVisible();
   order.forEach((unit, i) => send({ type: 'lockAnswer', unit, text: `Call ${i}`, rank: calls[i]!, drs: false }));
@@ -356,7 +380,7 @@ test('a Fix to a shown total is quiet: no pause, no swing, no clank', async ({ p
     for (let i = 0; i < 4; i += 1) send({ type: 'revealBatch' });
   });
   const unit = currentOver(state())!.order[0]!;
-  await page.addInitScript(fakeAudio);
+  await page.addInitScript(fakeAudio, LENGTHS);
   await page.goto(`${server.url}/game/`);
   const tins = page.locator(`.unit[data-unit="${unit}"] .tins`);
   await expect(tins).toHaveAttribute('aria-label', '1');
@@ -370,7 +394,7 @@ test('a Fix to a shown total is quiet: no pause, no swing, no clank', async ({ p
 
 test('Sound on: a button on the holding screen, off again after a reload', async ({ page }) => {
   const { server } = await serve(() => {});
-  await page.addInitScript(fakeAudio);
+  await page.addInitScript(fakeAudio, LENGTHS);
   await page.goto(`${server.url}/game/`);
   await page.getByRole('button', { name: 'Sound on' }).click();
   await expect(page.getByRole('button', { name: 'Sound on' })).toHaveCount(0);
@@ -590,7 +614,7 @@ test('the sound: S shows a sign on the game for a moment, and admin always shows
   await admin.getByRole('button', { name: 'No', exact: true }).click();
   const shows = admin.locator('.control-bar .game-sound');
   await expect(shows).toHaveText('No game window');
-  await page.addInitScript(fakeAudio);
+  await page.addInitScript(fakeAudio, LENGTHS);
   await page.goto(`${server.url}/game/`);
   await expect(shows).toHaveText('Sound off');
   await page.keyboard.press('s');
@@ -615,7 +639,7 @@ test('a clank in every over that scores, the Powerplay or not; a suspended audio
     powerplay(send, state, 6);
     playOver(send, state, usual);
   });
-  await page.addInitScript(fakeAudio);
+  await page.addInitScript(fakeAudio, LENGTHS);
   await page.goto(`${server.url}/game/`);
   await page.keyboard.press('s');
   const clanks = () => page.evaluate(() => (window as unknown as { clanks: number[] }).clanks.length);
@@ -642,4 +666,240 @@ test('a clank in every over that scores, the Powerplay or not; a suspended audio
     await press({ type: 'closeOver' });
     await page.waitForTimeout(1_000);
   }
+});
+
+/** Every sound the page has made, by kind, in order (16F1). */
+const sounds = (page: Page) => page.evaluate(() => (window as unknown as { sounds: string[] }).sounds);
+/** Every sound but the clanks: the knocks, and a clatter if a board set. */
+const notClanks = async (page: Page) => (await sounds(page)).filter((s) => s !== 'clank');
+/** The order of play's flap board: every row started and every cell settled. */
+const BOARD_SETTLE_MS = 6 * 180 + FLAP_SETTLE_MS + 300;
+/** Presses S before the page's first view arrives, as if the sound had stayed on through a reload. */
+const soundOnAtLoad = () => addEventListener('DOMContentLoaded', () => dispatchEvent(new KeyboardEvent('keydown', { key: 's' })));
+
+/** A press made once the board is still, as a careful host's would. */
+async function pressWhenStill(server: RunningServer, page: Page, body: Body) {
+  const s = server.session;
+  while (s.busy() || s.heldLabel() !== null) await page.waitForTimeout(100);
+  const outcome = s.command({ ...body, seq: s.state.seq }, 'admin');
+  if (!outcome.ok) throw new Error(`${body.type}: ${outcome.reason}`);
+}
+
+test('the flap board clatters once as it settles and the order of play knocks; silent until Sound on, and through a reload (16F1)', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { server, send } = await serve((send) => {
+    send({ type: 'loadSet', setId: 'sample/test-sample' } as Body);
+    send({ type: 'pickUnits', units: UNITS });
+  });
+  await page.addInitScript(fakeAudio, LENGTHS);
+  await page.goto(`${server.url}/game/`);
+  await expect(page.locator('[data-scene="setup"]')).toBeVisible();
+
+  await test.step('silent until Sound on', async () => {
+    send({ type: 'setOrder' });
+    await page.waitForTimeout(BOARD_SETTLE_MS);
+    expect(await sounds(page)).toEqual([]);
+    while (server.session.busy()) await page.waitForTimeout(100);
+    expect(server.session.undo(server.session.state.seq).ok).toBe(true);
+    await expect(page.locator('[data-scene="setup"]')).toBeVisible();
+  });
+
+  await test.step('Sound on: one clatter while the board settles, then one knock for the order of play', async () => {
+    await page.keyboard.press('s');
+    send({ type: 'setOrder' });
+    await page.waitForTimeout(BOARD_SETTLE_MS);
+    expect(await sounds(page)).toEqual(['clatter']);
+    await pressWhenStill(server, page, { type: 'toss' });
+    await expect(page.locator('[data-scene="board"]')).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(await sounds(page)).toEqual(['clatter', 'knock']);
+  });
+
+  await test.step('a reload draws the order of play still, in silence, with the sound already on', async () => {
+    await page.addInitScript(soundOnAtLoad);
+    await page.reload();
+    await expect(page.locator('[data-scene="board"]')).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => (window as unknown as { audio?: unknown }).audio), 'the sound is on').toBeTruthy();
+    expect(await sounds(page)).toEqual([]);
+  });
+
+  await test.step('the question has no knock', async () => {
+    send({ type: 'openOver' });
+    await expect(page.locator('[data-stage="question"]')).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await sounds(page)).toEqual([]);
+  });
+});
+
+test('the 77 is silent to its end; the card and Tea knock, a review and an undo do not, and the order of play after the Powerplay does (16F1)', async ({ page }) => {
+  test.setTimeout(90_000);
+  // Overs 1 to 3 played, over 4's 77 started 70 s ago: its last seconds run here, in real time.
+  const data = mkdtempSync(join(tmpdir(), 'qui7-data-'));
+  dirs.push(data);
+  let t = Date.now() - 86_400_000;
+  const s = new Session({ logPath: join(data, 'runs', 'current.jsonl'), sets: new SetLibrary([SAMPLE_DIR]), now: () => (t += 1) });
+  const prep: Send = (body) => {
+    t += 60_000;
+    const outcome = s.command({ ...body, seq: s.state.seq }, 'admin');
+    if (!outcome.ok) throw new Error(`prepare ${body.type}: ${outcome.reason}`);
+  };
+  setUp(prep);
+  for (let n = 1; n <= 3; n += 1) playOver(prep, () => s.state, usual);
+  prep({ type: 'openOver' });
+  t = Date.now() - 70_000 - 60_000; // the press adds its minute
+  prep({ type: 'timeoutPlay' });
+  s.close();
+  const server = await startServer({ port: 0, dataDir: data, staticRoot: out, setDirs: [SAMPLE_DIR] });
+  servers.push(server);
+  const state = () => server.session.state;
+  const press = (body: Body) => pressWhenStill(server, page, body);
+
+  await page.addInitScript(fakeAudio, LENGTHS);
+  await page.goto(`${server.url}/game/`);
+  await expect(page.locator('[data-stage="question"]')).toBeVisible();
+  await page.keyboard.press('s');
+
+  await test.step('the 77 runs out in silence', async () => {
+    await expect(page.locator('[data-stage="answers"]')).toBeVisible({ timeout: 12_000 });
+    await page.waitForTimeout(500);
+    expect(await sounds(page)).toEqual([]);
+  });
+
+  await test.step('the card arrives with one knock', async () => {
+    for (const unit of currentOver(state())!.order) await press({ type: 'lockAnswer', unit, text: `Call ${RANKS[unit]}`, rank: RANKS[unit] ?? null, drs: false });
+    await page.waitForTimeout(CARD_BEAT_MS - 300);
+    expect(await sounds(page), 'not before the beat').toEqual([]);
+    await page.waitForTimeout(600);
+    expect(await sounds(page)).toEqual(['knock']);
+  });
+
+  await test.step('Tea knocks; a review of over 2 there, and back, does not', async () => {
+    while (nextAction(state())!.command === 'revealBatch') await press({ type: 'revealBatch' });
+    if (nextAction(state())!.command === 'showWides') await press({ type: 'showWides' });
+    await press({ type: 'closeOver' });
+    await expect(page.locator('[data-scene="tea"]')).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(await notClanks(page)).toEqual(['knock', 'knock']);
+    await press({ type: 'showReview', over: 2 });
+    await page.waitForTimeout(800);
+    await press({ type: 'closeReview' });
+    await page.waitForTimeout(800);
+    expect(await notClanks(page)).toEqual(['knock', 'knock']);
+  });
+
+  await test.step('the order of play knocks when it follows the Powerplay; its undo does not', async () => {
+    if (state().powerplay!.leader === null) await press({ type: 'teaToss' });
+    await press({ type: 'pickPowerplay', over: 6 });
+    await press({ type: 'confirmPowerplay' });
+    await page.waitForTimeout(PP_HOLD_MS - 300);
+    expect(await notClanks(page), 'Tea is held a moment').toEqual(['knock', 'knock']);
+    await expect(page.locator('[data-scene="board"]')).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(await notClanks(page)).toEqual(['knock', 'knock', 'knock']);
+    while (server.session.busy()) await page.waitForTimeout(100);
+    expect(server.session.undo(state().seq).ok).toBe(true);
+    await expect(page.locator('[data-scene="tea"]')).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await notClanks(page)).toEqual(['knock', 'knock', 'knock']);
+  });
+
+  await test.step('a review opened during Tea\'s hold: no knock under it; the order of play knocks once, when it is drawn', async () => {
+    await page.waitForTimeout(2_500); // the Third umpire's covers come off
+    await press({ type: 'confirmPowerplay' });
+    await page.waitForTimeout(FLIP_MS + 300);
+    await press({ type: 'showReview', over: 2 });
+    await expect(page.locator('[data-scene="review"]')).toBeVisible();
+    await page.waitForTimeout(PP_HOLD_MS);
+    expect(await notClanks(page)).toEqual(['knock', 'knock', 'knock']);
+    await press({ type: 'closeReview' });
+    await expect(page.locator('[data-scene="board"]')).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(await notClanks(page)).toEqual(['knock', 'knock', 'knock', 'knock']);
+  });
+});
+
+test('the result knocks; a review there, Close of play and an undo do not (16F1)', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { server, state } = await serve((send, state) => {
+    toTea(send, state);
+    powerplay(send, state, 6);
+    playOver(send, state, usual);
+    playOver(send, state, usual);
+    send({ type: 'openOver' });
+    send({ type: 'timeoutEnd' });
+    for (const unit of currentOver(state())!.order) send({ type: 'lockAnswer', unit, text: `Call ${RANKS[unit]}`, rank: RANKS[unit] ?? null, drs: false });
+    revealAll(send, state);
+  });
+  const press = (body: Body) => pressWhenStill(server, page, body);
+  await page.addInitScript(fakeAudio, LENGTHS);
+  await page.goto(`${server.url}/game/`);
+  await expect(page.locator('[data-stage="card"]')).toBeVisible();
+  await page.keyboard.press('s');
+  await press({ type: 'closeOver' });
+  await expect(page.locator('[data-scene="final"]')).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await sounds(page)).toEqual(['knock']);
+  await press({ type: 'showReview', over: 2 });
+  await page.waitForTimeout(800);
+  await press({ type: 'closeReview' });
+  await page.waitForTimeout(800);
+  await press({ type: 'closePlay' });
+  await page.waitForTimeout(800);
+  expect(state().scene).toBe('closed');
+  expect(server.session.undo(state().seq).ok).toBe(true);
+  await page.waitForTimeout(800);
+  expect(await sounds(page)).toEqual(['knock']);
+});
+
+test('the clatter stops when the covers go on, and reduced motion is silent (16F1)', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { server, send } = await serve((send) => {
+    send({ type: 'loadSet', setId: 'sample/test-sample' } as Body);
+    send({ type: 'pickUnits', units: UNITS });
+  });
+  await page.addInitScript(fakeAudio, LENGTHS);
+  await page.goto(`${server.url}/game/`);
+  await page.keyboard.press('s');
+
+  await test.step('Bad light while the board settles cuts the clatter short', async () => {
+    send({ type: 'setOrder' });
+    await page.waitForTimeout(800);
+    expect(await sounds(page)).toEqual(['clatter']);
+    send({ type: 'coversOn' });
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => (window as unknown as { stopped: string[] }).stopped)).toEqual(['clatter']);
+    send({ type: 'coversOff' });
+  });
+
+  await test.step('an early toss cuts it short too, and its knock is the only sound left', async () => {
+    while (server.session.busy()) await page.waitForTimeout(100);
+    expect(server.session.undo(server.session.state.seq).ok).toBe(true); // Resume play
+    expect(server.session.undo(server.session.state.seq).ok).toBe(true); // Bad light
+    expect(server.session.undo(server.session.state.seq).ok).toBe(true); // the order
+    await expect(page.locator('[data-scene="setup"]')).toBeVisible();
+    await expect(page.locator('[data-cover]')).toHaveCount(0, { timeout: 4_000 }); // the Third umpire has gone
+    send({ type: 'setOrder' });
+    await page.waitForTimeout(500);
+    send({ type: 'toss' });
+    await expect(page.locator('[data-scene="board"]')).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(await sounds(page)).toEqual(['clatter', 'clatter', 'knock']);
+    expect(await page.evaluate(() => (window as unknown as { stopped: string[] }).stopped)).toEqual(['clatter', 'clatter']);
+  });
+
+  await test.step('with reduced motion, the board is drawn still and silent', async () => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    while (server.session.busy()) await page.waitForTimeout(100);
+    expect(server.session.undo(server.session.state.seq).ok).toBe(true); // the toss
+    expect(server.session.undo(server.session.state.seq).ok).toBe(true); // the order
+    await expect(page.locator('[data-scene="setup"]')).toBeVisible();
+    const before = (await sounds(page)).length;
+    send({ type: 'setOrder' });
+    await page.waitForTimeout(500);
+    send({ type: 'toss' });
+    await expect(page.locator('[data-scene="board"]')).toBeVisible();
+    await page.waitForTimeout(500);
+    expect((await sounds(page)).slice(before)).toEqual([]);
+  });
 });

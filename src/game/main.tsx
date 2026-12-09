@@ -2,8 +2,9 @@
  * The game page: screen-shared on Zoom. It draws only what the server's game
  * view says. Views arriving after the connection may animate; the first one
  * is drawn still, so a reload never replays motion. The screen is drawn at
- * 1280×720 and scaled to the window. One optional sound (sound.ts): "Sound
- * on" on the holding screen, or the S key at any time.
+ * 1280×720 and scaled to the window. Optional sound (sound.ts): "Sound on"
+ * on the holding screen, or the S key at any time; this page knocks on each
+ * scene change the room sees (16F1).
  *
  * Safety, the covers: Bad light while the host calls it; the
  * Third umpire, put up by the page itself for an undo (the state number going
@@ -19,7 +20,9 @@ import { batch, effect, signal } from '@preact/signals';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { connect } from '../client/socket';
+import { CARD_BEAT_MS } from '../shared/motion';
 import type { GameView } from '../shared/views';
+import { prefersReducedMotion } from '../ui/morph';
 import { Final, SuperBall } from './scenes/Final';
 import { OrderOfPlay } from './scenes/OrderOfPlay';
 import { Over } from './scenes/Over';
@@ -28,7 +31,7 @@ import { Powerplay, PP_HOLD_MS } from './scenes/Powerplay';
 import { RainStopsPlay, type CoverKind } from './scenes/RainStopsPlay';
 import { Review } from './scenes/Review';
 import { SetOrder, Wordmark } from './scenes/SetOrder';
-import { soundOn, soundState, toggleSound, type SoundState } from './sound';
+import { knock, soundOn, soundState, toggleSound, type SoundState } from './sound';
 
 const STAGE_W = 1280;
 const STAGE_H = 720;
@@ -93,6 +96,42 @@ function onView(v: GameView, isLive: boolean) {
     view.value = v;
   });
 }
+
+/**
+ * The knock (16F1): once on each scene change the room sees. The order of
+ * play, Tea and the result knock as they are drawn, after a hold if there is
+ * one; the card knocks as it arrives, a beat after the last lock. Never on a
+ * first view, an undo, an over's review, under the covers or with reduced
+ * motion; the question and the 77 stay silent.
+ */
+const KNOCKS: ReadonlySet<string> = new Set(['board', 'tea', 'final']);
+/** The scene last drawn, with Close of play as the result still. */
+let drawnScene: string | null = null;
+/** The over and its stage last seen, as "4:answers". */
+let drawnStage: string | null = null;
+let cardTimer: ReturnType<typeof setTimeout> | undefined;
+const covered = () => noServer.peek() || undoCover.peek() || !!view.peek()?.covers;
+const knockIfSeen = () => {
+  if (!covered() && !prefersReducedMotion()) knock();
+};
+effect(() => {
+  const v = view.value;
+  // An over's review sits on top and changes nothing: the scene beneath knocks when it is drawn again.
+  if (!v || v.review) return;
+  const seen = live.value;
+  const drawn = holding.value ?? v.scene;
+  const scene = drawn === 'closed' ? 'final' : drawn;
+  const n = v.scene === 'over' ? v.over!.n : null;
+  const stage = n === null ? null : `${n}:${v.overStage}`;
+  if (stage !== drawnStage) {
+    clearTimeout(cardTimer);
+    const cameToCard = v.overStage === 'card' && (drawnStage === `${n}:answers` || drawnStage === `${n}:question`);
+    if (seen && cameToCard) cardTimer = setTimeout(knockIfSeen, CARD_BEAT_MS);
+  }
+  if (seen && drawnScene !== null && scene !== drawnScene && KNOCKS.has(scene)) knockIfSeen();
+  drawnScene = scene;
+  drawnStage = stage;
+});
 
 const link = connect('game', {
   onView: (v, isLive) => {
@@ -197,7 +236,7 @@ function Scene() {
     case 'setup':
       return <Holding key={k} />;
     case 'order':
-      return <SetOrder key={k} view={v} live={isLive} />;
+      return <SetOrder key={k} view={v} live={isLive} covered={noServer.value || undoCover.value || !!v.covers} />;
     case 'board':
       return <OrderOfPlay key={k} view={v} />;
     case 'conditions':
