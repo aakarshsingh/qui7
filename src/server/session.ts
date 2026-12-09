@@ -109,6 +109,7 @@ export class Session {
   private busyUntil = 0;
   private held: Held | null = null;
   private heldTimer: ReturnType<typeof setTimeout> | null = null;
+  private soundWithoutStore = true;
   private readonly log: EventLog;
   private readonly now: () => number;
   private readonly random: () => number;
@@ -185,6 +186,21 @@ export class Session {
     const outcome = store.edit(edit);
     if (outcome.ok) this.changed(true);
     return outcome;
+  }
+
+  /** Admin's sound switch (T24): kept in the store, on to begin with; in memory on a server without one. */
+  soundOn(): boolean {
+    return this.options.store?.soundOn ?? this.soundWithoutStore;
+  }
+
+  /** The sound switched from admin: outside the event log, so Undo never reaches it; every page hears. */
+  setSound(on: unknown, role: Role): Outcome {
+    if (role !== 'admin') return { ok: false, reason: 'only admin switches the sound' };
+    if (typeof on !== 'boolean') return { ok: false, reason: 'bad message' };
+    if (this.options.store) this.options.store.setSound(on);
+    else this.soundWithoutStore = on;
+    this.changed();
+    return { ok: true };
   }
 
   /** The roster, question sets (listed only while setting up) and past Tests, for admin; null without a store. */

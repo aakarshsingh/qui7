@@ -1,7 +1,7 @@
 /**
  * The store: the roster (teams or solo players, each with its players), and
  * the history of Tests played (which question set, who, when, the
- * result, the series if any). One lowdb JSON file in data/store/
+ * result, the series if any), and admin's sound switch (T24). One lowdb JSON file in data/store/
  * (gitignored), rewritten atomically (a temp file, then a rename) on every
  * change and kept across nights. Series are named on each
  * Test in history; the series table is worked out from them.
@@ -27,6 +27,8 @@ interface Data {
   players: Player[];
   entries: Entry[];
   tests: HistoryTest[];
+  /** Admin's sound switch (T24); absent in older files, which read as on. */
+  sound?: boolean;
 }
 
 /**
@@ -184,6 +186,17 @@ export class Store {
 
   view(sets: SetSummary[]): StoreView {
     return { roster: this.roster, sets, played: this.played(), seriesNames: this.seriesNames() };
+  }
+
+  /** Admin's sound switch: on to begin with (T24). */
+  get soundOn(): boolean {
+    return this.db.data.sound ?? true;
+  }
+
+  setSound(on: boolean): void {
+    this.db.update((data) => {
+      data.sound = on;
+    });
   }
 
   /** Every change is already on disk; nothing to flush. Kept so the server's shutdown reads plainly. */

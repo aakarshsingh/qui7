@@ -954,3 +954,19 @@ test('one answer, one team: a held row can not be tapped, dragged, suggested or 
   await expect(fix.getByRole('button', { name: 'Save fix' })).toBeDisabled();
   expect(currentOver(state())!.calls[b]!.result).toEqual({ kind: 'rank', rank: 5 });
 });
+
+test('the sound switch is on admin: on to begin with, a press turns it off for every page, and it stays so after a reload (T24)', async ({ page }) => {
+  const { server } = await serve((send) => setUp(send, TWO));
+  await openAdmin(page, server.url);
+  const toggle = page.locator('.control-bar').getByRole('button', { name: /^Sound/ });
+  await expect(toggle).toHaveText('Sound: on');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await toggle.click();
+  await expect(toggle).toHaveText('Sound: off');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  expect(server.session.soundOn()).toBe(false);
+  await page.reload();
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await page.getByRole('button', { name: 'No', exact: true }).click();
+  await expect(page.locator('.control-bar').getByRole('button', { name: /^Sound/ })).toHaveText('Sound: off');
+});

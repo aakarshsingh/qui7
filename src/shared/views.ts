@@ -66,7 +66,7 @@ function superBallWinner(state: GameState): string | undefined {
  * `held`: the press the server is holding through a roll, in the host's words (pivot 4).
  * `turnSince`: server time the unit in began its turn, for admin's time at the crease; never on the game.
  */
-/** The game window's sound as admin shows it (T13): `none` with no game window connected. */
+/** The game window's sound as admin shows it (T13): `none` with no game window connected. `soundWanted`: admin's own switch (T24). */
 export type GameSound = 'none' | 'off' | 'on' | 'blocked';
 
 export function adminView(
@@ -75,12 +75,14 @@ export function adminView(
   held: string | null = null,
   turnSince: number | null = null,
   gameSound: GameSound = 'none',
+  soundWanted = true,
 ) {
   return {
     ...state,
     held,
     turnSince,
     gameSound,
+    soundWanted,
     // The last event stays on the server (it can be a whole question set); Undo gets its name instead.
     last: null,
     store,
@@ -256,7 +258,7 @@ function reviewView(state: GameState, n: number) {
  * The series table by player, given only on the final and close of play while
  * the Test counts towards a series: the one place player names reach the game.
  */
-export function gameView(state: GameState, seriesRows: readonly SeriesRow[] | null = null) {
+export function gameView(state: GameState, seriesRows: readonly SeriesRow[] | null = null, sound = true) {
   const confirmed = state.powerplay?.confirmed === true;
   const atEnd = state.scene === 'final' || state.scene === 'closed';
   const over = state.scene === 'over' ? currentOver(state) : null;
@@ -264,6 +266,8 @@ export function gameView(state: GameState, seriesRows: readonly SeriesRow[] | nu
   return {
     seq: state.seq,
     scene: state.scene,
+    /** Admin's sound switch (T24): the game plays its sounds while it is on. */
+    sound,
     /** Bad light's covers are on. (Rain stops play, a lost connection, is the page's own business.) */
     covers: state.covers,
     /** The rules slide on show in Playing conditions (Phase 14A); null elsewhere. */

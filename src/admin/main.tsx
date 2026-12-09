@@ -190,6 +190,11 @@ function edit(e: RosterEdit) {
   if (!link?.send({ type: 'roster', edit: e })) say('Not connected to the server.');
 }
 
+/** Admin's sound switch for the game (T24): outside the event log, so no reply to wait for. */
+function sound(on: boolean) {
+  if (!link?.send({ type: 'setSound', on })) say('Not connected to the server.');
+}
+
 /** Enter presses Next, unless the host is typing or on another button. */
 function useEnterForNext() {
   useEffect(() => {
@@ -254,7 +259,7 @@ function App() {
     <div class="app">
       {v ? (
         <>
-          <ControlBar view={v} status={status.value} waiting={waitingOn.value !== null} press={press} undo={undo} lock={lock} />
+          <ControlBar view={v} status={status.value} waiting={waitingOn.value !== null} press={press} undo={undo} lock={lock} sound={sound} />
           <Screen v={v} />
         </>
       ) : (

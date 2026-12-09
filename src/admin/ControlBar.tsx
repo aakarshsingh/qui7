@@ -1,7 +1,8 @@
 /**
  * Always on top of admin: where the Test is, the order of play (the themes
  * behind 5–7 shown to the host, each marked with a lock), the connection
- * light, Undo (naming what it undoes), Bad light, Lock admin, and the one Next button, labelled
+ * light, the sound switch for the game (T24) with what the game window is doing, Undo
+ * (naming what it undoes), Bad light, Lock admin, and the one Next button, labelled
  * with what it will do. Enter presses Next (see main.tsx).
  *
  * On a phone (admin/index.html, max-width 640px) the scene and stage share one
@@ -111,6 +112,7 @@ export function ControlBar({
   press,
   undo,
   lock,
+  sound,
 }: {
   view: AdminView;
   status: Status;
@@ -119,6 +121,8 @@ export function ControlBar({
   press: Press;
   undo: () => void;
   lock: () => void;
+  /** Admin's sound switch for the game (T24). */
+  sound: (on: boolean) => void;
 }) {
   const offline = status !== 'open';
   const ready = nextReady(view);
@@ -141,7 +145,17 @@ export function ControlBar({
       <div class="actions">
         <div class="tools">
           <span class="conn" data-status={status} title={CONNECTION[status]} role="status" aria-label={CONNECTION[status]} />
-          {/* The game window's sound, always in view, since S works there unseen (T13) */}
+          {/* The one sound switch, kept by the server (T24) */}
+          <button
+            class="secondary sound-switch"
+            aria-pressed={view.soundWanted}
+            disabled={offline}
+            onClick={() => sound(!view.soundWanted)}
+            title={view.soundWanted ? 'The game plays its sounds: press to silence it' : 'The game is silent: press for its sounds'}
+          >
+            Sound: {view.soundWanted ? 'on' : 'off'}
+          </button>
+          {/* What the game window is doing, always in view (T13) */}
           <span class="game-sound" data-state={view.gameSound} title={GAME_SOUND_HINT[view.gameSound]}>
             {GAME_SOUND[view.gameSound]}
           </span>

@@ -370,6 +370,28 @@ describe('the server', () => {
     ).rejects.toThrow();
   });
 
+  it('takes the sound switch from admin only, outside the log, keeps it across a restart, and puts it on both views (T24)', async () => {
+    const admin = await connect(server, 'admin');
+    const game = await connect(server, 'game');
+    const first = await admin.next((m) => m.type === 'view');
+    expect(first.view.soundWanted, 'on to begin with').toBe(true);
+    expect((await game.next((m) => m.type === 'view')).view.sound).toBe(true);
+    game.ws.send(JSON.stringify({ type: 'setSound', on: false }));
+    expect(await game.next((m) => m.type === 'rejected')).toMatchObject({ reason: 'only admin switches the sound' });
+    admin.ws.send(JSON.stringify({ type: 'setSound', on: 'loud' }));
+    expect(await admin.next((m) => m.type === 'rejected')).toMatchObject({ reason: 'bad message' });
+    admin.ws.send(JSON.stringify({ type: 'setSound', on: false }));
+    expect((await game.next((m) => m.type === 'view' && m.view.sound === false)).view.seq, 'not an event: Undo never reaches it').toBe(first.view.seq);
+    await admin.next((m) => m.type === 'view' && m.view.soundWanted === false);
+    admin.ws.close();
+    game.ws.close();
+    await server.close();
+    server = await startServer({ port: 0, dataDir: dir, setDirs: [SAMPLE_DIR], staticRoot: resolve('src') });
+    const again = await connect(server, 'game');
+    expect((await again.next((m) => m.type === 'view')).view.sound, 'kept across a restart').toBe(false);
+    again.ws.close();
+  });
+
   it('drives a Test from admin; the game gets only the redacted view', async () => {
     const admin = await connect(server, 'admin');
     const game = await connect(server, 'game');

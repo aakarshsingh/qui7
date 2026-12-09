@@ -239,3 +239,18 @@ describe('the series', () => {
     expect(() => new Store(join(dir, 'store'))).toThrow(/store/);
   });
 });
+
+describe('the sound (T24)', () => {
+  it('starts on, keeps what admin set across a restart, and reads an older store file as on', () => {
+    let s = store();
+    expect(s.soundOn).toBe(true);
+    s.setSound(false);
+    s = reopen(s);
+    expect(s.soundOn).toBe(false);
+    s.setSound(true);
+    expect(reopen(s).soundOn).toBe(true);
+    for (const o of open.splice(0)) o.close();
+    writeFileSync(join(dir, 'store', Store.FILE), '{"players":[],"entries":[],"tests":[]}\n');
+    expect(store().soundOn).toBe(true);
+  });
+});
