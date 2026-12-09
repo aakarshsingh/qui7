@@ -911,6 +911,57 @@ test("admin, the scorer's side: the board's lettering, flat, ruled lists, and no
   await page.close();
 });
 
+test('the rules, premise first: seven slides, the credit on each, the themes shuffled, the architect\'s words (T5, T19)', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const server = await serve(() => {});
+  const themes: string[][] = [];
+  for (let round = 0; round < 3; round += 1) {
+    await page.goto(`${server.url}/rules`);
+    for (let n = 1; n <= RULE_SLIDES.length; n += 1) {
+      const slide = page.locator(`.slide[data-slide="${n}"]`);
+      await expect(slide.locator('.slide-title')).toHaveText(RULE_SLIDES[n - 1]!);
+      await expect(slide.locator('.slide-credit'), `slide ${n}: the credit`).toHaveText("Inspired by TENS10N, Ian Leighfield's YouTube quiz");
+      if (RULE_SLIDES[n - 1] === 'A Test') {
+        const shown = await slide.locator('.sl-over .plate').allTextContents();
+        expect(shown).toHaveLength(7);
+        themes.push(shown);
+        // All seven show first; then shutters roll down over 5 to 7, locked until the Powerplay.
+        const clips = () => slide.locator('.sl-over .shutter').evaluateAll((els) => els.map((e) => getComputedStyle(e).clipPath));
+        expect(await clips()).toHaveLength(3);
+        if (round === 0) {
+          expect((await clips()).every((c) => c.includes('100%')), 'the seven themes show first').toBe(true);
+          await page.waitForTimeout(3_600);
+          expect(await clips(), 'then the shutters are down').toEqual(['none', 'none', 'none']);
+        }
+        await expect(slide.locator('.slide-words')).toContainText('one category each, in a random order drawn at the start of play');
+      }
+      if (RULE_SLIDES[n - 1] === 'An over') {
+        await expect(slide.locator('.slide-words')).toHaveText(
+          'Every question hides a top 11, and a strategic timeout gives you 77 seconds to think it over. Then we take turns and everyone gives one answer, in batting order which rotates each over to keep it fair.',
+        );
+        await expect(slide.locator('.sl-bats')).toContainText('Timed out');
+      }
+      if (RULE_SLIDES[n - 1] === 'Thalas and ties') {
+        const [ball, each] = await Promise.all(['.sl-steps .plate:nth-child(2) .sl-step', '.sl-steps .plate:nth-child(2) .sl-said'].map((q) => slide.locator(q).boundingBox()));
+        // its own line: it starts well below the middle of Super Ball (their line boxes overlap by a few px of leading)
+        expect(each!.y, 'one answer each, below Super Ball').toBeGreaterThan(ball!.y + ball!.height * 0.7);
+        expect(Math.abs(each!.x - ball!.x), 'under it, not beside it').toBeLessThan(4);
+      }
+      if (n < RULE_SLIDES.length) await page.getByRole('button', { name: 'Next' }).click();
+    }
+  }
+  for (const t of themes) expect([...t].sort(), 'the same seven themes').toEqual([...themes[0]!].sort());
+  expect(new Set(themes.map((t) => t.join())).size, 'in a new order each time the page is opened').toBeGreaterThan(1);
+  // On the game's Playing conditions too.
+  const shown = await serve((send) => (setUp(send), send({ type: 'toss' }), send({ type: 'showConditions' })));
+  const game = await openGame(browser, shown);
+  await expect(game.locator('.slide .slide-credit')).toContainText('Inspired by');
+  await expect(game.locator('.slide-title')).toHaveText('The game');
+  await game.close();
+  await page.close();
+});
+
 test('the rules slides on the game: a sentence or two and one picture each, on one screen', async ({ browser }) => {
   const server = await serve((send) => (setUp(send), send({ type: 'toss' }), send({ type: 'showConditions' })));
   const page = await openGame(browser, server);

@@ -462,8 +462,8 @@ describe("Bad light: the host's one pause", () => {
 });
 
 describe('Playing conditions as slides (Phase 14A)', () => {
-  it('has six slides, starting with a Test', () => {
-    expect(RULE_SLIDES).toEqual(['A Test', 'An over', 'Runs', 'DRS', 'Tea and the Powerplay', 'Thalas and ties']);
+  it('has seven slides, the premise first (T5)', () => {
+    expect(RULE_SLIDES).toEqual(['The game', 'An over', 'Runs', 'DRS', 'A Test', 'Tea and the Powerplay', 'Thalas and ties']);
   });
 
   it('opens on slide 1; Next names the slide it goes to, then goes back to the order of play', () => {
@@ -478,13 +478,14 @@ describe('Playing conditions as slides (Phase 14A)', () => {
       d.send({ type: 'nextSlide' });
     }
     expect(labels).toEqual([
-      'Rules 2 of 6: An over',
-      'Rules 3 of 6: Runs',
-      'Rules 4 of 6: DRS',
-      'Rules 5 of 6: Tea and the Powerplay',
-      'Rules 6 of 6: Thalas and ties',
+      'Rules 2 of 7: An over',
+      'Rules 3 of 7: Runs',
+      'Rules 4 of 7: DRS',
+      'Rules 5 of 7: A Test',
+      'Rules 6 of 7: Tea and the Powerplay',
+      'Rules 7 of 7: Thalas and ties',
     ]);
-    expect(d.state.slide).toBe(6);
+    expect(d.state.slide).toBe(RULE_SLIDES.length);
     expect(d.try({ type: 'nextSlide' }).ok).toBe(false);
     expect(nextAction(d.state)).toEqual({ command: 'hideConditions', label: 'Back to the order of play' });
     d.send({ type: 'hideConditions' });
@@ -504,7 +505,7 @@ describe('Playing conditions as slides (Phase 14A)', () => {
   it('Undo steps back a slide and names it', () => {
     const d = new Driver().setup(['GULLIES', 'YORKERS']);
     d.send({ type: 'showConditions' }).send({ type: 'nextSlide' }).send({ type: 'nextSlide' });
-    expect(undoLabel(d.state)).toBe('Rules 3 of 6: Runs');
+    expect(undoLabel(d.state)).toBe('Rules 3 of 7: Runs');
     const back = replay(d.events.slice(0, -1));
     expect(back.scene).toBe('conditions');
     expect(back.slide).toBe(2);

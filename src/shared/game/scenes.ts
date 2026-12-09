@@ -9,9 +9,10 @@ import { currentOver, hasWides } from './reducer';
 import { OVERS, TEA_AFTER, TOP_ORDER, XI } from '../vocab';
 
 /** The rules as slides (Phase 14A): Playing conditions on the game and /rules show them in this order. */
-export const RULE_SLIDES = ['A Test', 'An over', 'Runs', 'DRS', 'Tea and the Powerplay', 'Thalas and ties'] as const;
+/** The premise first, then an over, its runs and DRS, then the Test around them (T5). */
+export const RULE_SLIDES = ['The game', 'An over', 'Runs', 'DRS', 'A Test', 'Tea and the Powerplay', 'Thalas and ties'] as const;
 
-/** How admin names a slide: "Rules 4 of 6: DRS". */
+/** How admin names a slide: "Rules 4 of 7: DRS". */
 export const slideLabel = (slide: number) => `Rules ${slide} of ${RULE_SLIDES.length}: ${RULE_SLIDES[slide - 1]}`;
 
 export type { Scene };

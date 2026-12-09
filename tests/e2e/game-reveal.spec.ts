@@ -8,7 +8,7 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { build } from 'vite';
 import { startServer, type RunningServer } from '../../src/server/index';
 import { Session } from '../../src/server/session';
@@ -538,7 +538,7 @@ test('With reduced motion the order of play is set still', async ({ page }) => {
   await expect(page.locator('.cell.ticking')).toHaveCount(0);
 });
 
-test('Rules: the same six slides in Playing conditions and on /rules, offline, with no answers', async ({ page }) => {
+test('Rules: the same seven slides in Playing conditions and on /rules, offline, with no answers', async ({ page }) => {
   const { server, send } = await serve((send) => setUp(send));
   const outside: string[] = [];
   page.on('request', (r) => {
@@ -556,11 +556,19 @@ test('Rules: the same six slides in Playing conditions and on /rules, offline, w
   // On the game: the host steps through the slides with Next, then back to the board.
   send({ type: 'showConditions' });
   const onGame: string[] = [];
+  /** A slide's text with the themes taken out, since A Test shuffles them each showing (T19); and the themes, sorted. */
+  const read = (slide: Locator) =>
+    slide.evaluate((el) => {
+      const themes = [...el.querySelectorAll('.sl-over .plate')].map((p) => p.textContent ?? '');
+      const copy = el.cloneNode(true) as Element;
+      copy.querySelectorAll('.sl-over .plate').forEach((p) => p.remove());
+      return `${copy.textContent} | ${themes.sort().join(', ')}`;
+    });
   for (let n = 1; n <= RULE_SLIDES.length; n += 1) {
     const slide = page.locator(`[data-scene="conditions"] .slide[data-slide="${n}"]`);
     await expect(slide).toBeVisible();
     await expect(slide.locator('.slide-title')).toHaveText(RULE_SLIDES[n - 1]!);
-    onGame.push((await slide.textContent())!);
+    onGame.push(await read(slide));
     if (n < RULE_SLIDES.length) send({ type: 'nextSlide' });
   }
   expect(onGame[1], 'the over slide warns about Timed out').toContain('Timed out');
@@ -582,19 +590,20 @@ test('Rules: the same six slides in Playing conditions and on /rules, offline, w
     for (let n = 1; n <= RULE_SLIDES.length; n += 1) {
       const slide = page.locator(`.slide[data-slide="${n}"]`);
       await expect(slide).toBeVisible();
-      expect((await slide.textContent())!, `/rules slide ${n} matches the game`).toBe(onGame[n - 1]);
+      expect(await read(slide), `/rules slide ${n} matches the game`).toBe(onGame[n - 1]);
       if (size.width === 390) onPage.push((await page.locator('body').textContent())!);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow, `no sideways scroll at ${size.width}px, slide ${n}`).toBeLessThanOrEqual(0);
       if (n < RULE_SLIDES.length) await next.click();
     }
     await expect(next).toBeDisabled();
+    const last = RULE_SLIDES.length;
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('.slide[data-slide="5"]')).toBeVisible();
+    await expect(page.locator(`.slide[data-slide="${last - 1}"]`)).toBeVisible();
     await back.click();
-    await expect(page.locator('.slide[data-slide="4"]')).toBeVisible();
+    await expect(page.locator(`.slide[data-slide="${last - 2}"]`)).toBeVisible();
     await page.keyboard.press('ArrowRight');
-    await expect(page.locator('.slide[data-slide="5"]')).toBeVisible();
+    await expect(page.locator(`.slide[data-slide="${last - 1}"]`)).toBeVisible();
     expect(await page.evaluate(() => document.fonts.check('16px "Francois One"'))).toBe(true);
   }
   for (const answer of ANSWERS) {

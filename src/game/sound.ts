@@ -114,16 +114,19 @@ export function clank(): void {
   burst(ac, CLANK_S, fading, 'lowpass', 2600, out);
 }
 
-/** Flaps falling per second at the board's busiest: few enough to hear each one. */
-const CLATTER_PEAK = 75;
-/** One flap's tick. */
-const TICK_S = 0.004;
+/** Flaps falling per second at the board's busiest: few enough that each is a click, not a hiss. */
+const CLATTER_PEAK = 38;
+/** One flap: a sharp tap, then a short ring of the thin card it is made of. */
+const TAP_S = 0.0008;
+const RING_S = 0.012;
 
 /**
  * The flaps of a split-flap board, for as long as it takes to settle: they
- * start together, then fall quieter and sparser as the cells settle, the
- * last few ticking alone. Dry and short, high and thin, never a hiss.
- * Returns a stop, for a board cut short: covered, undone or moved on from.
+ * start together, then fall sparser as the cells settle, the last few
+ * ticking alone. Each flap is a crisp click: a sharp tap and a short ring at
+ * its own pitch, so the board clatters rather than hisses (the architect:
+ * the first version was "quite hazy"). Returns a stop, for a board cut short:
+ * covered, undone or moved on from.
  */
 export function clatter(ms: number): () => void {
   const ac = ready();
@@ -133,21 +136,27 @@ export function clatter(ms: number): () => void {
     ac,
     seconds,
     (samples, rate) => {
-      const tick = Math.ceil(rate * TICK_S);
-      // Flaps fall at random, thinning out as the board settles.
+      const tap = Math.ceil(rate * TAP_S);
+      const ring = Math.ceil(rate * RING_S);
       for (let s = 0; s < seconds; ) {
         const left = 1 - s / seconds;
-        const rateNow = CLATTER_PEAK * Math.min(1, s / 0.12 + 0.2) * left ** 1.4 + 3;
+        const rateNow = CLATTER_PEAK * Math.min(1, s / 0.1 + 0.3) * left ** 1.2 + 2;
         s += -Math.log(1 - Math.random()) / rateNow;
         const at = Math.floor(s * rate);
-        const loud = (0.35 + Math.random() * 0.65) * (0.4 + 0.6 * left) * (Math.random() < 0.5 ? -1 : 1);
-        for (let i = 0; i < tick && at + i < samples.length; i += 1) samples[at + i]! += (Math.random() * 2 - 1) * loud * (1 - i / tick) ** 3;
+        const loud = (0.5 + Math.random() * 0.5) * (0.45 + 0.55 * left);
+        const pitch = 1_700 + Math.random() * 1_500;
+        for (let i = 0; i < ring && at + i < samples.length; i += 1) {
+          const t = i / rate;
+          const click = i < tap ? (Math.random() * 2 - 1) * (1 - i / tap) : 0;
+          const tone = Math.sin(2 * Math.PI * pitch * t) * Math.exp(-t / 0.0022) * 0.7;
+          samples[at + i]! += (click + tone) * loud;
+        }
       }
     },
-    'bandpass',
-    2800,
-    output(ac, 0.5),
-    1.4,
+    'highpass',
+    600,
+    output(ac, 0.24),
+    0.7,
   );
   let stopped = false;
   return () => {

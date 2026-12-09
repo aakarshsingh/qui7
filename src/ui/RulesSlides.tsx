@@ -1,32 +1,36 @@
 /**
- * The rules as six slides: one source for the game's Playing
+ * The rules as seven slides, the premise first (T5): one source for the game's Playing
  * conditions, stepped by the host's Next, and /rules, clicked through by
  * players before the night. Each slide is a sentence or two and one picture
  * made of the scoreboard's own parts; with `animate` the parts hang in as the
  * slide arrives. Made-up team names, no answers. Keep it in step whenever a
- * rule changes. The styles come with it, scoped under `.slide`, with colours
+ * rule changes. Every slide carries the credit, as the flap board does (T19). The styles come with it, scoped under `.slide`, with colours
  * and fonts from the shared tokens (it sits inside `.game`). Its parent
  * (`.playing-conditions` or `.rp-slide`) is the size container, so a narrow
  * /rules lays it out for a phone.
  */
 import { Fragment, type ComponentChildren } from 'preact';
 import { useRef } from 'preact/hooks';
+import { shuffle } from '../shared/game/order';
 import { RULE_SLIDES } from '../shared/game/scenes';
 import { runsText as runs } from '../shared/runs';
 import { POWERPLAY_FACTOR, RUNS_TAIL, RUNS_TOP, STRATEGIC_TIMEOUT_S, TEA_AFTER, THALA_RANK, WIDE_RUNS } from '../shared/vocab';
 import { BatIcon, JerseyIcon } from './icons';
 import { HANG_MS } from './Plate';
+import { Shutter } from './Shutter';
 import { Rail, Tin, Tins } from './Tins';
 
 const CSS = `
 .playing-conditions, .rp-slide { container-type: inline-size; }
 .slide, .slide * { box-sizing: border-box; }
-.slide { display: flex; flex-direction: column; padding: 24px 32px 28px; font: 400 var(--t-row)/1.15 var(--board-font); letter-spacing: .02em; color: var(--g-white); }
+.slide { display: flex; flex-direction: column; padding: 24px 32px 22px; font: 400 var(--t-row)/1.15 var(--board-font); letter-spacing: .02em; color: var(--g-white); }
 .playing-conditions > .slide { inset: 64px 0 0; }
 .slide-title { margin: 0 0 8px; font: 400 var(--t-tin)/1.1 var(--board-font); letter-spacing: .02em; text-transform: uppercase; }
 .slide-words { margin: 0; font: 400 var(--t-name)/1.4 var(--text-font); letter-spacing: 0; text-wrap: balance; }
 .slide-words .one { white-space: nowrap; }
 .slide-pic { flex: 1; display: grid; align-content: center; gap: 12px; padding-top: 24px; }
+.slide-credit { margin: 6px 0 0; text-align: center; font: 400 var(--t-label)/1.2 var(--text-font); letter-spacing: 0; color: var(--g-dim); }
+.slide-credit i { font-style: normal; color: var(--g-white); }
 .slide .plate { min-height: 0; height: 100%; }
 .slide .sl-k { font-size: var(--t-label); line-height: 1; text-transform: uppercase; color: var(--g-yellow); }
 .slide .sl-n { font-size: var(--t-name); color: var(--g-yellow); }
@@ -39,7 +43,14 @@ const CSS = `
 /* 1: the order of play, and how it ends */
 .sl-test { grid-template-columns: 1fr 500px; gap: 26px; }
 .sl-overs { display: grid; gap: 6px; }
-.sl-over { display: grid; grid-template-columns: 44px 1fr; align-items: center; height: 46px; text-transform: uppercase; }
+.sl-over { display: grid; grid-template-columns: 44px 1fr; align-items: center; height: 42px; text-transform: uppercase; }
+/* overs 5 to 7: all seven themes show, then shutters roll down over the three locked until the Powerplay, as on the board */
+.sl-locked { display: grid; height: 100%; }
+.sl-locked > * { grid-area: 1 / 1; }
+.slide .sl-shut { min-height: 0; height: 100%; }
+.sl-shut.down { animation: sl-shut 450ms ease-in var(--shut-at) backwards; }
+@keyframes sl-shut { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+@media (prefers-reduced-motion: reduce) { .sl-shut.down { animation: none; } }
 .sl-tea { display: flex; align-items: center; gap: 14px; padding-left: 44px; }
 .sl-tea::after { content: ""; flex: 1; height: 8px; background: repeating-linear-gradient(90deg, var(--g-red) 0 18px, var(--g-yellow) 18px 36px); }
 .sl-end { display: grid; align-content: start; gap: 12px; }
@@ -61,10 +72,14 @@ const CSS = `
 /* 3: the card, its tail beside it */
 .sl-card { grid-template-columns: 1fr 1fr; gap: 10px 64px; align-items: start; }
 .sl-rows { display: grid; gap: 6px; }
-.sl-row { display: grid; grid-template-columns: 44px 1fr 60px; align-items: center; height: 48px; font-size: var(--t-name); }
+.sl-row { display: grid; grid-template-columns: 44px 1fr 60px; align-items: center; height: 46px; font-size: var(--t-name); }
 .sl-row .sl-r { padding-left: 12px; white-space: nowrap; }
 .sl-row.wide { grid-template-columns: 1fr 60px; margin: 12px 0 0 44px; }
 .sl-row.wide .plate { text-transform: uppercase; }
+
+/* 1: the premise, three rows of a card; the lit row's number in ink, as on the game */
+.sl-game .sl-save { height: 92px; }
+.sl-game .plate.hit .sl-n { color: var(--g-ink); }
 
 /* 4: the card's team rows */
 .sl-saves { justify-content: center; grid-template-columns: 760px; }
@@ -88,7 +103,8 @@ const CSS = `
 .sl-thala .sl-r { padding-left: 12px; white-space: nowrap; }
 .sl-steps { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 12px; }
 .sl-steps .plate { height: 104px; font-size: var(--t-theme); text-transform: uppercase; }
-.sl-steps .sl-said { text-transform: none; }
+.sl-steps .sl-said { display: block; font-size: var(--t-call); text-transform: none; }
+.sl-steps .sl-word { display: grid; }
 .sl-steps .sl-n { font-size: var(--t-over); }
 
 /* /rules on a phone: the same, in one column */
@@ -100,10 +116,11 @@ const CSS = `
   .slide .plate { font-size: 18px; padding: 0 10px; gap: 10px; }
   .slide .sl-said { font-size: 16px; }
   .sl-test, .sl-card { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  .sl-over { height: 34px; grid-template-columns: 32px 1fr; }
+  .sl-overs { gap: 4px; }
+  .sl-over { height: 30px; grid-template-columns: 32px 1fr; }
   .sl-over .sl-n { font-size: 20px; }
   .sl-tea { padding-left: 32px; }
-  .sl-team { height: 64px; }
+  .sl-team { height: 52px; }
   .sl-team .tins { font-size: 40px; }
   .sl-ask { gap: 22px; }
   .sl-q { font-size: 24px; }
@@ -114,7 +131,7 @@ const CSS = `
   .sl-row .jersey { width: 24px; height: 24px; }
   .sl-row.wide { grid-template-columns: 1fr 48px; margin: 6px 0 0 32px; }
   .sl-saves { grid-template-columns: minmax(0, 1fr); }
-  .sl-save { grid-template-columns: 1fr 64px; height: 72px; }
+  .sl-save, .sl-game .sl-save { grid-template-columns: 1fr 64px; height: 72px; }
   .sl-chip { font-size: 30px; }
   .sl-chip s { font-size: 18px; }
   .slide .tins.big { gap: 10px; width: 100%; height: 190px; }
@@ -141,7 +158,8 @@ type Hang = ReturnType<typeof hanger>;
 
 interface Slide {
   words: ComponentChildren;
-  pic: (hang: Hang) => ComponentChildren;
+  /** `themes`: the seven, in this showing's order; `animate`: the slide arrives in view. */
+  pic: (hang: Hang, themes: string[], animate: boolean) => ComponentChildren;
 }
 
 /** A figure that stays with its sign, on one line. */
@@ -149,18 +167,56 @@ const One = ({ n }: { n: number }) => <span class="one">{runs(n)}</span>;
 
 const THEMES = ['Geography', 'Food & Drink', 'Pop Culture', 'Words & Language', 'Sports', 'History & Politics', 'Brands & Business'];
 const THALA = RUNS_TOP[THALA_RANK - 1]!;
+/** On A Test, the shutters come down once the seven themes have hung and been seen. */
+const SHUT_AT_MS = 2_600;
+
+/** The premise (T5): one answer from a hidden top 11, and deep beats obvious, until it goes too far. */
+const theGame: Slide = {
+  words: (
+    <>
+      Pick the XI: name one answer from a hidden top 11. The rarer and deeper it is, the more runs it scores, up to row {THALA_RANK}; past that, it costs you.
+    </>
+  ),
+  pic: (hang) => (
+    <div class="slide-pic sl-saves sl-game">
+      {(
+        [
+          [1, 'The obvious one', RUNS_TOP[0]!],
+          [THALA_RANK, 'The rare one', THALA],
+          [THALA_RANK + 2, 'Too far', RUNS_TAIL[1]!],
+        ] as const
+      ).map(([rank, label, value]) => (
+        <div key={rank} {...hang('sl-save')}>
+          <span class={`plate ${rank === THALA_RANK ? 'hit' : ''}`}>
+            <span class={`sl-n ${value < 0 ? 'down' : ''}`}>{rank}</span> {label}
+          </span>
+          <span class={`sl-chip ${value > 0 ? 'up' : 'down'}`}>
+            <span>{runs(value)}</span>
+          </span>
+        </div>
+      ))}
+    </div>
+  ),
+};
 
 const aTest: Slide = {
-  words: 'A Test is seven overs, with one question each and Tea after the fourth. The most runs at the end wins.',
-  pic: (hang) => (
+  words: 'A Test is seven overs, one category each, in a random order drawn at the start of play, with Tea after the fourth. The most runs at the end wins.',
+  pic: (hang, themes, animate) => (
     <div class="slide-pic sl-test">
       <div class="sl-overs">
-        {THEMES.map((theme, i) => (
+        {themes.map((theme, i) => (
           <Fragment key={theme}>
             {i === TEA_AFTER ? <span class="sl-k sl-tea">Tea</span> : null}
             <div {...hang('sl-over')}>
               <span class="sl-n">{i + 1}</span>
-              <span class="plate">{theme}</span>
+              {i < TEA_AFTER ? (
+                <span class="plate">{theme}</span>
+              ) : (
+                <span class="sl-locked" style={{ '--shut-at': `${SHUT_AT_MS + (i - TEA_AFTER) * 160}ms` }}>
+                  <span class="plate">{theme}</span>
+                  <Shutter class={`sl-shut ${animate ? 'down' : ''}`} label="Locked until the Powerplay" />
+                </span>
+              )}
             </div>
           </Fragment>
         ))}
@@ -180,8 +236,8 @@ const aTest: Slide = {
 const anOver: Slide = {
   words: (
     <>
-      Every question hides a top 11, and a strategic timeout gives you {STRATEGIC_TIMEOUT_S} seconds to talk it over. Then each team gives one answer, in batting
-      order; dawdle at the crease and you can be Timed out: <One n={WIDE_RUNS} />.
+      Every question hides a top 11, and a strategic timeout gives you {STRATEGIC_TIMEOUT_S} seconds to think it over. Then we take turns and everyone gives one
+      answer, in batting order which rotates each over to keep it fair.
     </>
   ),
   pic: (hang) => (
@@ -197,14 +253,18 @@ const anOver: Slide = {
         <div {...hang('plate')}>
           GULLIES <span class="sl-line">Locked in</span>
         </div>
+        {/* dawdle at the crease and you can be Timed out: the picture keeps that rule */}
         <div {...hang('plate')}>
           YORKERS{' '}
           <span class="sl-line">
-            <BatIcon class="bat" /> In now
+            Timed out <span class="down">{runs(WIDE_RUNS)}</span>
           </span>
         </div>
         <div {...hang('plate')}>
-          BOUNCER <span class="sl-line" />
+          BOUNCER{' '}
+          <span class="sl-line">
+            <BatIcon class="bat" /> In now
+          </span>
         </div>
       </div>
     </div>
@@ -212,7 +272,7 @@ const anOver: Slide = {
 };
 
 const theRuns: Slide = {
-  words: `The deeper you dare, the more you score, down to row ${RUNS_TOP.length}. Below that is the tail, which costs you runs, and an answer not on the list is a Wide.`,
+  words: `Rows 1 to ${RUNS_TOP.length} score more the deeper they are. Rows ${RUNS_TOP.length + 1} to ${RUNS_TOP.length + RUNS_TAIL.length} are the tail and cost you runs, and an answer not on the list is a Wide.`,
   pic: (hang) => {
     const row = (rank: number, value: number) => (
       <div key={rank} {...hang('sl-row')}>
@@ -251,8 +311,8 @@ const drs: Slide = {
     );
     return (
       <div class="slide-pic sl-saves">
-        {row('FLIPPER', 'row 10', RUNS_TAIL[2]!)}
-        {row('SWEEPER', 'a Wide', WIDE_RUNS)}
+        {row('YORKERS', 'row 10', RUNS_TAIL[2]!)}
+        {row('BOUNCER', 'a Wide', WIDE_RUNS)}
         {row('GULLIES', 'row 5', RUNS_TOP[4]!)}
       </div>
     );
@@ -294,8 +354,11 @@ const ties: Slide = {
       <div class="sl-steps">
         {['Most Thalas', 'Super Ball', 'Tied Test'].map((step, i) => (
           <div key={step} {...hang('plate')}>
-            <span class="sl-n">{i + 1}</span> {step}
-            {step === 'Super Ball' ? <span class="sl-said"> one answer each</span> : null}
+            <span class="sl-n">{i + 1}</span>{' '}
+            <span class="sl-word">
+              <span class="sl-step">{step}</span>
+              {step === 'Super Ball' ? <span class="sl-said">one answer each</span> : null}
+            </span>
           </div>
         ))}
       </div>
@@ -303,21 +366,28 @@ const ties: Slide = {
   ),
 };
 
-const SLIDES = [aTest, anOver, theRuns, drs, powerplay, ties];
+const SLIDES = [theGame, anOver, theRuns, drs, aTest, powerplay, ties];
 
-/** One rules slide, 1 to 6. Remount it (a `key`) to hang the next one in. */
+/** One rules slide, 1 to 7. Remount it (a `key`) to hang the next one in. */
 export function RulesSlide({ slide, animate = false }: { slide: number; animate?: boolean }) {
   const n = Math.min(Math.max(1, Math.round(slide)), RULE_SLIDES.length);
   const { words, pic } = SLIDES[n - 1]!;
   // Fixed as the slide arrives, so one drawn still after a reload never hangs in later.
   const hangs = useRef(animate).current;
+  // The themes in a new order each showing: the real order is drawn at the start of play (T19).
+  const order = useRef<string[] | null>(null);
+  order.current ??= shuffle(THEMES, Math.random);
+  const themes = order.current;
   return (
     <>
       <style>{CSS}</style>
       <section class="slide" data-slide={n} aria-label={`Rules ${n} of ${RULE_SLIDES.length}: ${RULE_SLIDES[n - 1]}`}>
         <h2 class="slide-title">{RULE_SLIDES[n - 1]}</h2>
         <p class="slide-words">{words}</p>
-        {pic(hanger(hangs))}
+        {pic(hanger(hangs), themes, hangs)}
+        <p class="slide-credit">
+          Inspired by <i>TENS10N</i>, Ian Leighfield's YouTube quiz
+        </p>
       </section>
     </>
   );
