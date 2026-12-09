@@ -46,16 +46,30 @@ function forRank(list: KeyList, rank: number | null): Suggestion {
 
 const rankOf = (s: Suggestion): number | null => (s.kind === 'wide' ? null : s.rank);
 
-/** The private note: where the call lands and what it scores. */
-function worth(s: Suggestion, drs: boolean, powerplay: boolean): string {
+/** Where a call lands, in words: "Rank 9, the tail". */
+function landsAt(s: Suggestion): string {
+  if (s.kind === 'wide') return 'A Wide';
+  if (s.kind === 'nearMiss') return `Near miss (${s.rank}), a Wide`;
+  if (s.rank === THALA_RANK) return `Rank ${s.rank}, a Thala`;
+  if (s.rank > TOP_ORDER) return `Rank ${s.rank}, the tail`;
+  return `Rank ${s.rank}`;
+}
+
+/**
+ * The private note: where the call lands, plain, then what it scores, strong
+ * (T14: "Rank 2 · +2" never sets the same number twice in one style).
+ */
+function worth(s: Suggestion, drs: boolean, powerplay: boolean) {
   const runs = runsFor({ result: resultOf(rankOf(s)), drs }, { powerplay });
   const raw = runsFor({ result: resultOf(rankOf(s)), drs: false }, { powerplay });
-  const saved = drs && raw < 0 ? `${signed(raw)}, DRS makes it ${signed(runs)}` : signed(runs);
-  if (s.kind === 'wide') return `A Wide: ${saved}`;
-  if (s.kind === 'nearMiss') return `Near miss (${s.rank}), a Wide: ${saved}`;
-  if (s.rank === THALA_RANK) return `Rank ${s.rank}, a Thala: ${saved}`;
-  if (s.rank > TOP_ORDER) return `Rank ${s.rank}, the tail: ${saved}`;
-  return `Rank ${s.rank}: ${saved}`;
+  return (
+    <>
+      <span class="ws-where">{landsAt(s)}</span>
+      {' · '}
+      <b class="ws-runs">{signed(runs)}</b>
+      {drs && raw < 0 ? <span class="ws-where"> (DRS saves {signed(raw)})</span> : null}
+    </>
+  );
 }
 
 /** Admin's count of the unit's time at the crease, m:ss on the server's clock, up to 59:59. */

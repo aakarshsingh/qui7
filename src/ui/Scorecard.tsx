@@ -13,7 +13,7 @@
  * and `flippedLive` lists the rows that turned
  * while the room watched, which hang in with their answer.
  */
-import type { ComponentChildren, RefObject } from 'preact';
+import { Fragment, type ComponentChildren, type RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { CARD_SETTLE_MS, LAMP_SPREAD, LAMP_WARM_MS } from '../shared/motion';
 import { runsText } from '../shared/runs';
@@ -197,18 +197,26 @@ export function Scorecard({
           </Lamp>
         ) : (
           <Plate key="plate" tone={widesShown && wides.length > 0 ? 'plain' : 'back'}>
-            <span class="sc-wides-k">Wides</span>
+            {/* "Wides:" once it lists anyone; one Wide shows its words with the team apart, several list the teams (T8, T9) */}
+            <span class="sc-wides-k">{widesShown && wides.length > 0 ? 'Wides:' : 'Wides'}</span>
             {widesShown ? (
               <Fit class="sc-wides-list" linePx={MIN_PX}>
                 {wides.map((w, i) => (
-                  <span
-                    class={`sc-wide ${widesLive ? 'hang' : ''}`}
-                    key={w.unit}
-                    style={widesLive ? { '--dur': `${HANG_MS}ms`, '--delay': `${i * ROW_STAGGER_MS * 2}ms` } : undefined}
-                  >
-                    {wides.length > 1 ? null : <i>{w.text} </i>}
-                    {w.unit}{' '}
-                  </span>
+                  <Fragment key={w.unit}>
+                    {i > 0 ? <span class="sc-wide-sep"> · </span> : null}
+                    <span
+                      class={`sc-wide ${widesLive ? 'hang' : ''}`}
+                      style={widesLive ? { '--dur': `${HANG_MS}ms`, '--delay': `${i * ROW_STAGGER_MS * 2}ms` } : undefined}
+                    >
+                      {wides.length > 1 ? (
+                        w.unit
+                      ) : (
+                        <>
+                          <i>{w.text}</i> <span class="sc-wide-by">({w.unit})</span>
+                        </>
+                      )}
+                    </span>
+                  </Fragment>
                 ))}
               </Fit>
             ) : null}

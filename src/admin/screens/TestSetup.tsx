@@ -1,7 +1,9 @@
 /**
  * Setting up a Test: choose the question set, pick 1 to 5 entries from the
  * roster (warning about any player who has already played that set), and
- * the series switch, off unless the host turns it on and names the series.
+ * the series switch. The roster is listed here once, each entry with Edit and
+ * Remove (T6); the Roster panel beside it is only the form. The switch is
+ * off unless the host turns it on and names the series.
  * A question set can also be uploaded from a file (the way to get sets onto
  * a hosted server); the server checks it and the list updates by itself.
  */
@@ -9,6 +11,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { alreadyPlayed, type AdminView, type StoreView } from '../../shared/views';
 import { MAX_UNITS, MIN_UNITS } from '../../shared/vocab';
 import type { Press } from '../ControlBar';
+import { editingEntry, type Edit } from './Roster';
 
 /** Where admin keeps the admin key (src/admin/main.tsx), sent with an upload. */
 const KEY_STORE = 'qui7-admin-key';
@@ -129,7 +132,7 @@ function QuestionSets({ view, store, press }: { view: AdminView; store: StoreVie
   );
 }
 
-function Entries({ view, store, press }: { view: AdminView; store: StoreView; press: Press }) {
+function Entries({ view, store, press, edit }: { view: AdminView; store: StoreView; press: Press; edit: Edit }) {
   const { roster } = store;
   const picked = view.units.map((u) => u.entry);
   const [chosen, setChosen] = useState<string[]>(picked);
@@ -156,16 +159,28 @@ function Entries({ view, store, press }: { view: AdminView; store: StoreView; pr
     <div class="group">
       <h3>Who plays</h3>
       {roster.entries.length === 0 ? <span class="sub">Add teams or solo players to the roster first.</span> : null}
-      {roster.entries.map((e) => {
-        const on = chosen.includes(e.id);
-        return (
-          <label class="choice" key={e.id}>
-            <input type="checkbox" checked={on} disabled={!on && full} onChange={(ev) => toggle(e.id, ev.currentTarget.checked)} />
-            <span class="nm">{e.name}</span>
-            <span class="meta">{ownName(e) ? 'solo' : e.members.map((m) => names.get(m) ?? m).join(', ')}</span>
-          </label>
-        );
-      })}
+      {/* The roster, listed once (T6): pick with the box; Edit and Remove sit outside the label, so they never tick it */}
+      <div class="teams">
+        {roster.entries.map((e) => {
+          const on = chosen.includes(e.id);
+          return (
+            <div class={`team ${editingEntry.value === e.id ? 'editing' : ''}`} key={e.id} data-entry={e.name}>
+              <label class="choice">
+                <input type="checkbox" checked={on} disabled={!on && full} onChange={(ev) => toggle(e.id, ev.currentTarget.checked)} />
+                <span class="nm">{e.name}</span>
+                {e.kind === 'solo' ? <span class="tag">solo</span> : null}
+                <span class="meta who">{ownName(e) ? '' : e.members.map((m) => names.get(m) ?? m).join(', ')}</span>
+              </label>
+              <button type="button" class="link" onClick={() => (editingEntry.value = e.id)}>
+                Edit
+              </button>
+              <button type="button" class="link" onClick={() => edit({ op: 'removeEntry', id: e.id })}>
+                Remove
+              </button>
+            </div>
+          );
+        })}
+      </div>
       <span class="cap-note">
         {chosen.length} picked · at most {MAX_UNITS} in a Test (4 is the sweet spot)
       </span>
@@ -246,12 +261,12 @@ function SeriesSwitch({ view, store, press }: { view: AdminView; store: StoreVie
   );
 }
 
-export function TestSetup({ view, store, press }: { view: AdminView; store: StoreView; press: Press }) {
+export function TestSetup({ view, store, press, edit }: { view: AdminView; store: StoreView; press: Press; edit: Edit }) {
   return (
     <section class="panel" aria-label="Test setup">
       <h2>Test setup</h2>
       <QuestionSets view={view} store={store} press={press} />
-      <Entries view={view} store={store} press={press} />
+      <Entries view={view} store={store} press={press} edit={edit} />
       <SeriesSwitch view={view} store={store} press={press} />
     </section>
   );

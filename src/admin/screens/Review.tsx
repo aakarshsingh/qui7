@@ -1,5 +1,5 @@
 /**
- * "Review an over", on the board, at Tea and at the result: one
+ * "Review an over", on the board, at Tea, at the result and after Close of play: one
  * button per closed over puts its card back on the game for a debate, another
  * switches to it, and Next goes back. Read-only: a closed over can't change.
  */

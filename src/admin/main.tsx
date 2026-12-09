@@ -211,7 +211,7 @@ function Screen({ v }: { v: AdminView }) {
   if (v.scene === 'setup' && v.store) {
     return (
       <main class="admin-main setup">
-        <TestSetup view={v} store={v.store} press={press} />
+        <TestSetup view={v} store={v.store} press={press} edit={edit} />
         <Roster roster={v.store.roster} edit={edit} />
       </main>
     );

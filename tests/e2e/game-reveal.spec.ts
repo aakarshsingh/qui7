@@ -224,6 +224,13 @@ test('the reveal: the card lights up by itself, batches to each call, runs, the 
     await page.waitForTimeout(batchBusyMs(1, { scores: true, moves: 2 }));
     await expect(page.locator('.sc-wides')).toContainText('Off the list');
     await expect(page.locator('.sc-wides')).toContainText(order[2]!);
+    // T8, T9: one Wide reads "WIDES: the words (TEAM)", the team set apart, smaller and fainter than the words.
+    await expect(page.locator('.sc-wides-k')).toHaveText('Wides:');
+    await expect(page.locator('.sc-wide i')).toHaveText('Off the list');
+    await expect(page.locator('.sc-wide-by')).toHaveText(`(${order[2]})`);
+    const [words, by] = await Promise.all(['.sc-wide i', '.sc-wide-by'].map((q) => page.locator(q).evaluate((el) => ({ size: parseFloat(getComputedStyle(el).fontSize), opacity: Number(getComputedStyle(el).opacity) }))));
+    expect(by!.size).toBeLessThan(words!.size);
+    expect(by!.opacity).toBeLessThan(1);
     const shown = Object.fromEntries((await sortedByRuns()).map((r) => [r.unit, r.runs]));
     expect(shown).toEqual(trueRuns(state()));
     expect(shown[order[1]!]).toBe(0); // DRS turned the tail into 0
@@ -239,12 +246,23 @@ const fakeAudio = () => {
     currentTime = 0;
     sampleRate = 8_000;
     destination = {};
-    resume = () => Promise.resolve();
+    // Running once made in a press, as in Chrome; the browser can suspend it later (T10).
+    state = 'running';
+    onstatechange: (() => void) | null = null;
+    constructor() {
+      (w as unknown as { audio: unknown }).audio = this;
+    }
+    resume = () => {
+      this.state = 'running';
+      this.onstatechange?.();
+      return Promise.resolve();
+    };
     createGain = node;
     createOscillator = node;
     createBiquadFilter = node;
     createBuffer = () => ({ getChannelData: () => new Float32Array(8) });
-    createBufferSource = () => ({ ...node(), start: () => w.clanks.push(performance.now()) });
+    // A clank is heard only while the audio runs.
+    createBufferSource = () => ({ ...node(), start: () => (this.state === 'running' ? w.clanks.push(performance.now()) : 0) });
   };
 };
 
@@ -554,4 +572,74 @@ test('Rules: the same six slides in Playing conditions and on /rules, offline, w
     for (const text of [...onGame, ...onPage]) expect(text).not.toContain(answer);
   }
   expect(outside).toEqual([]);
+});
+
+/** The page's audio stand-in: suspend it as the browser might. */
+const suspendAudio = (page: Page) =>
+  page.evaluate(() => {
+    const a = (window as unknown as { audio: { state: string; onstatechange: (() => void) | null } }).audio;
+    a.state = 'suspended';
+    a.onstatechange?.();
+  });
+
+test('the sound: S shows a sign on the game for a moment, and admin always shows the game window\'s sound (T13)', async ({ page, context }) => {
+  const { server } = await serve(() => {});
+  const admin = await context.newPage();
+  await admin.goto(`${server.url}/admin/`);
+  await admin.getByRole('button', { name: 'Unlock' }).click();
+  await admin.getByRole('button', { name: 'No', exact: true }).click();
+  const shows = admin.locator('.control-bar .game-sound');
+  await expect(shows).toHaveText('No game window');
+  await page.addInitScript(fakeAudio);
+  await page.goto(`${server.url}/game/`);
+  await expect(shows).toHaveText('Sound off');
+  await page.keyboard.press('s');
+  const sign = page.locator('.sound-sign');
+  await expect(sign).toHaveText('Sound on');
+  await expect(shows).toHaveText('Sound on');
+  await expect(sign).toHaveCount(0, { timeout: 3_000 });
+  // The browser suspends the audio: admin says so, rather than "on".
+  await suspendAudio(page);
+  await expect(shows).toHaveText('Sound blocked');
+  await page.keyboard.press('s');
+  await expect(sign).toHaveText('Sound off');
+  await expect(shows).toHaveText('Sound off');
+  await page.close();
+  await expect(shows).toHaveText('No game window');
+});
+
+test('a clank in every over that scores, the Powerplay or not; a suspended audio is woken for it (T10)', async ({ page }) => {
+  test.setTimeout(90_000);
+  const { server, send, state } = await serve((send, state) => {
+    toTea(send, state);
+    powerplay(send, state, 6);
+    playOver(send, state, usual);
+  });
+  await page.addInitScript(fakeAudio);
+  await page.goto(`${server.url}/game/`);
+  await page.keyboard.press('s');
+  const clanks = () => page.evaluate(() => (window as unknown as { clanks: number[] }).clanks.length);
+  /** A press made once the board is still, as a careful host's would. */
+  const press = async (body: Body) => {
+    const s = server.session;
+    while (s.busy() || s.heldLabel() !== null) await page.waitForTimeout(100);
+    const outcome = s.command({ ...body, seq: s.state.seq }, 'admin');
+    if (!outcome.ok) throw new Error(`${body.type}: ${outcome.reason}`);
+  };
+  for (const n of [6, 7]) {
+    await press({ type: 'openOver' });
+    await press({ type: 'timeoutEnd' });
+    expect(currentOver(state())!.powerplay).toBe(n === 6);
+    for (const unit of currentOver(state())!.order) await press({ type: 'lockAnswer', unit, text: `Call ${RANKS[unit]}`, rank: RANKS[unit] ?? null, drs: false });
+    await page.waitForTimeout(CARD_BUSY_MS + 200);
+    if (n === 7) await suspendAudio(page);
+    const before = await clanks();
+    await press({ type: 'revealBatch' }); // to the first call: someone scores
+    await page.waitForTimeout(batchBusyMs(7, { scores: true }));
+    expect(await clanks(), `over ${n}`).toBeGreaterThan(before);
+    while (nextAction(state())!.command === 'revealBatch') await press({ type: 'revealBatch' });
+    if (nextAction(state())!.command === 'showWides') await press({ type: 'showWides' });
+    await press({ type: 'closeOver' });
+    await page.waitForTimeout(1_000);
+  }
 });

@@ -16,7 +16,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import sirv from 'sirv';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { GameState } from '../shared/game/reducer';
-import { adminView, gameView, type AdminView, type GameView } from '../shared/views';
+import { adminView, gameView, type AdminView, type GameView, type GameSound } from '../shared/views';
 import { keyMatches } from './access';
 import type { Role, Session } from './session';
 import { saveSet } from './sets';
@@ -35,7 +35,13 @@ export type ClientMessage =
   | { type: 'undo'; seq: number }
   | { type: 'roster'; edit: unknown }
   /** Any page may ping; the server answers `pong` at once. */
-  | { type: 'ping' };
+  | { type: 'ping' }
+  /** The game window's sound, for admin to show (T13); never in the event log. */
+  | { type: 'sound'; state: SoundState };
+
+/** A game window's sound: off, on, or on but blocked by the browser. */
+export type SoundState = 'on' | 'off' | 'blocked';
+const SOUND_STATES: readonly string[] = ['on', 'off', 'blocked'];
 
 /** Biggest message a page may send; commands are small. */
 const MAX_MESSAGE_BYTES = 64 * 1024;
@@ -110,12 +116,24 @@ export function createHttp({
   });
 
   const sockets = new Map<WebSocket, Role>();
+  /** Each game window's sound, as it last said. */
+  const sounds = new Map<WebSocket, SoundState>();
+  /** What admin shows: any window on is on; else any blocked is blocked; else off; none with no game window. */
+  const gameSound = (): GameSound => {
+    const all = [...sounds.values()];
+    if (all.length === 0) return 'none';
+    return all.includes('on') ? 'on' : all.includes('blocked') ? 'blocked' : 'off';
+  };
+  const toAdmins = () => {
+    const fresh = JSON.stringify(viewFor('admin', session.state));
+    for (const [ws, role] of sockets) if (role === 'admin') ws.send(fresh);
+  };
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
 
   const send = (ws: WebSocket, message: ServerMessage) => ws.send(JSON.stringify(message));
   const viewFor = (role: Role, state: GameState): ServerMessage =>
     role === 'admin'
-      ? { type: 'view', role, view: adminView(state, session.storeView(), session.heldLabel(), session.turnSince()), now: Date.now() }
+      ? { type: 'view', role, view: adminView(state, session.storeView(), session.heldLabel(), session.turnSince(), gameSound()), now: Date.now() }
       : { type: 'view', role, view: gameView(state, session.seriesRows()), now: Date.now() };
 
   const reply = (res: ServerResponse, status: number, body: Record<string, unknown>) =>
@@ -161,8 +179,7 @@ export function createHttp({
       const outcome = saveSet(uploadDir, body?.name, body?.set);
       if (!outcome.ok) return reply(res, 400, { ok: false, problems: outcome.problems });
       reply(res, 200, { ok: true, id: outcome.id });
-      const fresh = JSON.stringify(viewFor('admin', session.state));
-      for (const [ws, role] of sockets) if (role === 'admin') ws.send(fresh);
+      toAdmins();
     });
   }
 
@@ -194,7 +211,14 @@ export function createHttp({
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       sockets.set(ws, role);
-      ws.on('close', () => sockets.delete(ws));
+      if (role === 'game') {
+        sounds.set(ws, 'off');
+        toAdmins();
+      }
+      ws.on('close', () => {
+        sockets.delete(ws);
+        if (sounds.delete(ws)) toAdmins();
+      });
       ws.on('message', (data) => {
         let message: ClientMessage;
         try {
@@ -204,6 +228,14 @@ export function createHttp({
           return;
         }
         if (message?.type === 'ping') return send(ws, { type: 'pong' });
+        if (message?.type === 'sound') {
+          if (role !== 'game' || !SOUND_STATES.includes(message.state)) return send(ws, { type: 'rejected', reason: 'bad message' });
+          if (sounds.get(ws) !== message.state) {
+            sounds.set(ws, message.state);
+            toAdmins();
+          }
+          return;
+        }
         const outcome =
           message?.type === 'command'
             ? session.command(message.command, role)

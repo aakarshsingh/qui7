@@ -22,6 +22,11 @@ import { nextAction, RULE_SLIDES } from '../../src/shared/game/scenes';
 type Body = Command extends infer C ? (C extends Command ? Omit<C, 'seq'> : never) : never;
 type Send = (body: Body) => void;
 
+/** How a struck value is struck: no flat line-through, and a slanted bar over it (T4). */
+const slant = (el: Element) => {
+  const after = getComputedStyle(el, '::after');
+  return { line: getComputedStyle(el).textDecorationLine, slash: after.content !== 'none' && after.transform !== 'none' };
+};
 const SHOTS = resolve('test-results/screens');
 const SAMPLE_DIR = resolve('data/sample');
 const sample = JSON.parse(readFileSync(join(SAMPLE_DIR, 'test-sample.json'), 'utf8'));
@@ -483,6 +488,8 @@ test('the card: laid out as the mock, in every state, with 5, 4 and 2 teams', as
         const saved = page.locator('.chip.saved');
         await expect(saved.locator('s')).toHaveText('−10');
         expect((await saved.locator('s').boundingBox())!.y).toBeLessThan((await saved.locator('.chip-now').boundingBox())!.y);
+        // T4: struck with a slant, never a flat line that reads as a minus.
+        expect(await saved.locator('s').evaluate(slant)).toEqual({ line: 'none', slash: true });
         await expect(page.locator('.o-pp')).toHaveText('Powerplay ×2');
         if (count === 4 || count === 5) await expect(page.locator('.unit.timed .unit-said')).toHaveText('Timed out');
       }
@@ -700,6 +707,8 @@ test('the rules slides on the game: a sentence or two and one picture each, on o
     await expect(page.locator('.hd')).toContainText(`${n} of ${RULE_SLIDES.length}`);
     await page.waitForTimeout(2_500);
     await expectWordsFit(page, `slide ${n}`);
+    // T4: the DRS slide's struck costs are slanted too.
+    for (const struck of await page.locator('.slide s').all()) expect(await struck.evaluate(slant), `slide ${n}`).toEqual({ line: 'none', slash: true });
     await expect(page.locator('.slide-pic')).toHaveCount(1);
     expect((await page.locator('.slide-words').textContent())!.match(/(?<!No)[.](?= |$)/g)!.length, 'sentences').toBeLessThanOrEqual(2);
     expect(await bottomOf(page, '.slide *'), `slide ${n} ends on the screen`).toBeLessThanOrEqual(700);
@@ -741,6 +750,13 @@ test('the between-overs screens: five teams, the widest name in front with its T
   });
   await expect(afterTwo.locator('.slot.done')).toHaveCount(2);
   await expect(afterTwo.locator('.slot.next')).toContainText('Next');
+  // T3: NEXT is a quiet tag on the next over's board: faded and smaller than the theme.
+  const tag = await afterTwo.locator('.slot.next .next-tag').evaluate((el) => ({
+    opacity: Number(getComputedStyle(el).opacity),
+    smaller: parseFloat(getComputedStyle(el).fontSize) < parseFloat(getComputedStyle(el.closest('.plate')!).fontSize),
+  }));
+  expect(tag.opacity).toBeLessThan(1);
+  expect(tag.smaller).toBe(true);
   await expect(afterTwo.locator('.srow').first()).toHaveAttribute('data-unit', WIDEST.name);
   await expect(afterTwo.locator('.srow').first().locator('.jersey')).toHaveCount(2);
   await afterTwo.close();

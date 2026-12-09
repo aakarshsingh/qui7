@@ -115,13 +115,24 @@ export function SuperBall({ view, live }: { view: GameView; live: boolean }) {
       <Scorecard
         rows={sb.rows}
         measure={q.measure}
-        wides={[]}
-        widesShown={false}
+        wides={sb.wides}
+        widesShown={sb.revealed}
+        widesLive={revealedLive.current}
         powerplay={false}
         flipped={sb.revealed ? XI : 0}
         flippedLive={revealedLive.current ? new Set(sb.rows.map((r) => r.rank)) : undefined}
       />
-      <AnswersPanel order={sb.order} calls={sb.calls} unitIn={sb.unitIn} runs={runs} live={live} />
+      {/* Revealed: each contender's runs on the ball beside the level totals, so the room sees why (T18) */}
+      <AnswersPanel
+        order={sb.order}
+        calls={sb.calls}
+        unitIn={sb.unitIn}
+        runs={runs}
+        card={sb.revealed}
+        overLabel="Super Ball"
+        chips={Object.fromEntries(Object.entries(sb.runs).map(([unit, r]) => [unit, [{ key: 'sb', runs: r }]]))}
+        live={live}
+      />
       <div class="q-source">
         Source: {q.source} · as of {q.asOf}
       </div>

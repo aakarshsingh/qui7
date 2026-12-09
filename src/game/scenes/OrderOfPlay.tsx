@@ -40,7 +40,7 @@ export function OrderOfPlay({ view }: { view: GameView }) {
                     {theme}
                     <span class="s">
                       {n === double ? <b class="x2">×2</b> : null}
-                      {status === 'next' ? <span>Next</span> : null}
+                      {status === 'next' ? <span class="next-tag">Next</span> : null}
                     </span>
                   </span>
                 )}

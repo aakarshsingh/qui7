@@ -72,7 +72,9 @@ const CSS = `
 .sl-save .plate { font-size: var(--t-theme); }
 .sl-save .sl-drs { margin-left: auto; }
 .sl-chip { display: grid; place-content: center; justify-items: center; font-size: var(--t-over); line-height: 1; }
-.sl-chip s { font-size: var(--t-row); color: var(--g-minus); }
+.sl-chip s { font-size: var(--t-row); color: var(--g-minus); text-decoration: none; position: relative; display: inline-block; }
+/* struck with a slant, as on the game: a flat line through a minus reads as another minus (T4) */
+.sl-chip s::after { content: ''; position: absolute; left: -.12em; right: -.12em; top: 50%; height: max(2px, .09em); margin-top: -.045em; background: currentColor; transform: rotate(-22deg); }
 
 /* 5: the tins at Tea */
 .slide .tins.big { justify-self: center; width: 620px; height: 340px; }

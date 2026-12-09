@@ -248,6 +248,34 @@ test('an over on a phone: the turn first, tap to fill, Go locks, each stage fits
   expect(hint.fits, `"${hint.text}" fits the box`).toBe(true);
   await expect(page.locator('.key-head .sub')).toContainText('tap a row to fill the answer box');
 
+  // T15: a long answer in the key ends in "…" at two lines, never cut silently, and carries the whole answer as its title.
+  const keyAns = await page.locator('.key-row .ans').evaluateAll((els) =>
+    els.map((el) => ({ clamp: getComputedStyle(el).webkitLineClamp, wrap: getComputedStyle(el).overflowWrap, title: el.getAttribute('title') === el.textContent })),
+  );
+  expect(keyAns.length).toBeGreaterThan(11);
+  for (const a of keyAns) expect(a).toEqual({ clamp: '2', wrap: 'break-word', title: true });
+
+  // T16: Next names the lock to make; a 16-letter name wraps whole, never split mid-word.
+  const splitWords = () =>
+    page.evaluate(() => {
+      const el = document.querySelector('.control-bar .drive .next')!;
+      const was = el.firstChild!.textContent;
+      el.firstChild!.textContent = "Lock SILLYMIDOFFSIDES's answer";
+      const text = el.firstChild!;
+      const out: string[] = [];
+      for (const m of text.textContent!.matchAll(/\S+/g)) {
+        const r = document.createRange();
+        r.setStart(text, m.index!);
+        r.setEnd(text, m.index! + m[0].length);
+        const lines = new Set([...r.getClientRects()].map((x) => Math.round(x.top)));
+        const box = el.getBoundingClientRect();
+        if (lines.size > 1 || r.getBoundingClientRect().right > box.right + 0.5) out.push(m[0]);
+      }
+      text.textContent = was;
+      return out;
+    });
+  expect(await splitWords(), 'words split or spilling in Next').toEqual([]);
+
   await page.locator('.key-row[data-rank="3"]').tap();
   await expect(box).toHaveValue(third);
   // Picked: the list folds away and the note says the rank.

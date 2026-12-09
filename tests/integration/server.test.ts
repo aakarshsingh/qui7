@@ -349,10 +349,13 @@ describe('the server', () => {
     const game = await connect(server, 'game');
     const first = await admin.next((m) => m.type === 'view');
     await game.next((m) => m.type === 'view');
+    // T13: admin hears of the game window and its sound, off until S is pressed there.
+    await admin.next((m) => m.type === 'view' && m.view.gameSound === 'off');
     let seq = first.view.seq;
     const press = async (body: Body) => {
       admin.ws.send(JSON.stringify({ type: 'command', command: { ...body, seq } }));
-      const m = await admin.next((x) => x.type === 'view' || x.type === 'rejected');
+      // The view this press made: a newer seq (a view about the game window's sound carries the same one).
+      const m = await admin.next((x) => (x.type === 'view' && x.view.seq > seq) || x.type === 'rejected');
       if (m.type === 'rejected') throw new Error(`${body.type}: ${m.reason}`);
       seq = m.view.seq;
       return m.view;

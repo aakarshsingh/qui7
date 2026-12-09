@@ -66,16 +66,21 @@ function superBallWinner(state: GameState): string | undefined {
  * `held`: the press the server is holding through a roll, in the host's words (pivot 4).
  * `turnSince`: server time the unit in began its turn, for admin's time at the crease; never on the game.
  */
+/** The game window's sound as admin shows it (T13): `none` with no game window connected. */
+export type GameSound = 'none' | 'off' | 'on' | 'blocked';
+
 export function adminView(
   state: GameState,
   store: StoreView | null = null,
   held: string | null = null,
   turnSince: number | null = null,
+  gameSound: GameSound = 'none',
 ) {
   return {
     ...state,
     held,
     turnSince,
+    gameSound,
     // The last event stays on the server (it can be a whole question set); Undo gets its name instead.
     last: null,
     store,
@@ -231,6 +236,13 @@ function superBallView(state: GameState, sb: SuperBallState) {
     calls: callViews(sb.calls),
     revealed: sb.revealed,
     rows: rows(list.ranks, sb.calls, { lit: sb.revealed, revealed: sb.revealed ? XI : 0, powerplay: false }),
+    // Once revealed, why the winner won (T18): each contender's runs on the ball, and the Wides with their words.
+    runs: sb.revealed ? Object.fromEntries(Object.entries(sb.calls).map(([unit, c]) => [unit, runsFor(c)])) : {},
+    wides: sb.revealed
+      ? Object.entries(sb.calls)
+          .filter(([, c]) => c.result.kind === 'wide')
+          .map(([unit, c]): WideView => ({ unit, text: c.text, runs: runsFor(c) }))
+      : [],
   };
 }
 

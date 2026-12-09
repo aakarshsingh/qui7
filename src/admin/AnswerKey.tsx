@@ -1,12 +1,14 @@
 /**
  * The answer key, for the host only: the question, ranks 1–11 with their
  * figures, aliases, runs on offer (doubled in the Powerplay) and who called
- * each one, then the near misses, which count as Wides. Rows already turned on
+ * each one, then the near misses, which count as Wides (a called one is marked on its
+ * row too, matched by its words); below, the calls that match no row. Rows already turned on
  * the game are marked. While an answer entry is open, any row can be dragged,
  * clicked or tapped into it.
  */
 import type { LockedCall } from '../shared/game/reducer';
 import { resultOf } from '../shared/game/reducer';
+import { fold } from '../shared/match';
 import { runsText as signed } from '../shared/runs';
 import type { ListEntry } from '../shared/schema';
 import { runsFor } from '../shared/scoring';
@@ -61,7 +63,9 @@ function Row({
       }}
     >
       <span class="rk">{entry.rank}</span>
-      <span class="ans">{entry.answer}</span>
+      <span class="ans" title={entry.answer}>
+        {entry.answer}
+      </span>
       <span class="fig">
         {entry.figure}
         {entry.unit ? ` ${entry.unit}` : ''}
@@ -104,7 +108,12 @@ export function AnswerKey({
 }) {
   const at = (rank: number) =>
     Object.entries(calls).filter(([, c]) => (c.result.kind === 'rank' ? c.result.rank === rank : false));
-  const wides = Object.entries(calls).filter(([, c]) => c.result.kind !== 'rank');
+  // A near miss is a Wide that keeps only its words: it is matched to its row by them (T17).
+  const nearOf = (c: LockedCall): ListEntry | undefined =>
+    c.result.kind === 'wide' ? list.nearMisses.find((e) => [e.answer, ...e.aliases].some((name) => fold(name) === fold(c.text))) : undefined;
+  const atNear = (entry: ListEntry) => Object.entries(calls).filter(([, c]) => nearOf(c) === entry);
+  // Below the key, only the calls that match no row: Wides typed in, and Timed out.
+  const rest = Object.entries(calls).filter(([, c]) => c.result.kind !== 'rank' && !nearOf(c));
   return (
     <section class="panel key" aria-label="Answer key">
       <div class="key-head">
@@ -129,13 +138,13 @@ export function AnswerKey({
       <h3>Near misses: Wides</h3>
       <ol class="key-list" aria-label="Near misses">
         {list.nearMisses.map((entry) => (
-          <Row key={entry.rank} entry={entry} callers={[]} powerplay={powerplay} shown={false} onTap={onTap} />
+          <Row key={entry.rank} entry={entry} callers={atNear(entry)} powerplay={powerplay} shown={false} onTap={onTap} />
         ))}
       </ol>
-      {wides.length ? (
+      {rest.length ? (
         <p class="key-wides">
-          <b>Off the list:</b>{' '}
-          {wides.map(([unit, c]) => `${unit} ${c.result.kind === 'timedOut' ? '(Timed out)' : `“${c.text}”`}`).join(' · ')}
+          <b>Not in the key:</b>{' '}
+          {rest.map(([unit, c]) => `${unit} ${c.result.kind === 'timedOut' ? '(Timed out)' : `“${c.text}”`}`).join(' · ')}
         </p>
       ) : null}
     </section>

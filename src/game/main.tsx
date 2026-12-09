@@ -15,7 +15,7 @@
 import '../styles/tokens.css';
 import '../styles/game.css';
 import '../styles/motion.css';
-import { batch, signal } from '@preact/signals';
+import { batch, effect, signal } from '@preact/signals';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { connect } from '../client/socket';
@@ -28,7 +28,7 @@ import { Powerplay, PP_HOLD_MS } from './scenes/Powerplay';
 import { RainStopsPlay, type CoverKind } from './scenes/RainStopsPlay';
 import { Review } from './scenes/Review';
 import { SetOrder, Wordmark } from './scenes/SetOrder';
-import { soundOn, toggleSound } from './sound';
+import { soundOn, soundState, toggleSound, type SoundState } from './sound';
 
 const STAGE_W = 1280;
 const STAGE_H = 720;
@@ -94,7 +94,7 @@ function onView(v: GameView, isLive: boolean) {
   });
 }
 
-connect('game', {
+const link = connect('game', {
   onView: (v, isLive) => {
     clearTimeout(noServerTimer);
     noServerTimer = undefined;
@@ -104,7 +104,10 @@ connect('game', {
     });
   },
   onStatus: (s) => {
-    if (s === 'open') return; // the covers come off with the next view
+    if (s === 'open') {
+      tellSound(); // each new link says the sound again, for admin (T13)
+      return; // the covers come off with the next view
+    }
     if (noServerTimer === undefined && !noServer.value) noServerTimer = setTimeout(() => (noServer.value = true), NO_SERVER_MS);
   },
 });
@@ -131,9 +134,38 @@ function Stage({ children }: { children: ComponentChildren }) {
 const SOUND = { font: '400 var(--t-label) / 40px var(--board-font)', letterSpacing: '.02em', color: 'var(--g-dim)' };
 const SOUND_BUTTON = { padding: '0 18px', color: 'var(--g-white)', background: 'var(--g-back)', border: '2px solid var(--g-dim)', cursor: 'pointer' };
 
+/** The game window's sound goes to admin whenever it changes (T13). */
+function tellSound() {
+  link.send({ type: 'sound', state: soundState.peek() });
+}
+effect(() => {
+  void soundState.value;
+  tellSound();
+});
+
+/** A press on S says what it did, for a moment, so the host never switches the sound off unknowingly (T13). */
+const SIGN_MS = 2_000;
+const SOUND_SIGN: Record<SoundState, string> = { on: 'Sound on', off: 'Sound off', blocked: 'Sound blocked' };
+const soundSign = signal<string | null>(null);
+let signTimer: ReturnType<typeof setTimeout> | undefined;
+function flipSound() {
+  toggleSound();
+  soundSign.value = SOUND_SIGN[soundState.peek()];
+  clearTimeout(signTimer);
+  signTimer = setTimeout(() => (soundSign.value = null), SIGN_MS);
+}
+
+function SoundSign() {
+  return soundSign.value ? (
+    <div class="sound-sign" role="status">
+      {soundSign.value}
+    </div>
+  ) : null;
+}
+
 // S switches the sound at any time, in this window.
 addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() === 's' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleSound();
+  if (e.key.toLowerCase() === 's' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) flipSound();
 });
 
 function Holding() {
@@ -145,7 +177,7 @@ function Holding() {
         {soundOn.value ? (
           <span style={SOUND}>Sound is on. Press S to turn it off.</span>
         ) : (
-          <button type="button" style={{ ...SOUND, ...SOUND_BUTTON }} onClick={toggleSound}>
+          <button type="button" style={{ ...SOUND, ...SOUND_BUTTON }} onClick={flipSound}>
             Sound on
           </button>
         )}
@@ -213,6 +245,7 @@ render(
   <Stage>
     <Scene />
     <Covers />
+    <SoundSign />
   </Stage>,
   document.getElementById('app')!,
 );

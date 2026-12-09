@@ -334,6 +334,9 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
     await expect(entry.getByLabel('Answer')).toHaveValue(answerOf(GEOGRAPHY, 5));
     await expect(entry.getByRole('option')).toHaveCount(0);
     await expect(entry.locator('.will-score')).toContainText('Rank 5');
+    // T14: where it lands, plain; what it scores, strong. "Rank 5 · +6", never the same style twice.
+    await expect(entry.locator('.will-score .ws-where')).toHaveText('Rank 5');
+    await expect(entry.locator('.will-score .ws-runs')).toHaveText('+6');
     await expect(key.locator('.key-head .sub')).toContainText('click or drag a row into the answer box');
     await key.locator('.key-row[data-rank="3"]').dragTo(entry.getByLabel('Answer'));
     await expect(entry.getByLabel('Answer')).toHaveValue(answerOf(GEOGRAPHY, 3));
@@ -590,7 +593,7 @@ test('Tea: the leaders, the toss, the pick and the confirm; the Powerplay double
   await expect(key.locator('.key-row[data-rank="8"] .offer')).toHaveText('−10');
 });
 
-test('a level final runs the Super Ball from admin; close of play writes history', async ({ page }) => {
+test('a level final runs the Super Ball from admin; close of play writes history', async ({ page, context }) => {
   const { server, data, state } = await serve((send, state) => {
     setUp(send, TWO);
     for (let n = 1; n <= OVERS; n += 1) {
@@ -623,8 +626,25 @@ test('a level final runs the Super Ball from admin; close of play writes history
   await expect.poll(() => state().superBall!.calls[b]?.result).toEqual({ kind: 'wide' });
 
   await expect(next).toHaveText('Reveal the Super Ball');
+  const game = await context.newPage();
+  await game.goto(`${server.url}/game/`);
+  await expect(game.locator('[data-scene="superBall"]')).toBeVisible();
   await next.click();
   await expect.poll(() => state().scene).toBe('final');
+  // T18: the room sees why: each contender's Super Ball runs beside the level totals, and the Wide on its line.
+  const board = game.locator('[data-scene="superBall"]');
+  await expect(board.locator('.k-over')).toHaveText('Super Ball');
+  await expect(board.locator(`.unit[data-unit="${a}"] .chip`)).toHaveText('+1');
+  await expect(board.locator(`.unit[data-unit="${b}"] .chip`)).toHaveText('−2');
+  // Seen, not only there: each chip clear of its name board.
+  for (const u of [a, b]) {
+    const chip = (await board.locator(`.unit[data-unit="${u}"] .chip`).boundingBox())!;
+    const name = (await board.locator(`.unit[data-unit="${u}"] .unit-board`).boundingBox())!;
+    expect(chip.x, `${u}'s Super Ball runs clear of the name`).toBeGreaterThanOrEqual(name.x + name.width);
+  }
+  await expect(board.locator('.sc-wides-list')).toContainText('qqqq');
+  await expect(board.locator('.sc-wide-by')).toHaveText(`(${b})`);
+  await game.close();
   await expect(result.locator('.result-line')).toHaveText(`${a} win the Super Ball`);
   await expect(result.locator('.crown')).toHaveCount(1);
 
@@ -797,7 +817,16 @@ test('Over review at the result, on a phone: any over, then Next goes back to th
   await expect(next).toHaveText('Close of play');
   await next.click();
   await expect.poll(() => state().scene).toBe('closed');
-  await expect(row).toHaveCount(0);
+  // T12: after Close of play any over can still go back on the game, and Next returns to Close of play.
+  await expect(row.getByRole('button')).toHaveCount(OVERS);
+  await row.locator('[data-over="3"]').click();
+  await expect.poll(() => state().review).toBe(3);
+  await checkReview(game, state, 3);
+  await expect(next).toHaveText('Back to Close of play');
+  await next.click();
+  await expect.poll(() => state().review).toBeNull();
+  expect(state().scene).toBe('closed');
+  await expect(game.locator('[data-scene="final"]')).toBeVisible();
 });
 
 test('Bad light: the covers between overs, Resume play once as Next; the clock pause in the timeout; Undo names its step', async ({ page }) => {
@@ -824,4 +853,30 @@ test('Bad light: the covers between overs, Resume play once as Next; the clock p
   await expect.poll(() => currentOver(state())!.timeout.status).toBe('paused');
   expect(state().covers).toBe(false);
   await expect(bar.locator('.undo')).toContainText('Bad light');
+});
+
+test('a called near miss is marked on its own row in the key; only calls that match no row are listed below it (T17)', async ({ page }) => {
+  const { server, state } = await serve((send, state) => {
+    setUp(send, THREE);
+    send({ type: 'openOver' });
+    send({ type: 'timeoutEnd' });
+    const over = currentOver(state())!;
+    const near = sample.questions[over.theme].nearMisses[0];
+    const [a, b, c] = over.order as [string, string, string];
+    send({ type: 'lockAnswer', unit: a, text: near.answer, rank: near.rank, drs: false });
+    send({ type: 'lockAnswer', unit: b, text: 'Nothing like it', rank: null, drs: false });
+    send({ type: 'timeOut', unit: c });
+  });
+  const over = currentOver(state())!;
+  const near = sample.questions[over.theme].nearMisses[0];
+  const [a, b, c] = over.order as [string, string, string];
+  await openAdmin(page, server.url);
+  const row = page.locator(`.key-list[aria-label="Near misses"] .key-row[data-rank="${near.rank}"]`);
+  await expect(row).toHaveClass(/called/);
+  await expect(row.locator('.caller')).toHaveText(a);
+  const rest = page.locator('.key-wides');
+  await expect(rest).toContainText('Not in the key:');
+  await expect(rest).toContainText(b);
+  await expect(rest).toContainText(`${c} (Timed out)`);
+  await expect(rest).not.toContainText(a);
 });

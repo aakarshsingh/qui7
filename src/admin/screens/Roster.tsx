@@ -1,15 +1,21 @@
 /**
- * The roster: one line per team or solo player, and one row to add or edit
- * one. Type a team name and its players ("Asha, Bilal"); for a solo player,
- * just the player's name. Enter saves. Every change goes to the server and
- * is kept in data/store/; a refused change says why in the notice.
+ * The roster form: one row to add a team or solo player, or to edit one. Type
+ * a team name and its players ("Asha, Bilal"); for a solo player, just the
+ * player's name. Enter saves. The entries themselves are listed once, under
+ * Who plays in Test setup (T6), whose Edit loads a row here through
+ * `editingEntry`. Every change goes to the server and is kept in data/store/;
+ * a refused change says why in the notice.
  */
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { signal } from '@preact/signals';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { RosterEdit } from '../../server/store';
 import type { Entry, Roster as RosterData } from '../../shared/schema';
 import { UNIT_NAME_MAX } from '../../shared/vocab';
 
-type Edit = (edit: RosterEdit) => void;
+export type Edit = (edit: RosterEdit) => void;
+
+/** The entry loaded into the form for editing; Who plays' Edit sets it (T6). */
+export const editingEntry = signal<string | null>(null);
 
 /** "Asha, Bilal" → names, without repeats (case ignored). */
 export function playerNames(text: string): string[] {
@@ -34,7 +40,10 @@ export function Roster({ roster, edit }: { roster: RosterData; edit: Edit }) {
   const names = new Map(roster.players.map((p) => [p.id, p.name]));
   const playersOf = (e: Entry) => e.members.map((m) => names.get(m) ?? m);
 
-  const [editing, setEditing] = useState<string | null>(null);
+  const editing = editingEntry.value;
+  const setEditing = (id: string | null) => (editingEntry.value = id);
+  /** The entry whose fields the form holds, so an Edit loads them once. */
+  const loaded = useRef<string | null>(null);
   const [name, setName] = useState('');
   const [players, setPlayers] = useState('');
   /** What was sent, and the entries there were then; the row clears once it lands. */
@@ -47,6 +56,7 @@ export function Roster({ roster, edit }: { roster: RosterData; edit: Edit }) {
   const check = preview(name, list);
 
   const reset = () => {
+    loaded.current = null;
     setEditing(null);
     setName('');
     setPlayers('');
@@ -74,6 +84,7 @@ export function Roster({ roster, edit }: { roster: RosterData; edit: Edit }) {
 
   const startEdit = (e: Entry) => {
     const ps = playersOf(e);
+    loaded.current = e.id;
     setEditing(e.id);
     // A solo player under their own name needs no team name.
     setName(ps.length === 1 && ps[0]!.toUpperCase() === e.name ? '' : e.name);
@@ -81,6 +92,17 @@ export function Roster({ roster, edit }: { roster: RosterData; edit: Edit }) {
     setSent(null);
     nameBox.current?.focus();
   };
+
+  // An Edit pressed in Who plays: load that entry; one removed while it was loaded: clear the form.
+  useEffect(() => {
+    if (editing === loaded.current) return;
+    const e = editing ? roster.entries.find((x) => x.id === editing) : undefined;
+    if (e) startEdit(e);
+    else reset();
+  }, [editing]);
+  useEffect(() => {
+    if (editing && !roster.entries.some((x) => x.id === editing)) reset();
+  }, [roster]);
 
   const onEnter = (ev: KeyboardEvent) => {
     if (ev.key === 'Enter') {
@@ -93,26 +115,7 @@ export function Roster({ roster, edit }: { roster: RosterData; edit: Edit }) {
   return (
     <section class="panel" aria-label="Roster">
       <h2>Roster</h2>
-      {roster.entries.length === 0 ? <span class="sub">No teams yet.</span> : null}
-      <div class="teams">
-        {roster.entries.map((e) => {
-          const ps = playersOf(e);
-          const ownName = ps.length === 1 && ps[0]!.toUpperCase() === e.name;
-          return (
-            <div class={`team ${editing === e.id ? 'editing' : ''}`} key={e.id} data-entry={e.name}>
-              <span class="nm">{e.name}</span>
-              {e.kind === 'solo' ? <span class="tag">solo</span> : null}
-              <span class="who">{ownName ? '' : ps.join(', ')}</span>
-              <button class="link" onClick={() => startEdit(e)}>
-                Edit
-              </button>
-              <button class="link" onClick={() => edit({ op: 'removeEntry', id: e.id })}>
-                Remove
-              </button>
-            </div>
-          );
-        })}
-      </div>
+      <span class="sub">{editing ? 'Editing the entry marked under Who plays.' : 'Add a team, or a solo player. Every entry is listed under Who plays.'}</span>
       <div class="add-row">
         <input
           ref={nameBox}

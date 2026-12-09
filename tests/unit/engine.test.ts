@@ -578,7 +578,7 @@ describe('Over review (Phase 14B)', () => {
     expect(nextAction(d.state)!.command).toBe('confirmPowerplay');
   });
 
-  it('works at the result, but not after close of play', () => {
+  it('works at the result and after close of play (T12)', () => {
     const d = scriptedTest();
     expect(d.state.scene).toBe('final');
     d.send({ type: 'showReview', over: 7 });
@@ -587,7 +587,16 @@ describe('Over review (Phase 14B)', () => {
     d.send({ type: 'showReview', over: 6 }).send({ type: 'closeReview' });
     expect(nextAction(d.state)!.command).toBe('closePlay');
     d.send({ type: 'closePlay' });
-    expect(d.try({ type: 'showReview', over: 1 }).ok).toBe(false);
+    // After close of play: any over, read-only, and back to Close of play, which stays closed.
+    expect(allowedCommands(d.state)).toContain('showReview');
+    d.send({ type: 'showReview', over: 1 });
+    expect(d.state.scene).toBe('closed');
+    expect(nextAction(d.state)).toEqual({ command: 'closeReview', label: 'Back to Close of play' });
+    d.send({ type: 'showReview', over: 7 }).send({ type: 'closeReview' });
+    expect(d.state.scene).toBe('closed');
+    expect(d.state.review).toBeNull();
+    expect(nextAction(d.state)).toBeNull();
+    expect(replay(d.events)).toEqual(d.state);
   });
 
   it('Undo steps back to the over on show before, or off the review', () => {

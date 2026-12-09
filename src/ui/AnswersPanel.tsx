@@ -47,11 +47,13 @@ export interface AnswersPanelProps {
   chips?: Record<string, Chip[]>;
   /** On an over's card: This over and the stripe. */
   card?: boolean;
+  /** The heading over the runs column on a card: "This over", or "Super Ball" (T18). */
+  overLabel?: string;
   hang?: boolean;
   live?: boolean;
 }
 
-export function AnswersPanel({ order, calls, unitIn, runs, swap = false, moving = null, thalas = {}, chips = {}, card = false, hang = false, live = false }: AnswersPanelProps) {
+export function AnswersPanel({ order, calls, unitIn, runs, swap = false, moving = null, thalas = {}, chips = {}, card = false, overLabel = 'This over', hang = false, live = false }: AnswersPanelProps) {
   const root = useRef<HTMLDivElement>(null);
   // With reduced motion the rows simply change places.
   useMorph(root, order.join(' '), live && !prefersReducedMotion(), SORT_MOVE_MS);
@@ -69,7 +71,7 @@ export function AnswersPanel({ order, calls, unitIn, runs, swap = false, moving 
   return (
     <div class={`answers-panel ${card ? 'scoring' : ''}`} ref={root} style={{ '--n': String(order.length), '--morph': `${CARD_MORPH_MS}ms` }}>
       <div class="units-head" data-morph="units-head">
-        {card ? <span class={`k-over ${arrive}`}>This over </span> : null}
+        {card ? <span class={`k-over ${arrive}`}>{overLabel} </span> : null}
         <span class="k-total">Total</span>
       </div>
       {/* in front of every row, the moving one too */}

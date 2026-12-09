@@ -51,6 +51,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #171415; }
 .slot .s { margin-left: auto; display: flex; align-items: center; gap: 16px; font-size: var(--t-row); }
 .slot .x2 { font-weight: 400; font-size: var(--t-theme); line-height: 1; color: var(--g-yellow); }
 .slot.done .x2 { color: inherit; }
+/* S says what it did, for a moment, bottom right over everything (T13) */
+.sound-sign { position: absolute; right: 32px; bottom: 32px; z-index: 60; padding: 8px 18px; font: 400 var(--t-label)/1.2 var(--board-font); letter-spacing: .02em; text-transform: uppercase; color: var(--g-white); background: var(--g-back); border: 2px solid var(--g-dim); }
+/* NEXT: a quiet tag on the board, never as loud as the theme (T3) */
+.slot .next-tag { font-size: .8em; opacity: .6; }
 /* the standings share the height left by Still to play */
 .standings { top: 88px; right: 32px; bottom: 28px; width: 500px; display: flex; flex-direction: column; gap: 12px; }
 .srow { flex: 0 1 94px; min-height: 0; display: grid; grid-template-columns: 354px 138px; justify-content: space-between; }
@@ -118,7 +122,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #171415; }
 .chip { display: grid; justify-items: center; font: 400 var(--t-over)/1 var(--board-font); color: var(--g-white); }
 .chip.up { color: var(--g-yellow); }
 .chip.down { color: var(--g-minus); }
-.chip-cost { font-size: var(--t-row); color: var(--g-minus); }
+.chip-cost { font-size: var(--t-row); color: var(--g-minus); text-decoration: none; position: relative; display: inline-block; }
+/* struck with a slant: a flat line through a minus reads as another minus (T4) */
+.chip-cost::after { content: ''; position: absolute; left: -.12em; right: -.12em; top: 50%; height: max(2px, .09em); margin-top: -.045em; background: currentColor; transform: rotate(-22deg); }
 .unit .tins { height: 100%; }
 
 /* the scorecard: 11 rows and the Wides line; the tail stands a little apart */
@@ -139,8 +145,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #171415; }
 /* lamped: dark words on the white */
 .sc-wides .plate.lit, .sc-wides .lit .sc-wides-k { color: var(--g-ink); }
 .sc-wides-list { flex: 1; min-width: 0; max-height: 34px; overflow: hidden; font-size: var(--t-label); line-height: 1.1; white-space: normal; }
-.sc-wide { display: inline-block; margin-right: .5em; }
+.sc-wide { display: inline-block; }
 .sc-wide i { font: italic 1.15em/1 var(--text-font); letter-spacing: 0; }
+/* the team behind a lone Wide's words: apart, smaller, fainter (T9); a dot between several (T8) */
+.sc-wide-by { font-size: .8em; opacity: .7; margin-left: .25em; }
+.sc-wide-sep { opacity: .7; }
 
 /* stage 1: the question holds centre stage, the timeout line under it. Past this height it is set smaller (Over.tsx) */
 .question .o-text { top: 196px; left: 150px; right: 150px; max-height: 460px; text-align: center; font-size: 52px; gap: 20px; }
@@ -231,9 +240,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #171415; }
 .series-table.tight { font-size: clamp(15px, (500px / var(--rows) - 2px) / 1.15, var(--t-call)); }
 .tight .who { grid-template-columns: auto 1fr; align-items: baseline; gap: 10px; }
 
-/* the Super Ball has no This over: the name boards take its room */
-.super-ball .unit { grid-template-columns: 396px 124px; }
-.super-ball .unit-over { display: none; }
+/* the Super Ball's answers: no runs column yet, the name boards take its room; once revealed, its runs
+   stand under "Super Ball" as an over's do under "This over" (T18) */
+.super-ball .answers-panel:not(.scoring) .unit { grid-template-columns: 396px 124px; }
+.super-ball .answers-panel:not(.scoring) .unit-over { display: none; }
 
 /* ---------------------------------------------------------------- The covers: Bad light, Third umpire, Rain stops play */
 .rain-cover { position: absolute; inset: 0; z-index: 10; background: var(--g-board); animation: cover-on 400ms ease-out both; }

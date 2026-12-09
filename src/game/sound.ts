@@ -3,10 +3,18 @@
  * change. Made in the page with Web Audio, so there is no file to load. Off
  * until switched on in this window (Chrome needs a press there), so a reload
  * turns it off again. Nothing depends on it: where there is no audio, silence.
+ * The browser may suspend the audio later: each clank wakes it, and
+ * `soundState` says "blocked" meanwhile, for admin to show (T10, T13).
  */
-import { signal } from '@preact/signals';
+import { computed, signal } from '@preact/signals';
 
 export const soundOn = signal(false);
+/** The browser's audio is running; it can suspend it later, which silences every clank (T10). */
+const running = signal(false);
+
+/** What the host needs to know (T13): on, off, or on but blocked by the browser. */
+export type SoundState = 'on' | 'off' | 'blocked';
+export const soundState = computed<SoundState>(() => (!soundOn.value ? 'off' : running.value ? 'on' : 'blocked'));
 
 let audio: AudioContext | null = null;
 
@@ -17,12 +25,22 @@ export function toggleSound(): void {
     return;
   }
   try {
-    audio ??= new AudioContext();
-    audio.resume().catch(() => {});
+    if (!audio) {
+      audio = new AudioContext();
+      const ac = audio;
+      ac.onstatechange = () => (running.value = ac.state === 'running');
+    }
+    running.value = audio.state === 'running';
+    wake();
     soundOn.value = true;
   } catch {
     // No audio on this machine.
   }
+}
+
+/** Asks a suspended audio to run again; its state follows by itself. */
+function wake(): void {
+  if (audio && audio.state !== 'running') audio.resume().catch(() => {});
 }
 
 /** Ringing tones, uneven and quickly gone: pitch (Hz), loudness, length (s). */
@@ -36,6 +54,8 @@ const TONES = [
 /** One clank, now, if the sound is on. */
 export function clank(): void {
   if (!soundOn.value || !audio) return;
+  // Suspended by the browser since: wake it first, so the clank isn't lost (T10).
+  wake();
   const ac = audio;
   const t = ac.currentTime;
   const out = ac.createGain();

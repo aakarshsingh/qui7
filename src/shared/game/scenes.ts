@@ -16,11 +16,12 @@ export const slideLabel = (slide: number) => `Rules ${slide} of ${RULE_SLIDES.le
 
 export type { Scene };
 
-/** Scenes an over can be reviewed from, and how Next and Undo name the way back (Phase 14B). */
+/** Scenes an over can be reviewed from, and how Next and Undo name the way back (Phase 14B; Close of play from T12). */
 const REVIEW_BACK: Partial<Record<Scene, string>> = {
   board: 'Back to the order of play',
   tea: 'Back to Tea',
   final: 'Back to the result',
+  closed: 'Back to Close of play',
 };
 
 /** Whether a closed over can be put on review from here. */

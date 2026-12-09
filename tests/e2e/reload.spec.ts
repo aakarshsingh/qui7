@@ -247,6 +247,9 @@ test('mid-reveal: the game reloaded during a batch draws the turned rows still',
   await expect(page.locator('[data-stage="card"]')).toBeVisible();
   expect(await board()).toEqual(order.map((u, i) => `${u} ${i === 0 ? '3' : '−2'}`));
   expect(await replaying(page)).toBe(0);
+  // T8: several Wides read "WIDES: A · B · C", a colon after the label and a dot between the teams.
+  await expect(page.locator('.sc-wides-k')).toHaveText('Wides:');
+  expect(await page.locator('.sc-wides-list').innerText()).toBe(order.slice(1).join(' · '));
 });
 
 test.describe('on a phone', () => {

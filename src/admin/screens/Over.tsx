@@ -95,7 +95,10 @@ function Batting({
           <li key={unit} class={`bat-row ${unit === unitIn ? 'in' : ''}`} data-unit={unit}>
             <span class="mark">{unit === unitIn ? <BatIcon class="bat" title="In" /> : null}</span>
             <b class="nm">{unit}</b>
-            <span class="said">{call ? (call.result.kind === 'timedOut' ? 'Timed out' : call.text) : unit === unitIn ? 'in now' : ''}</span>
+            {/* Cut with "…" when long; the title holds it whole (T15) */}
+            <span class="said" title={call && call.result.kind !== 'timedOut' ? call.text : undefined}>
+              {call ? (call.result.kind === 'timedOut' ? 'Timed out' : call.text) : unit === unitIn ? 'in now' : ''}
+            </span>
             {call?.drs ? <span class="drs-tag">DRS</span> : <span />}
             <span class="worth" title="Only you see this">
               {call ? <Signed n={runsFor(call, { powerplay })} /> : ''}

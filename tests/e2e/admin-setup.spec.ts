@@ -161,7 +161,8 @@ test('the roster: a team and its players in one row, a solo player by name alone
   const roster = page.getByRole('region', { name: 'Roster' });
   const name = roster.getByLabel('Team name');
   const players = roster.getByLabel('Players');
-  const team = (n: string) => roster.locator(`.team[data-entry="${n}"]`);
+  // T6: each entry is listed once, under Who plays, with its Edit and Remove; the Roster panel is the form.
+  const team = (n: string) => page.getByRole('region', { name: 'Test setup' }).locator(`.team[data-entry="${n}"]`);
 
   // A team: name, players, Enter.
   await name.fill('The Gullies');
@@ -169,6 +170,8 @@ test('the roster: a team and its players in one row, a solo player by name alone
   await expect(roster.locator('.preview')).toHaveText('Team of 2: THE GULLIES');
   await players.press('Enter');
   await expect(team('THE GULLIES')).toContainText('Asha, Bilal');
+  await expect(page.locator('[data-entry="THE GULLIES"]'), 'listed once').toHaveCount(1);
+  await expect(roster.locator('.team')).toHaveCount(0);
   await expect(name).toHaveValue('');
   await expect(players).toHaveValue('');
   // The focus goes back to the box Enter was pressed in.
@@ -186,7 +189,7 @@ test('the roster: a team and its players in one row, a solo player by name alone
   await expect(roster.locator('.preview')).toHaveText('Name the team of 2.');
   await expect(roster.getByRole('button', { name: 'Add' })).toBeDisabled();
   await players.press('Enter');
-  await expect(roster.locator('.team')).toHaveCount(2);
+  await expect(page.locator('.team')).toHaveCount(2);
   await name.fill('A very long team name');
   await expect(name).toHaveValue('A very long team'); // 16 characters at most
   await name.fill('Yorkers');
@@ -194,14 +197,16 @@ test('the roster: a team and its players in one row, a solo player by name alone
   await expect(team('YORKERS')).toContainText('Chitra, Dev');
   await expect(name).toBeFocused();
 
-  // Edit: the row loads into the form; Save changes it in place.
+  // Edit: the row loads into the form; Save changes it in place. Edit never ticks the row's box.
   await team('THE GULLIES').getByRole('button', { name: 'Edit' }).click();
+  await expect(team('THE GULLIES').getByRole('checkbox')).not.toBeChecked();
+  await expect(team('THE GULLIES')).toHaveClass(/editing/);
   await expect(name).toHaveValue('THE GULLIES');
   await expect(players).toHaveValue('Asha, Bilal');
   await players.fill('Asha K, Bilal, Esha');
   await roster.getByRole('button', { name: 'Save' }).click();
   await expect(team('THE GULLIES')).toContainText('Asha K, Bilal, Esha');
-  await expect(roster.locator('.team')).toHaveCount(3);
+  await expect(page.locator('.team')).toHaveCount(3);
 
   // A name already used is refused, and the notice says why.
   await players.fill('Yorkers');
@@ -214,7 +219,7 @@ test('the roster: a team and its players in one row, a solo player by name alone
   // Kept across a reload (and a server restart is covered by the store test).
   await page.reload();
   await unlock(page);
-  await expect(roster.locator('.team')).toHaveCount(2);
+  await expect(page.locator('.team')).toHaveCount(2);
 });
 
 test('Test setup: a set, 1 to 5 entries, the repeat warning and the series switch', async ({ page }) => {
