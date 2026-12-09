@@ -20,7 +20,7 @@ import type { UnitInfo } from '../../src/shared/game/events';
 import { currentOver, type GameState } from '../../src/shared/game/reducer';
 import { nextAction } from '../../src/shared/game/scenes';
 import { CARD_BUSY_MS } from '../../src/shared/motion';
-import { OVERS, TEA_AFTER } from '../../src/shared/vocab';
+import { OVERS, TEA_AFTER, XI } from '../../src/shared/vocab';
 
 type Body = Command extends infer C ? (C extends Command ? Omit<C, 'seq'> : never) : never;
 type Send = (body: Body) => void;
@@ -99,10 +99,14 @@ function setUp(send: Send) {
   send({ type: 'toss' });
 }
 
+/** One whole over: the first unit in calls `rank`, the next `rank` + 1, and so on, since no two share an answer (T22). */
 function playOver(send: Send, state: () => GameState, rank: number) {
   send({ type: 'openOver' });
   send({ type: 'timeoutEnd' });
-  for (const u of currentOver(state())!.order) send({ type: 'lockAnswer', unit: u, text: `Call ${rank}`, rank, drs: false });
+  for (const [i, u] of currentOver(state())!.order.entries()) {
+    const r = ((rank - 1 + i) % XI) + 1;
+    send({ type: 'lockAnswer', unit: u, text: `Call ${r}`, rank: r, drs: false });
+  }
   // Next through the reveal: the batches, then the Wides if there are any.
   while (nextAction(state())!.command === 'revealBatch') send({ type: 'revealBatch' });
   if (nextAction(state())!.command === 'showWides') send({ type: 'showWides' });

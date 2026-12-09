@@ -95,7 +95,8 @@ function playOver(send: Send, state: () => GameState, rank: (n: number, position
 }
 
 const varied = (n: number, i: number) => (i === 3 ? null : ((n + i * 4) % 11) + 1);
-const level = () => 1;
+/** Everyone level: a Wide each, every over, since no two units share an answer (T22). */
+const level = () => null;
 
 function toTea(send: Send, state: () => GameState, rank = varied, series = false, units: UnitInfo[] = UNITS) {
   setUp(send, series, units);
@@ -625,10 +626,11 @@ test('no totals while the rows are in batting order: at 1, 4 and 5 teams, the an
     await page.screenshot({ path: join(SHOTS, `answers-no-totals-${n}.png`) });
 
     // Locked one by one, live: still no totals; then the card, with This over, the stripe and the tins arriving.
-    for (const unit of order.slice(0, -1)) press({ type: 'lockAnswer', unit, text: `Call ${unit}`, rank: 3, drs: false });
+    // Each its own row: no two share an answer (T22).
+    order.slice(0, -1).forEach((unit, i) => press({ type: 'lockAnswer', unit, text: `Call ${unit}`, rank: i + 1, drs: false }));
     await page.waitForTimeout(300);
     await expect(page.locator('.answers-panel .tins')).toHaveCount(0);
-    press({ type: 'lockAnswer', unit: order.at(-1)!, text: 'Call last', rank: 3, drs: false });
+    press({ type: 'lockAnswer', unit: order.at(-1)!, text: 'Call last', rank: order.length, drs: false });
     await expect(page.locator('[data-stage="card"]')).toBeVisible();
     await expect(page.locator('.answers-panel .tins')).toHaveCount(n);
     expect(await page.locator('.unit .tins').evaluateAll((els) => els.every((e) => e.classList.contains('arrive'))), 'the tins arrive with This over').toBe(true);

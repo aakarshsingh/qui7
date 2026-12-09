@@ -246,6 +246,67 @@ describe('answers and DRS', () => {
   });
 });
 
+describe('one answer, one team (T22)', () => {
+  /** Over 1 open, the timeout over: GULLIES bat first, then YORKERS, then BOUNCER. */
+  const opened = () => {
+    const d = new Driver().setup(['GULLIES', 'YORKERS', 'BOUNCER']);
+    d.send({ type: 'openOver' }).send({ type: 'timeoutEnd' });
+    return d;
+  };
+  const list = (d: Driver) => d.state.set!.questions[currentOver(d.state)!.theme]!;
+
+  it('refuses a rank another team holds, in Lock and in Fix, and names the holder', () => {
+    const d = opened();
+    const [first, second, third] = currentOver(d.state)!.order as [string, string, string];
+    const q = list(d);
+    d.send({ type: 'lockAnswer', unit: first, text: q.ranks[2]!.answer, rank: 3, drs: false });
+    const again = d.try({ type: 'lockAnswer', unit: second, text: q.ranks[2]!.answer, rank: 3, drs: false });
+    expect(again).toEqual({ ok: false, reason: `${first} have that answer` });
+    d.send({ type: 'lockAnswer', unit: second, text: q.ranks[4]!.answer, rank: 5, drs: false });
+    expect(d.try({ type: 'fixLock', unit: second, text: q.ranks[2]!.answer, rank: 3, drs: false }).ok).toBe(false);
+    // The card comes once all are in; a Fix there is refused just the same.
+    d.send({ type: 'lockAnswer', unit: third, text: q.ranks[0]!.answer, rank: 1, drs: false });
+    expect(d.try({ type: 'fixLock', unit: third, text: q.ranks[4]!.answer, rank: 5, drs: false })).toEqual({ ok: false, reason: `${second} have that answer` });
+    // A Fix may keep the unit's own answer, or move to a free one.
+    expect(d.try({ type: 'fixLock', unit: third, text: q.ranks[0]!.answer, rank: 1, drs: false }).ok).toBe(true);
+    expect(d.try({ type: 'fixLock', unit: third, text: q.ranks[8]!.answer, rank: 9, drs: false }).ok).toBe(true);
+  });
+
+  it('refuses a near miss another team called, matched by its words like the key', () => {
+    const d = opened();
+    const [first, second] = currentOver(d.state)!.order as [string, string];
+    const miss = list(d).nearMisses[0]!;
+    d.send({ type: 'lockAnswer', unit: first, text: miss.answer, rank: miss.rank, drs: false });
+    expect(d.try({ type: 'lockAnswer', unit: second, text: miss.answer, rank: miss.rank, drs: false }).ok).toBe(false);
+    // Typed as a Wide in other letters, it is still the same answer.
+    expect(d.try({ type: 'lockAnswer', unit: second, text: ` ${miss.answer.toUpperCase()} `, rank: null, drs: false }).ok).toBe(false);
+  });
+
+  it('refuses a Wide whose words name a held row', () => {
+    const d = opened();
+    const [first, second] = currentOver(d.state)!.order as [string, string];
+    const row = list(d).ranks[3]!;
+    d.send({ type: 'lockAnswer', unit: first, text: row.answer, rank: 4, drs: false });
+    expect(d.try({ type: 'lockAnswer', unit: second, text: row.answer.toLowerCase(), rank: null, drs: false }).ok).toBe(false);
+  });
+
+  it('lets Wides in the team\'s own words and Timed out through, as many as there are', () => {
+    const d = opened();
+    const [first, second, third] = currentOver(d.state)!.order as [string, string, string];
+    d.send({ type: 'lockAnswer', unit: first, text: 'Nowhere Nagar', rank: null, drs: false });
+    d.send({ type: 'lockAnswer', unit: second, text: 'Nowhere Nagar', rank: null, drs: false });
+    d.send({ type: 'timeOut', unit: third });
+    expect(Object.keys(currentOver(d.state)!.calls)).toHaveLength(3);
+  });
+
+  it('holds only within the over: the next over is free', () => {
+    const d = new Driver().setup(['GULLIES', 'YORKERS']);
+    d.over({ GULLIES: 3, YORKERS: 4 });
+    d.over({ GULLIES: 4, YORKERS: 3 });
+    expect(d.state.overs).toHaveLength(2);
+  });
+});
+
 describe('the reveal in batches (pivot 4)', () => {
   const THREE = ['GULLIES', 'YORKERS', 'BOUNCER'];
   /** Answers with these calls, one unit each, in batting order. */
@@ -263,7 +324,6 @@ describe('the reveal in batches (pivot 4)', () => {
     expect(withCalls([1, 2]).batchesPressed()).toEqual([[1, 1], [2, 2], [3, 7], [8, 11]]);
     expect(withCalls(['W', 'T']).batchesPressed()).toEqual([[1, 7], [8, 11]]);
     expect(withCalls([8, 'T']).batchesPressed()).toEqual([[1, 7], [8, 8], [9, 11]]);
-    expect(withCalls([5, 5]).batchesPressed()).toEqual([[1, 5], [6, 7], [8, 11]]); // one stop for a row called twice
   });
 
   it('names each batch on Next', () => {
@@ -371,15 +431,25 @@ describe('Tea and the Powerplay', () => {
   });
 
   it('goes to most Thalas, then a toss, when the leaders are level', () => {
-    const level = { GULLIES: 4, YORKERS: 4 };
-    const d = toTea([level, level, level, { GULLIES: 7, YORKERS: 7 }]);
+    // Level on runs and on one Thala each, without sharing an answer (T22).
+    const d = toTea([
+      { GULLIES: 4, YORKERS: 5 },
+      { GULLIES: 5, YORKERS: 4 },
+      { GULLIES: 7, YORKERS: 6 },
+      { GULLIES: 6, YORKERS: 7 },
+    ]);
     expect(d.state.powerplay).toMatchObject({ leader: null, settledBy: 'toss', contenders: ['GULLIES', 'YORKERS'] });
     expect(d.try({ type: 'pickPowerplay', over: 6 }).ok).toBe(false); // the toss first
     d.send({ type: 'teaToss' });
     expect(['GULLIES', 'YORKERS']).toContain(d.state.powerplay!.leader);
 
-    // 21 runs each; GULLIES got theirs with a Thala.
-    const e = toTea([level, level, { GULLIES: 7, YORKERS: 4 }, { GULLIES: 1, YORKERS: 5 }]);
+    // 24 runs each; GULLIES got theirs with a Thala.
+    const e = toTea([
+      { GULLIES: 4, YORKERS: 5 },
+      { GULLIES: 5, YORKERS: 4 },
+      { GULLIES: 7, YORKERS: 4 },
+      { GULLIES: 3, YORKERS: 6 },
+    ]);
     expect(e.state.powerplay).toMatchObject({ leader: 'GULLIES', settledBy: 'thalas' });
   });
 });
@@ -387,9 +457,12 @@ describe('Tea and the Powerplay', () => {
 describe('the final', () => {
   const levelTest = (set: QuestionSet) => {
     const d = new Driver().setup(['GULLIES', 'YORKERS'], set);
-    for (let i = 0; i < 4; i++) d.over({ GULLIES: 3, YORKERS: 3 });
+    // Level without sharing an answer (T22): rank 1 and 2 swap each over; 10 and 11 both cost 3 in the ×2 over.
+    for (let i = 0; i < 4; i++) d.over(i % 2 ? { GULLIES: 2, YORKERS: 1 } : { GULLIES: 1, YORKERS: 2 });
     d.send({ type: 'teaToss' }).send({ type: 'pickPowerplay', over: 6 }).send({ type: 'confirmPowerplay' });
-    for (let i = 0; i < 3; i++) d.over({ GULLIES: 3, YORKERS: 3 });
+    d.over({ GULLIES: 1, YORKERS: 2 });
+    d.over({ GULLIES: 10, YORKERS: 11 });
+    d.over({ GULLIES: 2, YORKERS: 1 });
     return d;
   };
 
@@ -408,9 +481,18 @@ describe('the final', () => {
     expect(d.state.result).toEqual({ kind: 'win', winner: second, margin: 0, by: 'superBall' });
   });
 
+  it('refuses a Super Ball answer the other contender holds (T22)', () => {
+    const d = levelTest(sampleSet).send({ type: 'startSuperBall' });
+    const [first, second] = d.state.superBall!.order;
+    const sb = sampleSet.superBall!;
+    d.send({ type: 'lockAnswer', unit: first!, text: sb.ranks[1]!.answer, rank: 2, drs: false });
+    expect(d.try({ type: 'lockAnswer', unit: second!, text: sb.ranks[1]!.answer, rank: 2, drs: false })).toEqual({ ok: false, reason: `${first} have that answer` });
+  });
+
   it('is a Tied Test when the Super Ball is level too', () => {
     const d = levelTest(sampleSet).send({ type: 'startSuperBall' });
-    for (const unit of d.state.superBall!.order) d.send({ type: 'lockAnswer', unit, text: 'x', rank: 5, drs: false });
+    // Level again: a Wide each, in their own words.
+    for (const unit of d.state.superBall!.order) d.send({ type: 'lockAnswer', unit, text: `${unit}'s guess`, rank: null, drs: false });
     d.send({ type: 'revealSuperBall' });
     expect(d.state.result).toEqual({ kind: 'tied' });
   });

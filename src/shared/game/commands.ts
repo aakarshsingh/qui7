@@ -3,12 +3,15 @@
  * state and turns it into one event, or rejects it with a plain reason.
  * Every command carries the `seq` it was pressed from, so stale and double
  * presses are rejected. Seeds and times come from the server in `env`.
+ * One answer belongs to one team: Lock and Fix refuse an answer another team
+ * holds this over (T22).
  */
-import { QuestionSetSchema, type QuestionSet } from '../schema';
+import { fold } from '../match';
+import { QuestionSetSchema, type ListEntry, type QuestionSet } from '../schema';
 import { canCallDrs } from '../scoring';
 import { MAX_UNITS, MIN_UNITS, UNIT_NAME_MAX, isUnitName } from '../vocab';
 import type { GameEvent, UnitInfo } from './events';
-import { callsOf, currentOver, type GameState } from './reducer';
+import { callsOf, currentOver, type GameState, type LockedCall } from './reducer';
 import { allowedCommands, nextStop, unitIn } from './scenes';
 
 type Cmd<T extends string, Body = object> = { type: T; seq: number } & Body;
@@ -58,6 +61,42 @@ export interface Env {
 export type Decision = { ok: true; event: GameEvent } | { ok: false; reason: string };
 
 const accept = (event: GameEvent): Decision => ({ ok: true, event });
+
+/** A list's rows, as far as holding them goes. */
+export interface Rows {
+  ranks: readonly ListEntry[];
+  nearMisses: readonly ListEntry[];
+}
+
+/**
+ * The row an answer holds: its rank when it has one (ranks 1 to 11 and near
+ * misses alike), else the row its words name, by answer or alias, the way the
+ * key marks a called near miss (T17). None for words on no row, or Timed out.
+ */
+export function rowOf(answer: { text: string; rank: number | null }, list: Rows): number | null {
+  if (answer.rank !== null) return answer.rank;
+  const words = fold(answer.text);
+  if (words === '') return null;
+  const row = [...list.ranks, ...list.nearMisses].find((e) => [e.answer, ...e.aliases].some((name) => fold(name) === words));
+  return row?.rank ?? null;
+}
+
+/** The rows held this over by units other than `except`, each with its holder (T22). */
+export function heldRows(calls: Record<string, LockedCall>, list: Rows, except?: string): Map<number, string> {
+  const held = new Map<number, string>();
+  for (const [unit, call] of Object.entries(calls)) {
+    if (unit === except || call.result.kind === 'timedOut') continue;
+    const row = rowOf({ text: call.text, rank: call.result.kind === 'rank' ? call.result.rank : null }, list);
+    if (row !== null) held.set(row, unit);
+  }
+  return held;
+}
+
+/** Who already holds this answer, if anyone but `unit` does. */
+function holder(calls: Record<string, LockedCall>, list: Rows, unit: string, answer: { text: string; rank: number | null }) {
+  const row = rowOf(answer, list);
+  return row === null ? undefined : heldRows(calls, list, unit).get(row);
+}
 const reject = (reason: string): Decision => ({ ok: false, reason });
 
 const isRank = (rank: unknown): rank is number | null =>
@@ -131,6 +170,9 @@ export function decide(state: GameState, command: Command, env: Env): Decision {
       if (!isRank(command.rank)) return reject('the rank must be a whole number, or none for a Wide');
       if (command.drs && sb) return reject('DRS is not used in the Super Ball');
       if (command.drs && !canCallDrs(callsOf(state, command.unit))) return reject(`${command.unit} has used their DRS`);
+      const list = sb ? state.set!.superBall! : state.set!.questions[over!.theme]!;
+      const held = holder(sb ? sb.calls : over!.calls, list, command.unit, command);
+      if (held) return reject(`${held} have that answer`);
       return accept({
         type: 'answerLocked',
         unit: command.unit,
@@ -145,6 +187,8 @@ export function decide(state: GameState, command: Command, env: Env): Decision {
       if (!isRank(command.rank)) return reject('the rank must be a whole number, or none for a Wide');
       const earlier = state.overs.slice(0, -1).flatMap((o) => (o.calls[command.unit] ? [o.calls[command.unit]!] : []));
       if (command.drs && !canCallDrs(earlier)) return reject(`${command.unit} has used their DRS`);
+      const held = holder(over!.calls, state.set!.questions[over!.theme]!, command.unit, command);
+      if (held) return reject(`${held} have that answer`);
       return accept({
         type: 'lockFixed',
         unit: command.unit,

@@ -183,7 +183,10 @@ async function playNight(n: Night) {
     const order = s.scene === 'superBall' ? s.superBall!.order : over?.order;
     const unitIn = order?.find((u) => !calls![u]);
     if (over && over.timeout.status !== 'ended') {
-      await step(n, `end the timeout, over ${over.n}`, () => n.admin.getByRole('button', { name: 'End the timeout' }).click());
+      // The clock's own button: once the clock runs, Next reads "End the timeout" too.
+      await step(n, `end the timeout, over ${over.n}`, () =>
+        n.admin.getByRole('region', { name: 'The turn' }).getByRole('button', { name: 'End the timeout' }).click(),
+      );
     } else if (unitIn && order) {
       const position = order.indexOf(unitIn);
       const call = s.scene === 'superBall' ? (position === 0 ? 1 : 'wide') : callFor(over!.n, position, order.length);

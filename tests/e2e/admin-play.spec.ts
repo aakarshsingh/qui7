@@ -22,7 +22,7 @@ import { nextAction } from '../../src/shared/game/scenes';
 import { runsText } from '../../src/shared/runs';
 import { runsFor } from '../../src/shared/scoring';
 import { batchBusyMs, CARD_BUSY_MS, FLIP_MS, ROLL_MAX_MS } from '../../src/shared/motion';
-import { OVERS, TEA_AFTER } from '../../src/shared/vocab';
+import { OVERS, TEA_AFTER, XI } from '../../src/shared/vocab';
 
 type Body = Command extends infer C ? (C extends Command ? Omit<C, 'seq'> : never) : never;
 type Send = (body: Body) => void;
@@ -81,12 +81,17 @@ function setUp(send: Send, units: UnitInfo[]) {
   send({ type: 'toss' });
 }
 
-/** One whole over; every unit calls `rank`. */
+/**
+ * One whole over: the first unit in calls `rank`, the next `rank` + 1, and so
+ * on, since no two share an answer (T22). The order rotates each over, so two
+ * units calling the same `rank` over an even number of overs end level.
+ */
 function playOver(send: Send, state: () => GameState, rank: number) {
   send({ type: 'openOver' });
   send({ type: 'timeoutEnd' });
-  for (const u of currentOver(state())!.order) {
-    send({ type: 'lockAnswer', unit: u, text: `Call ${rank}`, rank, drs: false });
+  for (const [i, u] of currentOver(state())!.order.entries()) {
+    const r = ((rank - 1 + i) % XI) + 1;
+    send({ type: 'lockAnswer', unit: u, text: `Call ${r}`, rank: r, drs: false });
   }
   // Next through the reveal: the batches, then the Wides if there are any.
   while (nextAction(state())!.command === 'revealBatch') send({ type: 'revealBatch' });
@@ -526,11 +531,13 @@ test('the entry and all 11 rows fit a laptop, even with an alias on every row an
   await page.evaluate(() => document.fonts.ready);
   const key = page.locator('.key-list[aria-label="The XI"]');
   expect(await key.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(800);
-  // A called row says who has it in the alias's place; the alias still finds it.
+  // A called row says who has it in the alias's place. An alias still finds a free row; a held one is refused (T22).
   await expect(key.locator('.key-row.called .caller:visible')).toHaveCount(3);
   await expect(key.locator('.key-row .aka:visible')).toHaveCount(8);
+  await page.locator('.entry input.answer').fill(sample.questions[SPORTS].ranks[1].aliases[0]);
+  await expect(page.getByRole('option').first()).toContainText(answerOf(SPORTS, 2));
   await page.locator('.entry input.answer').fill(sample.questions[SPORTS].ranks[0].aliases[0]);
-  await expect(page.getByRole('option').first()).toContainText(answerOf(SPORTS, 1));
+  await expect(page.locator('.entry .will-score')).toHaveText(/ have that answer$/);
 });
 
 test('a team that has used its DRS sees "DRS used" in words', async ({ page }) => {
@@ -894,4 +901,56 @@ test('a called near miss is marked on its own row in the key; only calls that ma
   await expect(rest).toContainText(b);
   await expect(rest).toContainText(`${c} (Timed out)`);
   await expect(rest).not.toContainText(a);
+});
+
+test('one answer, one team: a held row can not be tapped, dragged, suggested or typed in, in a lock or a Fix (T22)', async ({ page }) => {
+  const { server, state } = await serve((send, state) => {
+    setUp(send, THREE);
+    send({ type: 'openOver' });
+    send({ type: 'timeoutEnd' });
+    const over = currentOver(state())!;
+    send({ type: 'lockAnswer', unit: over.order[0]!, text: sample.questions[over.theme].ranks[2].answer, rank: 3, drs: false });
+  });
+  const over = currentOver(state())!;
+  const q = sample.questions[over.theme];
+  const [a, b, c] = over.order as [string, string, string];
+  const held = q.ranks[2].answer as string;
+  await openAdmin(page, server.url);
+  const entry = page.getByRole('form', { name: `Answer for ${b}` });
+  const box = entry.getByRole('combobox', { name: 'Answer' });
+  const row = page.locator('.key-list[aria-label="The XI"] .key-row[data-rank="3"]');
+  await expect(row).toHaveClass(/called/);
+  await expect(row).toHaveAttribute('draggable', 'false');
+
+  // A click on the held row fills nothing; typing it is refused in words, with nothing picked in its place.
+  await row.click();
+  await expect(box).toHaveValue('');
+  await box.fill(held);
+  await expect(page.getByRole('option').filter({ hasText: held })).toHaveCount(0);
+  await expect(entry.locator('.will-score')).toHaveText(`${a} have that answer`);
+  await expect(entry.getByRole('button', { name: 'Lock' })).toBeDisabled();
+  await box.press('Enter');
+  await expect.poll(() => currentOver(state())!.calls[b]).toBeUndefined();
+
+  // A free row still works.
+  await box.fill('');
+  await page.locator('.key-list[aria-label="The XI"] .key-row[data-rank="5"]').click();
+  await expect(box).toHaveValue(q.ranks[4].answer);
+  await entry.getByRole('button', { name: 'Lock' }).click();
+  await expect.poll(() => currentOver(state())!.calls[b]?.result).toEqual({ kind: 'rank', rank: 5 });
+
+  // A Fix can't take another team's answer either, and keeps its own on offer.
+  await page.getByRole('form', { name: `Answer for ${c}` }).getByRole('combobox', { name: 'Answer' }).fill('Nobody we know');
+  await page.getByRole('form', { name: `Answer for ${c}` }).getByRole('button', { name: 'Lock' }).click();
+  await expect.poll(() => currentOver(state())!.calls[c]).toBeDefined();
+  await page.locator(`.bat-row[data-unit="${b}"]`).getByRole('button', { name: 'Fix' }).click();
+  const fix = page.getByRole('form', { name: `Fix ${b}'s answer` });
+  const fixBox = fix.getByRole('combobox', { name: 'Answer' });
+  await expect(page.locator('.key-list[aria-label="The XI"] .key-row[data-rank="5"]')).toHaveAttribute('draggable', 'true');
+  await row.click();
+  await expect(fixBox).toHaveValue(q.ranks[4].answer);
+  await fixBox.fill(held);
+  await expect(fix.locator('.will-score')).toHaveText(`${a} have that answer`);
+  await expect(fix.getByRole('button', { name: 'Save fix' })).toBeDisabled();
+  expect(currentOver(state())!.calls[b]!.result).toEqual({ kind: 'rank', rank: 5 });
 });

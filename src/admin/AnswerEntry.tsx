@@ -10,11 +10,13 @@
  * second press, so it can't be hit by accident. Beside the unit in, admin's
  * own count of their time at the crease. On a touch screen the box takes the
  * cursor only when tapped, so a tap or drag from the key keeps the keyboard
- * down (T20); with a mouse it takes it by itself, ready for typing.
+ * down (T20); with a mouse it takes it by itself, ready for typing. An answer
+ * another team holds is never suggested or filled, and typed in full it is
+ * refused in words: one answer, one team (T22).
  */
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { serverNow } from '../client/socket';
-import type { CommandType } from '../shared/game/commands';
+import { rowOf, type CommandType } from '../shared/game/commands';
 import { resultOf } from '../shared/game/reducer';
 import { fold, suggest, WIDE_OPTION, type Suggestion } from '../shared/match';
 import { runsFor } from '../shared/scoring';
@@ -104,9 +106,11 @@ export interface EntryProps {
   tapped?: { rank: number; n: number } | null;
   /** Server time the unit's turn began, for the crease count; none for a fix. */
   since?: number | null;
+  /** Rows other teams hold this over, with the holder (T22). */
+  held?: ReadonlyMap<number, string>;
 }
 
-export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, allowed, tapped = null, since = null }: EntryProps) {
+export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, allowed, tapped = null, since = null, held }: EntryProps) {
   const [text, setText] = useState(fix?.text ?? '');
   /** The picked suggestion; while set, the list is folded away. */
   const [chosen, setChosen] = useState<Suggestion | null>(fix ? forRank(list, fix.rank) : null);
@@ -133,11 +137,14 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
   }, [armed]);
 
   const q = fold(text);
-  const options = chosen ? [] : suggest(text, list);
+  const options = chosen ? [] : suggest(text, list).filter((s) => s.kind === 'wide' || !held?.has(s.rank));
+  // Typed in full, another team's answer: refused, with nothing picked in its place (T22).
+  const row = chosen ? null : rowOf({ text, rank: null }, list);
+  const holder = row === null ? undefined : held?.get(row);
   const exact = [...list.ranks, ...list.nearMisses].some((e) => [e.answer, ...e.aliases].some((name) => fold(name) === q));
   // Nothing is chosen by itself from an empty box or one letter, unless it matches exactly.
   const at = highlight ?? (q.length >= PICK_FROM || (q !== '' && exact) ? 0 : null);
-  const selected = chosen ?? (at === null ? null : options[Math.min(at, options.length - 1)]!);
+  const selected = chosen ?? (at === null || holder ? null : options[Math.min(at, options.length - 1)]!);
   const command: CommandType = fix ? 'fixLock' : 'lockAnswer';
   const canLock = selected !== null && text.trim() !== '' && allowed.includes(command);
   const out = signed(runsFor({ result: { kind: 'timedOut' }, drs: false }, { powerplay }));
@@ -156,7 +163,7 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
   /** A row from the key, dragged or tapped: its answer and rank. */
   const fillRank = (rank: number) => {
     const s = forRank(list, rank);
-    if (s.kind === 'wide') return;
+    if (s.kind === 'wide' || held?.has(rank)) return;
     setText(s.answer);
     setChosen(s);
     setHighlight(null);
@@ -269,7 +276,7 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
           </span>
         ) : null}
         <span class="will-score" title="Only you see this">
-          {text.trim() && selected ? worth(selected, drsAllowed === true && drs, powerplay) : ''}
+          {holder ? `${holder} have that answer` : text.trim() && selected ? worth(selected, drsAllowed === true && drs, powerplay) : ''}
         </span>
       </div>
       <div class="entry-actions">

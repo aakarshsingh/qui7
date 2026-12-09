@@ -142,11 +142,14 @@ describe('the game feed', () => {
     const d = new Driver();
     d.onStep = checkFeed;
     d.setup(['GULLIES', 'YORKERS']);
-    for (let i = 0; i < 4; i++) d.over({ GULLIES: 3, YORKERS: 3 });
+    // Level without sharing an answer (T22): ranks 1 and 2 swap; 10 and 11 both cost 3 in the ×2 over.
+    for (let i = 0; i < 4; i++) d.over(i % 2 ? { GULLIES: 2, YORKERS: 1 } : { GULLIES: 1, YORKERS: 2 });
     d.send({ type: 'teaToss' }).send({ type: 'pickPowerplay', over: 5 }).send({ type: 'confirmPowerplay' });
-    for (let i = 0; i < 3; i++) d.over({ GULLIES: 3, YORKERS: 3 });
+    d.over({ GULLIES: 10, YORKERS: 11 });
+    d.over({ GULLIES: 1, YORKERS: 2 });
+    d.over({ GULLIES: 2, YORKERS: 1 });
     d.send({ type: 'startSuperBall' });
-    for (const unit of d.state.superBall!.order) d.send({ type: 'lockAnswer', unit, text: 'a guess', rank: 4, drs: false });
+    d.state.superBall!.order.forEach((unit, i) => d.send({ type: 'lockAnswer', unit, text: 'a guess', rank: 4 + i, drs: false }));
     expect(JSON.stringify(gameView(d.state))).not.toContain(quoted(set.superBall!.ranks[3]!.answer));
     d.send({ type: 'revealSuperBall' });
     expect(JSON.stringify(gameView(d.state))).toContain(quoted(set.superBall!.ranks[3]!.answer));
@@ -188,9 +191,12 @@ describe('the game feed', () => {
   it('puts the Super Ball winner first on the final, alone on 1', () => {
     const d = new Driver();
     d.setup(['GULLIES', 'YORKERS']);
-    for (let i = 0; i < 4; i++) d.over({ GULLIES: 3, YORKERS: 3 });
+    // Level without sharing an answer (T22): ranks 1 and 2 swap; 10 and 11 both cost 3 in the ×2 over.
+    for (let i = 0; i < 4; i++) d.over(i % 2 ? { GULLIES: 2, YORKERS: 1 } : { GULLIES: 1, YORKERS: 2 });
     d.send({ type: 'teaToss' }).send({ type: 'pickPowerplay', over: 5 }).send({ type: 'confirmPowerplay' });
-    for (let i = 0; i < 3; i++) d.over({ GULLIES: 3, YORKERS: 3 });
+    d.over({ GULLIES: 10, YORKERS: 11 });
+    d.over({ GULLIES: 1, YORKERS: 2 });
+    d.over({ GULLIES: 2, YORKERS: 1 });
     d.send({ type: 'startSuperBall' });
     // YORKERS, second in the roster, call the higher rank and win.
     for (const unit of d.state.superBall!.order) {

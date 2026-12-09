@@ -81,13 +81,15 @@ describe('the session', () => {
     expect(s.command({ type: 'timeoutPause', seq: seq - 3 }, 'admin')).toMatchObject({ ok: false, reason: 'stale press' });
   });
 
-  /** An over whose units all called rank 1: the card arrives lit, and the batches are 1 · 2–7 · 8–11. */
+  /** An over where the first unit calls rank 1 and the rest are Timed out (one answer, one team, T22): the card arrives lit, and the batches are 1 · 2–7 · 8–11. */
   const toCard = (t: { now: number }) => {
     const s = session(() => t.now);
     toOver(s);
     send(s, { type: 'timeoutEnd' });
     t.now += 5_000;
-    for (const unit of currentOver(s.state)!.order) send(s, { type: 'lockAnswer', unit, text: 'Gappur', rank: 1, drs: false });
+    const [first, ...rest] = currentOver(s.state)!.order;
+    send(s, { type: 'lockAnswer', unit: first!, text: 'Gappur', rank: 1, drs: false });
+    for (const unit of rest) send(s, { type: 'timeOut', unit });
     return s;
   };
 
@@ -222,7 +224,7 @@ describe('the session', () => {
     const t = { now: 1_000 };
     const s = toCard(t);
     expect(s.undo(s.state.seq).ok).toBe(true);
-    expect(s.heldLabel()).toMatch(/^Undo: .+'s answer$/);
+    expect(s.heldLabel()).toMatch(/^Undo: .+ Timed out$/);
     t.now += CARD_BUSY_MS;
     s.tick();
     expect(stageOf(s.state)).toBe('answers');

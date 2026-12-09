@@ -3,8 +3,8 @@
  * figures, aliases, runs on offer (doubled in the Powerplay) and who called
  * each one, then the near misses, which count as Wides (a called one is marked on its
  * row too, matched by its words); below, the calls that match no row. Rows already turned on
- * the game are marked. While an answer entry is open, any row can be dragged,
- * clicked or tapped into it.
+ * the game are marked. While an answer entry is open, any row another team
+ * doesn't hold can be dragged, clicked or tapped into it (T22).
  */
 import type { LockedCall } from '../shared/game/reducer';
 import { resultOf } from '../shared/game/reducer';
@@ -36,14 +36,18 @@ function Row({
   powerplay,
   shown,
   onTap,
+  holder,
 }: {
   entry: ListEntry;
   callers: [string, LockedCall][];
   powerplay: boolean;
   shown: boolean;
   onTap?: (rank: number) => void;
+  /** Another team holds this row: it can't be handed to the entry (T22). */
+  holder?: string;
 }) {
   const near = entry.rank > XI;
+  const take = holder ? undefined : onTap;
   const tail = !near && entry.rank > TOP_ORDER;
   const offer = runsFor({ result: resultOf(entry.rank), drs: false }, { powerplay });
   const cls = ['key-row', near ? 'near' : '', tail ? 'tail' : '', callers.length ? 'called' : '', shown ? 'shown' : '']
@@ -53,10 +57,11 @@ function Row({
     <li
       class={cls}
       data-rank={entry.rank}
-      draggable={onTap !== undefined}
-      title={onTap ? 'Click or drag into the answer box' : undefined}
-      onClick={() => onTap?.(entry.rank)}
+      draggable={take !== undefined}
+      title={take ? 'Click or drag into the answer box' : holder && onTap ? `${holder} have this answer` : undefined}
+      onClick={() => take?.(entry.rank)}
       onDragStart={(e) => {
+        if (!take) return e.preventDefault();
         e.dataTransfer?.setData(RANK_TYPE, String(entry.rank));
         e.dataTransfer?.setData('text/plain', entry.answer);
         if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy';
@@ -95,6 +100,7 @@ export function AnswerKey({
   powerplay,
   revealed,
   onTap,
+  held,
 }: {
   /** The theme and where it sits, e.g. "SAMPLE Geography · Over 3 of 7". */
   title: string;
@@ -105,6 +111,8 @@ export function AnswerKey({
   revealed: number;
   /** A key row clicked or tapped; left out while there is no answer entry to fill. */
   onTap?: (rank: number) => void;
+  /** Rows other teams hold, with the holder: not offered to the entry (T22). */
+  held?: ReadonlyMap<number, string>;
 }) {
   const at = (rank: number) =>
     Object.entries(calls).filter(([, c]) => (c.result.kind === 'rank' ? c.result.rank === rank : false));
@@ -132,13 +140,13 @@ export function AnswerKey({
       </div>
       <ol class="key-list" aria-label="The XI">
         {list.ranks.slice(0, XI).map((entry) => (
-          <Row key={entry.rank} entry={entry} callers={at(entry.rank)} powerplay={powerplay} shown={entry.rank <= revealed} onTap={onTap} />
+          <Row key={entry.rank} entry={entry} callers={at(entry.rank)} powerplay={powerplay} shown={entry.rank <= revealed} onTap={onTap} holder={held?.get(entry.rank)} />
         ))}
       </ol>
       <h3>Near misses: Wides</h3>
       <ol class="key-list" aria-label="Near misses">
         {list.nearMisses.map((entry) => (
-          <Row key={entry.rank} entry={entry} callers={atNear(entry)} powerplay={powerplay} shown={false} onTap={onTap} />
+          <Row key={entry.rank} entry={entry} callers={atNear(entry)} powerplay={powerplay} shown={false} onTap={onTap} holder={held?.get(entry.rank)} />
         ))}
       </ol>
       {rest.length ? (

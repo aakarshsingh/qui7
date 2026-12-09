@@ -10,6 +10,7 @@
  */
 import { useEffect, useState } from 'preact/hooks';
 import { serverNow } from '../../client/socket';
+import { heldRows } from '../../shared/game/commands';
 import { callsOf, hasWides, TIMEOUT_MS, type LockedCall } from '../../shared/game/reducer';
 import { batches, batchLabel } from '../../shared/game/scenes';
 import { canCallDrs, runsFor } from '../../shared/scoring';
@@ -188,6 +189,8 @@ export function OverScreen({ view, press }: { view: AdminView; press: Press }) {
   };
 
   const entryOpen = (fixing && fixCall) || (unitIn && (stage === 'answers' || stage === 'superBall'));
+  // One answer, one team (T22): rows the other teams hold, the unit in or being fixed left out.
+  const held = heldRows(calls, list, fixing && fixCall ? fixing.unit : (unitIn ?? undefined));
   const revealing = stage === 'card' && (over!.revealed < XI || (hasWides(over!) && !over!.wides));
 
   return (
@@ -208,6 +211,7 @@ export function OverScreen({ view, press }: { view: AdminView; press: Press }) {
               press={press}
               allowed={view.allowed}
               tapped={tapped}
+              held={held}
               fix={{
                 text: fixCall.text,
                 rank: fixCall.result.kind === 'rank' ? fixCall.result.rank : null,
@@ -225,6 +229,7 @@ export function OverScreen({ view, press }: { view: AdminView; press: Press }) {
               press={press}
               allowed={view.allowed}
               tapped={tapped}
+              held={held}
               since={view.turnSince}
             />
           ) : null}
@@ -247,6 +252,7 @@ export function OverScreen({ view, press }: { view: AdminView; press: Press }) {
           powerplay={powerplay}
           revealed={sb ? (sb.revealed ? XI : 0) : over!.revealed}
           onTap={entryOpen ? tap : undefined}
+          held={held}
         />
       </div>
       <div class="side">
