@@ -709,6 +709,106 @@ test('the toss on the flap board: the batting order, the winner on top with the 
   await page.close();
 });
 
+test('the covers: a grey tarpaulin rolled out from the left on its roller and back; instant and reduced motion in place; nothing under them readable (16F4)', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const server = await serve((send, state) => {
+    setUp(send);
+    send({ type: 'toss' });
+    playOver(send, state, varied);
+  });
+  const s = server.session;
+  const press = (type: 'coversOn' | 'coversOff') => expect(s.command({ type, seq: s.state.seq }, 'admin').ok).toBe(true);
+  const cover = (page: Page) => page.locator('.rain-cover');
+  /** Every animation on the covers stopped at this point, as a frame. */
+  const frame = (page: Page, ms: number) => page.evaluate((ms) => document.querySelector('.rain-cover')!.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = ms; }), ms);
+  /** How far across the sheet reaches, where its far edge is when laid, and where the roller's leading edge is. */
+  const edges = (page: Page) =>
+    page.evaluate(() => {
+      const t = document.querySelector('.rain-cover .tarp')!;
+      const box = t.getBoundingClientRect();
+      const m = /inset\(\S+ ([\d.]+)(px|%)/.exec(getComputedStyle(t).clipPath);
+      const sheet = m ? (m[2] === '%' ? box.left + box.width * (1 - Number(m[1]) / 100) : box.right - Number(m[1])) : box.right;
+      return { sheet, laid: box.right, roller: document.querySelector('.rain-cover .roller')!.getBoundingClientRect().right };
+    });
+  const page = await openGame(browser, server);
+  await test.step('Bad light: the grass at once, the sheet pulled across it from the left, the roller at its edge, then the words', async () => {
+    press('coversOn');
+    await expect(cover(page)).toHaveAttribute('data-cover', 'badLight');
+    expect(await cover(page).evaluate((c) => c.getAnimations().length), 'the grass is there at once').toBe(0);
+    await expect(page.locator('.rain-cover .cover-sheet, .rain-cover .rope, .rain-cover .eyelet')).toHaveCount(0);
+    await expect(page.locator('.rain-cover .tarp')).toHaveCount(1);
+    for (const ms of [150, 350, 550]) {
+      await frame(page, ms);
+      const e = await edges(page);
+      expect(e.sheet, `${ms}ms: part way across`).toBeGreaterThan(100);
+      expect(e.sheet, `${ms}ms: part way across`).toBeLessThan(e.laid);
+      expect(Math.abs(e.roller - e.sheet), `${ms}ms: the roller rides the sheet's edge`).toBeLessThan(3);
+    }
+    await frame(page, 2_000);
+    const e = await edges(page);
+    expect(e.sheet).toBe(e.laid);
+    expect(Math.abs(e.roller - e.laid), 'on: the roller rests showing at the far side').toBeLessThan(3);
+    expect(await page.locator('.cover-words').evaluate((w) => getComputedStyle(w).opacity)).toBe('1');
+    // Nothing under the covers can be seen: every point of the ground is the covers.
+    const under = await page.evaluate(() => {
+      const out: string[] = [];
+      for (let x = 20; x < 1280; x += 120) for (let y = 80; y < 720; y += 80) if (!document.elementFromPoint(x, y)?.closest('.rain-cover')) out.push(`${x},${y}`);
+      return out;
+    });
+    expect(under).toEqual([]);
+    await page.screenshot({ path: join(SHOTS, 'covers-on.png') });
+  });
+
+  await test.step('Resume play: rolled back the same way, onto the roller', async () => {
+    press('coversOff');
+    // The page takes a leaving cover away after 400ms: catch it, stop it half way and measure, in one go.
+    await page.waitForSelector('.rain-cover.leaving');
+    const { names, e } = await page.evaluate(() => {
+      const c = document.querySelector('.rain-cover')!;
+      const all = c.getAnimations({ subtree: true });
+      all.forEach((a) => { a.pause(); a.currentTime = 190; });
+      const t = c.querySelector('.tarp')!;
+      const box = t.getBoundingClientRect();
+      const m = /inset\(\S+ ([\d.]+)(px|%)/.exec(getComputedStyle(t).clipPath);
+      const sheet = m ? (m[2] === '%' ? box.left + box.width * (1 - Number(m[1]) / 100) : box.right - Number(m[1])) : box.right;
+      return { names: all.map((a) => (a as CSSAnimation).animationName), e: { sheet, roller: document.querySelector('.rain-cover .roller')!.getBoundingClientRect().right } };
+    });
+    expect(names).toEqual(expect.arrayContaining(['covers-back', 'roller-back']));
+    expect(e.sheet, 'half way back').toBeGreaterThan(100);
+    expect(e.sheet, 'half way back').toBeLessThan(1200);
+    expect(Math.abs(e.roller - e.sheet)).toBeLessThan(3);
+    await page.evaluate(() => document.getAnimations().forEach((a) => a.play()));
+    await expect(cover(page)).toHaveCount(0);
+  });
+
+  await test.step('the Third umpire: in place at once, the roller showing; then rolled back', async () => {
+    await page.waitForTimeout(500);
+    expect(s.undo(s.state.seq).ok).toBe(true); // Resume play
+    expect(s.undo(s.state.seq).ok).toBe(true); // Bad light: no covers left once the umpire lifts
+    await expect(cover(page)).toHaveAttribute('data-cover', 'umpire');
+    await expect(cover(page)).toHaveClass(/instant/);
+    expect(await page.locator('.rain-cover').evaluate((c) => c.getAnimations({ subtree: true }).length)).toBe(0);
+    const u = await edges(page);
+    expect(Math.abs(u.roller - u.laid)).toBeLessThan(3);
+    await expect(cover(page)).toHaveCount(0, { timeout: 5_000 });
+  });
+  await page.close();
+
+  await test.step('reduced motion: on and off in place', async () => {
+    const still = await openGame(browser, server);
+    await still.emulateMedia({ reducedMotion: 'reduce' });
+    press('coversOn');
+    await expect(cover(still)).toBeVisible();
+    expect(await still.locator('.rain-cover').evaluate((c) => c.getAnimations({ subtree: true }).length)).toBe(0);
+    const e = await edges(still);
+    expect(e.sheet).toBe(e.laid);
+    expect(Math.abs(e.roller - e.laid), 'the roller at the far side').toBeLessThan(3);
+    press('coversOff');
+    await expect(cover(still)).toHaveCount(0);
+    await still.close();
+  });
+});
+
 test('the Powerplay over is marked ×2 once confirmed: on the board, on its ball in every over, and in a review', async ({ browser }) => {
   const server = await serve((send, state) => toTea(send, state));
   const page = await openGame(browser, server);

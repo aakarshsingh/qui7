@@ -152,6 +152,11 @@ test('the server goes away: Rain stops play on the game, Reconnecting… on admi
   await expect(game.locator('.rain-cover')).toBeVisible({ timeout: 3_500 });
   await expect(game.locator('.rain-cover')).toHaveAttribute('data-cover', 'rain');
   await expect(game.locator('.rain-cover')).toContainText('Rain stops play');
+  // The same tarpaulin as Bad light, on its roller (16F4); this page drew its last view still, so it goes up in place.
+  await expect(game.locator('.rain-cover .tarp')).toHaveCount(1);
+  await expect(game.locator('.rain-cover .roller')).toHaveCount(1);
+  await game.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
+  expect(await game.locator('.rain-cover').evaluate((c) => Math.abs(c.querySelector('.roller')!.getBoundingClientRect().right - c.querySelector('.tarp')!.getBoundingClientRect().right)), 'the roller rests at the sheet\'s far edge').toBeLessThan(3);
   await game.screenshot({ path: 'test-results/screens/game-rain-stops-play-lost-server.png' });
 
   ({ server } = await serve(data, port));

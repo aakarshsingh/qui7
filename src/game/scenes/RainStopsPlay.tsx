@@ -1,12 +1,13 @@
 /**
  * The covers: one screen over the whole game, in three kinds.
  * - **Bad light**: the host's pause outside the strategic timeout. The covers
- *   are drawn across the ground, then the words.
+ *   are rolled out across the ground, then the words.
  * - **Third umpire**: the page puts it up by itself for any undo, so the
  *   change happens under it and no revealed row ever un-flips in view.
  * - **Rain stops play**: the page lost the server; it comes off
  *   when the link is back.
- * `leaving` fades it away; `instant` puts it up at once.
+ * The same tarpaulin for all three. `leaving` rolls it back onto its roller;
+ * `instant` puts it in place at once.
  */
 import { BadLightIcon } from '../../ui/icons';
 import { Wordmark } from './SetOrder';
@@ -36,20 +37,16 @@ const ReplayIcon = () => (
   </svg>
 );
 
-/** Where the ropes hold the sheet; its edges sag between them. */
-const ROPES = [52, 248, 444, 640, 836, 1032, 1228];
-const sagging = (y: number, sag: number, xs: number[]) => xs.slice(1).map((x, i) => `Q${(x + xs[i]!) / 2} ${y + sag} ${x} ${y}`).join('');
-
-/** A groundsman's sheet roped up over the whole board, so nothing under it shows. */
-const Sheet = () => (
-  <svg class="cover-sheet" viewBox="0 0 1280 656" aria-hidden="true">
-    <path class="rope" d={ROPES.map((x) => `M${x} 0V46`).join('')} />
-    <path class="sheet" d={`M32 30H52${sagging(30, 22, ROPES)}H1248V612H1228${sagging(612, 26, [...ROPES].reverse())}H32Z`} />
-    <path class="seam" d="M248 30V612M1032 30V612" />
-    {ROPES.map((x) => (
-      <circle key={x} class="eyelet" cx={x} cy="46" r="7" />
-    ))}
-  </svg>
+/**
+ * The ground staff's covers (T11): a grey tarpaulin, soft ridges where it lay
+ * rolled, unrolled from the left by its roller until it covers the ground; the
+ * roller rests showing at the far side. Coming off, it rolls back the same way.
+ */
+const Tarp = () => (
+  <>
+    <div class="tarp" aria-hidden="true" />
+    <div class="roller" aria-hidden="true" />
+  </>
 );
 
 export function RainStopsPlay({ kind = 'rain', leaving = false, instant = false }: { kind?: CoverKind; leaving?: boolean; instant?: boolean }) {
@@ -59,7 +56,7 @@ export function RainStopsPlay({ kind = 'rain', leaving = false, instant = false 
       <div class="hd">
         <Wordmark />
       </div>
-      <Sheet />
+      <Tarp />
       <div class="cover-words">
         {kind === 'badLight' ? <BadLightIcon class="rain-icon" /> : kind === 'umpire' ? <ReplayIcon /> : <RainIcon />}
         <span class="rain-title">{title}</span>

@@ -244,21 +244,40 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #171415; }
 .super-ball .answers-panel:not(.scoring) .unit-over { display: none; }
 
 /* ---------------------------------------------------------------- The covers: Bad light, Third umpire, Rain stops play */
-.rain-cover { position: absolute; inset: 0; z-index: 10; background: var(--g-board); animation: cover-on 400ms ease-out both; }
+.rain-cover { position: absolute; inset: 0; z-index: 10; background: linear-gradient(rgb(0 0 0 / .28), rgb(0 0 0 / .28)), repeating-linear-gradient(90deg, #2e6a33 0 96px, #377a3c 96px 192px); }
 .rain-cover > * { position: absolute; }
-.rain-cover.instant { animation: none; }
-.rain-cover.leaving { animation: cover-off 400ms ease-in both; }
+/* The covers (T11), as at a ground in the rain: pale silver sheets with a wet sheen, laid in three overlapping
+   pieces on the mown grass, creased where they were folded; a roll of the same sheet at the leading edge.
+   The grass is there at once; the sheet is pulled across it from the left, the roll riding its edge (the
+   same easing, so they never part), then the words; taken off the same way. No fine texture: Zoom turns it
+   to mush. */
+.tarp {
+  top: 92px; left: 36px; right: 36px; bottom: 28px; border-radius: 3px; box-shadow: 0 6px 16px rgb(0 0 0 / .4);
+  background:
+    linear-gradient(118deg, transparent 0 16%, rgb(255 255 255 / .3) 25%, transparent 35% 56%, rgb(255 255 255 / .2) 65%, transparent 75%),
+    repeating-linear-gradient(101deg, transparent 0 150px, rgb(0 0 0 / .05) 160px, rgb(255 255 255 / .08) 166px, transparent 176px 290px),
+    linear-gradient(transparent 0 148px, rgb(255 255 255 / .55) 148px 150px, rgb(0 0 0 / .2) 150px, transparent 166px 448px, rgb(255 255 255 / .55) 448px 450px, rgb(0 0 0 / .2) 450px, transparent 466px),
+    linear-gradient(#d3d7db, #bcc1c6);
+}
+.roller {
+  top: 84px; bottom: 20px; left: -12px; width: 48px; border-radius: 24px / 12px; /* its right edge on the sheet's: 36px in, 1208px across */
+  background: linear-gradient(90deg, #858b92, #cfd3d7 28%, #f1f3f5 44%, #c3c8cd 64%, #767c83);
+  box-shadow: -10px 0 18px rgb(0 0 0 / .25), 4px 0 8px rgb(0 0 0 / .35);
+  transform: translateX(1208px);
+}
+@keyframes covers-across { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes roller-across { from { transform: translateX(0); } to { transform: translateX(1208px); } }
+@keyframes covers-back { from { clip-path: inset(0); } to { clip-path: inset(0 100% 0 0); } }
+@keyframes roller-back { from { transform: translateX(1208px); } to { transform: translateX(0); } }
 @keyframes cover-on { from { opacity: 0; } to { opacity: 1; } }
 @keyframes cover-off { from { opacity: 1; } to { opacity: 0; } }
-/* Bad light: the covers are drawn across the ground from the left, then the words settle in. */
-.rain-cover[data-cover="badLight"]:not(.instant):not(.leaving) { animation: covers-across 700ms cubic-bezier(.3, .7, .2, 1) both; }
-.rain-cover[data-cover="badLight"]:not(.instant):not(.leaving) > .cover-words { animation: cover-on 300ms 550ms ease-out both; }
-@keyframes covers-across { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-.cover-sheet { top: 64px; left: 0; width: 1280px; height: 656px; }
-.cover-sheet .sheet { fill: var(--g-steel); }
-.cover-sheet .seam { fill: none; stroke: var(--g-slat); stroke-width: 3; }
-.cover-sheet .rope { fill: none; stroke: var(--g-white); stroke-width: 4; }
-.cover-sheet .eyelet { fill: var(--g-board); stroke: var(--g-white); stroke-width: 3; }
+.rain-cover:not(.instant):not(.leaving) > .tarp { animation: covers-across 700ms cubic-bezier(.3, .7, .2, 1) both; }
+.rain-cover:not(.instant):not(.leaving) > .roller { animation: roller-across 700ms cubic-bezier(.3, .7, .2, 1) both; }
+.rain-cover:not(.instant):not(.leaving) > .cover-words { animation: cover-on 300ms 550ms ease-out both; }
+/* off within the page's 400ms for the covers (main.tsx), eased at both ends so it rolls rather than whips */
+.rain-cover.leaving > .tarp { animation: covers-back 380ms cubic-bezier(.45, 0, .55, 1) both; }
+.rain-cover.leaving > .roller { animation: roller-back 380ms cubic-bezier(.45, 0, .55, 1) both; }
+.rain-cover.leaving > .cover-words { animation: cover-off 150ms ease-in both; }
 .cover-words { top: 130px; bottom: 60px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: var(--g-ink); }
 .rain-icon { font-size: 80px; }
 .rain-title { font: 400 80px/1 var(--board-font); letter-spacing: .02em; text-transform: uppercase; }
@@ -266,7 +285,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #171415; }
 
 @media (prefers-reduced-motion: reduce) {
   .arrive { animation: none; }
-  .flap-shutter.down, .pp-slot.pick.turn .flip, .chip.chip-in, .icon.jersey.pop, .rain-cover, .rain-cover.leaving, .rain-cover[data-cover], .rain-cover[data-cover] > * { animation: none !important; }
+  .flap-shutter.down, .pp-slot.pick.turn .flip, .chip.chip-in, .icon.jersey.pop, .rain-cover, .rain-cover.leaving, .rain-cover > * { animation: none !important; }
 }
 </style>
 </head>
