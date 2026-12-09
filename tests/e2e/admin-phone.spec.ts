@@ -276,8 +276,13 @@ test('an over on a phone: the turn first, tap to fill, Go locks, each stage fits
     });
   expect(await splitWords(), 'words split or spilling in Next').toEqual([]);
 
+  // T20: on a touch screen the box waits for a tap, so the keyboard stays down: not on opening, not after a tap on the key.
+  await expect(box).not.toBeFocused();
   await page.locator('.key-row[data-rank="3"]').tap();
   await expect(box).toHaveValue(third);
+  await expect(box).not.toBeFocused();
+  await box.tap();
+  await expect(box).toBeFocused();
   // Picked: the list folds away and the note says the rank.
   await expect(page.getByRole('option')).toHaveCount(0);
   await expect(page.locator('.entry .will-score')).toContainText('Rank 3');

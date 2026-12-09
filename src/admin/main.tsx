@@ -5,7 +5,7 @@
  * game data. The control bar is always on top; below it, the screen for the
  * scene: roster and Test setup while setting up; the over (and the Super
  * Ball); Tea; the result; a plain card with Next's step otherwise, plus
- * Playing conditions on the order of play.
+ * Playing conditions on the order of play, and a way back from any slide.
  *
  * Presses carry the state number they were made from. Next waits for the
  * server's answer before it can be pressed again, so a double click sends
@@ -230,6 +230,14 @@ function Screen({ v }: { v: AdminView }) {
               Show Playing conditions
             </button>
             <span class="sub">The rules card, on the game window.</span>
+          </div>
+        ) : null}
+        {/* Shown by mistake, or enough said: back from any slide in one press (T21); on the last, Next does it. */}
+        {v.scene === 'conditions' && v.allowed.includes('nextSlide') ? (
+          <div class="row">
+            <button class="secondary" disabled={!v.allowed.includes('hideConditions')} onClick={() => press({ type: 'hideConditions' })}>
+              Back to the order of play
+            </button>
           </div>
         ) : null}
         <ReviewRow view={v} press={press} />

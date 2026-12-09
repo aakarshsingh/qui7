@@ -8,7 +8,9 @@
  * a private note says what the call will score. Enter (the phone keyboard's
  * Go) locks it; nothing reaches the game before then. Timed out (−2) needs a
  * second press, so it can't be hit by accident. Beside the unit in, admin's
- * own count of their time at the crease.
+ * own count of their time at the crease. On a touch screen the box takes the
+ * cursor only when tapped, so a tap or drag from the key keeps the keyboard
+ * down (T20); with a mouse it takes it by itself, ready for typing.
  */
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { serverNow } from '../client/socket';
@@ -119,7 +121,11 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
   const listId = useId();
   const optionId = (s: Suggestion) => `${listId}-${s.kind === 'wide' ? 'wide' : s.rank}`;
 
-  useEffect(() => box.current?.focus(), []);
+  /** Ready for typing, but never on a touch screen, where it would bring the keyboard up (T20). */
+  const ready = () => {
+    if (!TOUCH) box.current?.focus();
+  };
+  useEffect(ready, []);
   useEffect(() => {
     if (!armed) return;
     const t = setTimeout(() => setArmed(false), ARM_MS);
@@ -145,7 +151,7 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
     setChosen(s);
     setHighlight(null);
     if (s.kind !== 'wide') setText(s.answer);
-    box.current?.focus();
+    ready();
   };
   /** A row from the key, dragged or tapped: its answer and rank. */
   const fillRank = (rank: number) => {
@@ -154,7 +160,7 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
     setText(s.answer);
     setChosen(s);
     setHighlight(null);
-    box.current?.focus();
+    ready();
   };
   useEffect(() => {
     if (!tapped || tapped.n === seenTap.current) return;
@@ -173,7 +179,7 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
   };
   const clear = () => {
     type('');
-    box.current?.focus();
+    ready();
   };
 
   return (

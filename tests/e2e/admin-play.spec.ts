@@ -693,6 +693,21 @@ test('Playing conditions: Next steps through the slides and back; Undo steps bac
   await expect(game.locator('[data-scene="board"]')).toBeVisible();
 });
 
+test('Playing conditions shown by mistake: one press from any slide goes back to the order of play (T21)', async ({ page, context }) => {
+  const { server, state } = await serve((send) => setUp(send, TWO));
+  const game = await context.newPage();
+  await game.goto(`${server.url}/game/`);
+  await openAdmin(page, server.url);
+  await page.getByRole('button', { name: 'Show Playing conditions' }).click();
+  await expect.poll(() => state().scene).toBe('conditions');
+  await page.locator('.control-bar .next').click();
+  await expect.poll(() => state().slide).toBe(2);
+  await page.locator('.admin-main').getByRole('button', { name: 'Back to the order of play' }).click();
+  await expect.poll(() => state().scene).toBe('board');
+  await expect(game.locator('[data-scene="board"]')).toBeVisible();
+  await expect(page.locator('.control-bar .next')).toHaveText('Start over 1');
+});
+
 /** The game shows over `n` on review: its card as it ended. */
 async function checkReview(game: Page, state: () => GameState, n: number) {
   const card = game.locator(`[data-scene="review"][data-over="${n}"]`);
