@@ -1,0 +1,199 @@
+/*
+ * Motion in the old manual scoreboard's spirit: plates hang, flaps tick,
+ * counters roll, bulbs warm, plates flip. No glow, bounce or sparkle; the one
+ * exception, at the host's request, is a single flash when the timeout ends.
+ * Durations are set inline from src/shared/motion.ts; the values here are
+ * fallbacks only.
+ */
+
+/* In a layer, so each page's own head styles win, whatever order the files load in.
+   The whole file is inside it; left unindented. */
+@layer base {
+
+/* A hung plate: dropped onto its hook, a small swing, then still. Swings from the top. */
+@keyframes hang {
+  0% {
+    opacity: 0;
+    transform: translateY(-28px) rotate(-3deg);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(0) rotate(1.6deg);
+  }
+  70% {
+    transform: rotate(-0.8deg);
+  }
+  88% {
+    transform: rotate(0.3deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+.hang {
+  transform-origin: 50% 0;
+  animation: hang var(--dur, 700ms) cubic-bezier(0.25, 0.6, 0.35, 1) both;
+  animation-delay: var(--delay, 0ms);
+}
+
+/* A tin swapped for another: the old one drops off its peg, then the new one drops on,
+   swings and is still by about 780ms. Tins stay solid: they appear and go at a stroke,
+   never fading. The countdown's small tins set smaller values (game.css). */
+@keyframes tin-off {
+  0% {
+    opacity: 1;
+  }
+  30% {
+    transform: translateY(calc(-1 * var(--lift, 7px)));
+  }
+  99.9% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(var(--fall, 54px)) rotate(var(--tilt, 9deg));
+    opacity: 0;
+  }
+}
+.tin.off {
+  animation: tin-off var(--off-ms, 220ms) ease-in both;
+}
+@keyframes tin-on {
+  0% {
+    transform: translateY(var(--from, -26px));
+    opacity: 0;
+  }
+  0.1% {
+    opacity: 1;
+  }
+  28% {
+    transform: none;
+  }
+  46% {
+    transform: rotate(var(--swing, 5deg));
+  }
+  66% {
+    transform: rotate(calc(-0.6 * var(--swing, 5deg)));
+  }
+  84% {
+    transform: rotate(calc(0.24 * var(--swing, 5deg)));
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+.tin.swing {
+  animation: tin-on var(--on-ms, 620ms) var(--on-delay, 160ms) ease-out both;
+}
+
+/* A bulb warming up: from cold filament to full white, a touch uneven, no halo. */
+@keyframes warm {
+  0% {
+    filter: brightness(0.25) saturate(0.6);
+  }
+  35% {
+    filter: brightness(0.55) saturate(0.8);
+  }
+  50% {
+    filter: brightness(0.48) saturate(0.8);
+  }
+  100% {
+    filter: none;
+  }
+}
+.warm {
+  animation: warm var(--dur, 900ms) ease-in both;
+  animation-delay: var(--delay, 0ms);
+}
+
+/* A hit plate turning yellow. */
+@keyframes to-gold {
+  from {
+    filter: brightness(0.6);
+  }
+  to {
+    filter: none;
+  }
+}
+.to-gold {
+  animation: to-gold var(--dur, 450ms) ease-out both;
+}
+
+/* Powerplay plates flip on their horizontal axis, one after another. */
+.flip-inner {
+  transition: transform var(--dur, 700ms) cubic-bezier(0.3, 0.1, 0.3, 1);
+  transition-delay: var(--delay, 0ms);
+}
+
+/* The picked Powerplay plate turns over to its yellow side. */
+@keyframes pp-turn {
+  0% {
+    transform: perspective(700px) rotateX(0);
+  }
+  45% {
+    transform: perspective(700px) rotateX(80deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+.pp-slot.pick .flip {
+  animation: pp-turn 360ms ease-in-out;
+}
+
+/* Time's up: the screen flashes once, quickly up and slowly away. */
+@keyframes flash {
+  0% {
+    opacity: 0;
+  }
+  22% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.flash.on {
+  animation: flash var(--dur, 800ms) ease-out both;
+}
+
+/* A split-flap cell settling with a short tick. */
+@keyframes tick {
+  0% {
+    transform: scaleY(0.82);
+  }
+  100% {
+    transform: none;
+  }
+}
+.flap .cell.ticking {
+  animation: tick var(--dur, 70ms) linear;
+}
+
+/* Counter strips roll between digits. */
+.counter .strip {
+  transition: transform var(--dur, 55ms) linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tin.off {
+    display: none;
+  }
+  .tin.swing,
+  .hang,
+  .warm,
+  .to-gold,
+  .flap .cell.ticking,
+  .pp-slot.pick .flip,
+  .flash.on {
+    animation: none;
+  }
+  .flip-inner,
+  .counter .strip,
+  .pp-slot,
+  .timeout-fill {
+    transition: none;
+  }
+}
+
+}

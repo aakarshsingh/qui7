@@ -1,0 +1,500 @@
+/* The game window: laid out for 16:9 at 1920×1080, readable in a 1280×720 Zoom share. */
+
+/* In a layer, so each page's own head styles win, whatever order the files load in.
+   The whole file is inside it; left unindented. */
+@layer base {
+
+.game {
+  --field: var(--g-board);
+  --field2: var(--g-board);
+  --panel: var(--g-board);
+  --line: var(--g-back);
+  --plate: var(--g-claret);
+  --plate-edge: transparent;
+  --done: var(--g-done);
+  --cream: var(--g-white);
+  --cream-dim: var(--g-dim);
+  --cream-faint: var(--g-dim);
+  --ink: var(--g-ink);
+  --gold: var(--g-yellow);
+  --gold-light: var(--g-yellow);
+  --gold-deep: var(--g-yellow);
+  --gold-edge: var(--g-yellow);
+  --gold-dim: var(--g-steel);
+  --red: var(--g-red);
+  --tail-ink: var(--g-minus);
+  --ribbon: repeating-linear-gradient(90deg, var(--g-red) 0 14px, var(--g-yellow) 14px 28px);
+  --plate-font: var(--board-font);
+  --jersey-edge: var(--g-white);
+  color: var(--g-white);
+  font-family: var(--text-font);
+  font-synthesis: none; /* Francois One has one weight: never a smeared bold */
+  background: var(--g-board);
+}
+
+/* the red-and-yellow stripe: across (the timeout, the Tea line), or down (between This over and Total) */
+.ribbon {
+  height: 3px;
+  border: 0;
+  margin: 0;
+  background: var(--ribbon);
+}
+
+.stripe {
+  width: 4px;
+  background: repeating-linear-gradient(180deg, var(--g-red) 0 14px, var(--g-yellow) 14px 28px);
+}
+
+/* ---------------------------------------------------------------- plates */
+
+/* A board: flat claret with white paint. */
+.plate {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 48px;
+  padding: 0 14px;
+  font-family: var(--board-font);
+  font-size: var(--t-row);
+  letter-spacing: 0.02em;
+  color: var(--g-white);
+  background: var(--g-claret);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* a row not turned yet: the empty slot's back */
+.plate.back,
+.plate.lamp.plain {
+  background: var(--g-back);
+}
+.plate.done {
+  background: var(--g-done);
+  color: var(--g-done-ink);
+}
+/* live now: edged in white */
+.plate.now {
+  box-shadow: inset 0 0 0 3px var(--g-lamp);
+}
+.plate.locked {
+  color: var(--g-dim);
+  background: var(--g-back);
+}
+/* a call in the tail */
+.plate.lit {
+  background: var(--g-tail-hit);
+  color: var(--g-tail-ink);
+}
+/* a lamp: white, so a lamp turning yellow reads as a hit */
+.plate.lamp.lit {
+  background: var(--g-lamp);
+  color: var(--g-ink);
+}
+/* a hit: runs won */
+.plate.hit {
+  --jersey-edge: var(--g-ink);
+  background: var(--g-yellow);
+  color: var(--g-ink);
+}
+/* who called a row; on a tail hit, on a dark label so the name carries */
+.caller {
+  flex: none;
+  font-size: var(--t-call);
+}
+.plate.lit .caller {
+  padding: 2px 8px;
+  color: var(--g-white);
+  background: var(--g-tail-ink);
+}
+
+/* ---------------------------------------------------------------- tins and shutters */
+
+/* Figures hung from a steel rail, three pegs to a total. The size is a total's on the card. */
+.tins {
+  box-sizing: border-box;
+  display: inline-flex;
+  gap: 4px;
+  width: 124px;
+  height: 112px;
+  padding-top: 6px;
+  border-top: 4px solid var(--g-steel);
+  font: 400 var(--t-tin) / 1 var(--board-font);
+}
+.peg {
+  position: relative;
+  flex: 1;
+}
+/* the peg stands in front of its tin */
+.peg::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: -6px;
+  left: 50%;
+  width: 4px;
+  height: 10px;
+  margin-left: -2px;
+  background: var(--g-steel);
+}
+.tin {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  transform-origin: 50% 0;
+  color: var(--g-tin-ink);
+  background: var(--g-tin);
+}
+.tin.yellow {
+  color: var(--g-ink);
+  background: var(--g-yellow);
+}
+.tin.claret {
+  color: var(--g-white);
+  background: var(--g-claret);
+}
+/* 5, 6 and 7 at Tea: each hangs from two pegs */
+.tins.big {
+  gap: 24px;
+  width: 700px;
+  height: 382px;
+  padding: 16px 2px 0;
+  border-width: 6px;
+  font-size: var(--t-big);
+}
+.tins.big .peg::before,
+.tins.big .peg::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: -16px;
+  left: 30px;
+  width: 6px;
+  height: 26px;
+  margin: 0;
+  background: var(--g-steel);
+}
+.tins.big .peg::after {
+  left: auto;
+  right: 30px;
+}
+/* the pick's word at the foot of its tin; the number makes room */
+.tins.big .tin:has(small) {
+  padding-bottom: 34px;
+}
+.tins.big small {
+  position: absolute;
+  bottom: 14px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: var(--t-over);
+}
+/* the 77's countdown: two small tins at the end of the line, with a smaller swap */
+.tins.count {
+  --off-ms: 160ms;
+  --fall: 26px;
+  --tilt: 7deg;
+  --lift: 0px;
+  --on-ms: 420ms;
+  --on-delay: 80ms;
+  --from: -14px;
+  --swing: 3deg;
+  gap: 3px;
+  width: 57px;
+  height: 49px;
+  padding-top: 4px;
+  border-width: 3px;
+  font-size: 32px;
+}
+/* centred by its line, which the question's fading copy keeps (morph.ts) */
+.tins.count .tin {
+  display: block;
+  text-align: center;
+  line-height: 42px;
+}
+.tins.count .peg::after {
+  top: -4px;
+  left: 12px;
+  width: 3px;
+  height: 7px;
+  margin: 0;
+}
+
+/* A grey roller shutter over a locked over. */
+.shutter {
+  display: block;
+  min-height: 48px;
+  background: repeating-linear-gradient(180deg, var(--g-slat) 0 9px, var(--g-slat2) 9px 12px);
+}
+
+/* flip plate: two faces */
+.flip {
+  perspective: 900px;
+}
+.flip-inner {
+  position: relative;
+  transform-style: preserve-3d;
+}
+.flip-inner > .face {
+  backface-visibility: hidden;
+}
+.flip-inner > .face.back {
+  position: absolute;
+  inset: 0;
+  transform: rotateX(180deg);
+}
+.flip-inner.flipped {
+  transform: rotateX(180deg);
+}
+
+/* ---------------------------------------------------------------- split-flap */
+
+.flap {
+  display: inline-flex;
+  gap: 3px;
+  font-family: var(--plate-font);
+  font-weight: 700;
+}
+.flap .cell {
+  display: inline-grid;
+  place-items: center;
+  width: 1.05em;
+  height: 1.45em;
+  background: linear-gradient(var(--g-claret) 49%, var(--g-board) 49% 51%, var(--g-claret) 51%);
+  color: var(--cream);
+}
+.flap .cell.space {
+  background: none;
+}
+.flap .lock {
+  width: 1.1em;
+  height: 1.1em;
+  color: var(--cream-faint);
+}
+
+/* ---------------------------------------------------------------- counter */
+
+.counter {
+  display: inline-flex;
+  font-family: var(--plate-font);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.counter .sign {
+  width: 0.6em;
+  text-align: center;
+}
+.counter .digit {
+  display: inline-block;
+  height: 1em;
+  overflow: hidden;
+}
+.counter .strip {
+  display: flex;
+  flex-direction: column;
+}
+.counter .strip span {
+  height: 1em;
+}
+
+/* ---------------------------------------------------------------- icons */
+
+.icon {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  vertical-align: -0.12em;
+}
+/* the Thala jersey: one size beside a name, edged to suit the board it is on */
+.icon.jersey {
+  width: 34px;
+  height: 34px;
+  vertical-align: -0.3em;
+}
+.icon.jersey .shirt {
+  stroke: var(--jersey-edge);
+}
+.jerseys-x {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  font: 400 var(--t-row) / 1 var(--board-font);
+}
+
+/* ---------------------------------------------------------------- the balls */
+
+/* The order of play as cricket balls, one per over (BallIcon), four before Tea and
+   three after. Played (muted), now (yellow), to come (outlined), locked (dashed).
+   Sized in em, so they scale with the text beside them. */
+.balls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75em;
+  letter-spacing: 0;
+}
+.balls .set {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+}
+.ball {
+  --fill: none;
+  --edge: var(--cream-dim);
+  --seam: var(--cream-dim);
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+}
+.ball .leather {
+  fill: var(--fill);
+  stroke: var(--edge);
+  stroke-width: 1.5;
+}
+.ball .seam {
+  fill: none;
+  stroke: var(--seam);
+  stroke-width: 1.5;
+}
+.ball .stitch {
+  fill: none;
+  stroke: var(--seam);
+  stroke-width: 1.2;
+  stroke-dasharray: 1.1 1;
+}
+.ball.done {
+  --fill: var(--cream-faint);
+  --edge: var(--cream-faint);
+  --seam: var(--g-tin-ink);
+}
+.ball.now {
+  --fill: var(--gold);
+  --edge: var(--gold-light);
+  --seam: var(--g-ink);
+}
+.ball.locked {
+  --edge: var(--cream-faint);
+  --seam: transparent;
+}
+.ball.locked .leather {
+  stroke-dasharray: 2.6 2;
+}
+.balls .tea {
+  font: 700 0.6em var(--plate-font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+/* ---------------------------------------------------------------- the timeout */
+
+/* The 77-second strategic timeout as a line: the stripe, eaten from the
+   right as it runs, a small count at its end. The last 7 seconds turn yellow. */
+.timeout {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.timeout-mark {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  font-size: 22px;
+  color: var(--gold);
+}
+.timeout-bar {
+  flex: 1;
+  height: 6px;
+  background: var(--line);
+  border-radius: 1px;
+}
+.timeout-fill {
+  display: block;
+  height: 100%;
+  background: var(--ribbon);
+  border-radius: 1px;
+  transition: clip-path var(--tick, 1000ms) linear;
+}
+.timeout-n {
+  min-width: 2ch;
+  font: 700 26px/1 var(--plate-font);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--cream-dim);
+}
+.timeout.last .timeout-n {
+  color: var(--gold);
+}
+
+/* Time's up: a short claret wash over the whole screen, then back to the board as the scatter starts. */
+.flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: rgba(147, 32, 63, 0.6);
+}
+
+/* ---------------------------------------------------------------- Powerplay plates */
+
+/* Square plates 5, 6 and 7, face down at Tea: the over number large, a lock under it. */
+.plate.pp {
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  box-sizing: border-box;
+  width: 200px;
+  height: 200px;
+  padding: 0 14px;
+  white-space: normal;
+  text-align: center;
+}
+.pp .pp-n {
+  font-size: 96px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  color: var(--gold);
+}
+.pp .pp-n.small {
+  font-size: 34px;
+}
+.pp .icon {
+  font-size: 30px;
+  color: var(--cream-faint);
+}
+.pp .pp-t {
+  font-size: 20px;
+  line-height: 1.35;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.pp .pp-x {
+  font-size: 15px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  border-top: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  padding: 3px 8px 3px 12px;
+}
+.plate.pp.hit .pp-n,
+.plate.pp.hit .icon {
+  color: var(--ink);
+}
+/* the pick lifts; the other two step back */
+.pp-slot {
+  transition:
+    transform 250ms ease-out,
+    opacity 400ms;
+}
+.pp-slot.pick {
+  transform: scale(1.06);
+}
+.pp-slot.dim {
+  opacity: 0.45;
+}
+
+}

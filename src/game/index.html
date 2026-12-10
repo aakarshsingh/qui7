@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QUI7 FOR A REASON</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+/* The game page's layout, drawn at 1280×720 and scaled to the window. In the head,
+   so the first render (and the morph's first measure) sees the styled page. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: #171415; }
+.stage-fit { position: fixed; inset: 0; }
+.screen { position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px; transform-origin: 50% 50%; overflow: hidden; }
+.scene { position: absolute; inset: 0; }
+.scene > * { position: absolute; }
+.board { box-sizing: border-box; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0 14px; background: var(--g-claret); }
+.k { font: 400 var(--t-label)/1 var(--board-font); letter-spacing: .03em; text-transform: uppercase; color: var(--g-yellow); }
+.still { font: 400 var(--t-row)/1.32 var(--board-font); letter-spacing: .02em; text-transform: uppercase; }
+
+/* the top bar between overs, with the wordmark */
+.hd { top: 0; left: 0; right: 0; height: 64px; box-sizing: border-box; padding: 0 32px; display: flex; align-items: center; justify-content: space-between; background: var(--g-claret); font: 400 var(--t-row) var(--board-font); letter-spacing: .02em; text-transform: uppercase; }
+.wm { font: 400 var(--t-theme)/1.2 var(--board-font); letter-spacing: .02em; white-space: nowrap; }
+.wm i { font-style: normal; color: var(--g-yellow); }
+
+/* before play */
+.holding-card { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; }
+.wm.big { padding: 22px 48px 26px; font-size: 80px; line-height: 1; background: var(--g-claret); }
+.holding-line { font: 400 var(--t-name)/1 var(--board-font); letter-spacing: .03em; text-transform: uppercase; }
+
+/* setting the order of play: the flap board */
+.so-board { top: 88px; left: 0; right: 0; display: grid; justify-content: center; gap: 9px; }
+.flap-row { display: grid; grid-template-columns: 56px auto; align-items: center; }
+.flap-n { font: 400 var(--t-over)/1 var(--board-font); color: var(--g-yellow); }
+/* cells and gaps in even pixels, so the centred board starts on a whole one */
+.flap { gap: 4px; font: 400 var(--t-over)/1 var(--board-font); }
+.flap .cell, .flap .cell.space { width: 42px; height: 66px; background: linear-gradient(var(--g-claret) 32px, var(--g-board) 32px 34px, var(--g-claret) 34px); }
+/* the shutter rolls down over a locked row when the board is set in view */
+@keyframes shut { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+.flap-shutter.down { animation: shut 450ms ease-in backwards; }
+.tea-line { display: flex; align-items: center; gap: 14px; padding-left: 56px; font: 400 var(--t-label)/1 var(--board-font); letter-spacing: .03em; text-transform: uppercase; color: var(--g-yellow); }
+.tea-line::after { content: ""; flex: 1; height: 8px; background: repeating-linear-gradient(90deg, var(--g-red) 0 18px, var(--g-yellow) 18px 36px); }
+.credit { bottom: 26px; left: 0; right: 0; margin: 0; text-align: center; font-size: var(--t-label); color: var(--g-dim); }
+.credit i { font-style: normal; color: var(--g-white); }
+
+/* the order of play */
+.slots { top: 88px; left: 32px; width: 690px; display: grid; gap: 9px; }
+.slot { display: grid; grid-template-columns: 56px 1fr; height: 73px; align-items: center; }
+.slot .n { font: 400 var(--t-over)/1 var(--board-font); color: var(--g-yellow); }
+.slot.done .n { color: var(--g-done-ink); }
+.slot .plate, .slot .shutter { box-sizing: border-box; height: 100%; min-height: 0; }
+.slot .plate { font-size: var(--t-theme); text-transform: uppercase; }
+.slot .s { margin-left: auto; display: flex; align-items: center; gap: 16px; font-size: var(--t-row); }
+.slot .x2 { font-weight: 400; font-size: var(--t-theme); line-height: 1; color: var(--g-yellow); }
+.slot.done .x2 { color: inherit; }
+/* S says what it did, for a moment, bottom right over everything (T13) */
+/* NEXT: a quiet tag on the board, never as loud as the theme (T3) */
+.slot .next-tag { font-size: .8em; opacity: .6; }
+/* the standings share the height left by Still to play */
+.standings { top: 88px; right: 32px; bottom: 28px; width: 500px; display: flex; flex-direction: column; gap: 12px; }
+.srow { flex: 0 1 94px; min-height: 0; display: grid; grid-template-columns: 354px 138px; justify-content: space-between; }
+.srow .tins, .final-row .tins { width: 100%; height: 100%; }
+.nm { min-width: 0; overflow: hidden; white-space: nowrap; font: 400 var(--t-theme)/1.2 var(--board-font); letter-spacing: .02em; }
+.srow .bat { width: 32px; height: 32px; margin-left: auto; color: var(--g-yellow); }
+.still-to-play { flex: none; margin-top: auto; padding-top: 10px; display: grid; }
+.still-to-play .k { margin-bottom: 8px; }
+
+/* the over's top bar, the same in every stage: the theme; Review and the Powerplay; the over and its balls */
+.o-head { top: 0; left: 0; right: 0; height: 64px; box-sizing: border-box; padding: 0 32px; display: flex; align-items: center; gap: 20px; background: var(--g-claret); font-family: var(--board-font); letter-spacing: .02em; text-transform: uppercase; white-space: nowrap; }
+.o-theme { flex: 0 1 auto; min-width: 0; min-height: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; font: 400 var(--t-theme)/1.2 var(--board-font); letter-spacing: .02em; background: none; box-shadow: none; }
+.o-over { flex: none; margin-left: auto; display: flex; align-items: center; gap: 18px; font-size: var(--t-row); }
+.o-over .balls { gap: 16px; }
+.o-over .balls .set { gap: 16px; }
+.o-over .ball { width: 24px; height: 24px; }
+.o-over .balls .tea { font: 400 var(--t-label) var(--board-font); letter-spacing: .03em; }
+.review-tag, .o-pp { flex: none; padding: 2px 8px; border: 2px solid; font-size: var(--t-label); }
+.o-pp { color: var(--g-yellow); }
+/* the question and its small print move as one block, so a long question pushes the small print down */
+.o-text { display: flex; flex-direction: column; font-size: 28px; gap: .2em; }
+.q-text { font-weight: 500; line-height: 1.25; }
+.whole { white-space: nowrap; }
+.q-small { font-size: max(15px, .68em); line-height: 1.25; color: var(--g-dim); font-style: italic; }
+.ball-x { display: inline-flex; align-items: center; gap: 4px; }
+.ball-x2 { font-weight: 400; font-size: var(--t-label); line-height: 1; color: var(--g-yellow); }
+.xi { font: 400 1.04em/1 var(--board-font); letter-spacing: .02em; color: var(--g-yellow); margin-right: .3em; }
+.q-source { color: var(--g-dim); font-size: var(--t-print); }
+
+/* the timeout: the stripe with the seconds on two small tins at its end; the play or bad-light mark hangs out to the left */
+.timeout { gap: 22px; }
+.timeout-mark { margin-left: -44px; }
+.timeout-bar { position: relative; height: 8px; border-radius: 0; }
+.timeout-fill { border-radius: 0; background: repeating-linear-gradient(90deg, var(--g-red) 0 18px, var(--g-yellow) 18px 36px); transition: clip-path var(--tick, 1000ms) linear, opacity 400ms ease, filter 400ms ease; }
+.timeout-n { display: flex; transition: opacity 400ms ease; }
+/* Bad light: the timeout dims and says so over the line; Play lights it back up */
+.timeout-label { position: absolute; left: 0; right: 0; bottom: calc(100% + 10px); text-align: center; font: 400 var(--t-label)/1 var(--board-font); letter-spacing: .04em; text-transform: uppercase; color: var(--g-dim); animation: arrive 400ms ease-out backwards; pointer-events: none; }
+.timeout.bad-light .timeout-fill { opacity: .3; filter: saturate(.4); }
+.timeout.bad-light .timeout-n { opacity: .5; }
+.timeout.bad-light .timeout-mark { color: var(--g-dim); }
+@media (prefers-reduced-motion: reduce) {
+  .timeout-fill, .timeout-n { transition: none; }
+  .timeout-label { animation: none; }
+}
+
+/* the units: one size in stages 2 and 3, so they only slide. Four rows or five run the height of the card; fewer stop at 112px */
+.answers-panel { --gap: 12px; display: grid; grid-auto-rows: minmax(0, 1fr); gap: var(--gap); width: 532px; height: min(484px, calc(var(--n) * 124px - 12px)); }
+.answers-panel:has(> .unit:nth-of-type(6)) { --gap: 11px; } /* five teams: the head, then whole pixels */
+.units-head { position: absolute; left: 0; right: 0; top: -24px; height: 17px; font: 400 var(--t-label)/1 var(--board-font); letter-spacing: .03em; text-transform: uppercase; color: var(--g-yellow); }
+.units-head span { position: absolute; text-align: center; white-space: nowrap; }
+.k-over { left: 288px; width: 100px; }
+.k-total { right: 0; width: 124px; }
+/* between This over and Total */
+.answers-panel > .stripe { position: absolute; z-index: 1; left: 388px; top: -28px; bottom: 0; }
+.unit { display: grid; grid-template-columns: 268px 72px 124px; justify-content: space-between; min-height: 0; background: var(--g-board); font-size: var(--t-name); }
+.unit-board { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; min-height: 0; padding: 0 14px; background: var(--g-claret); }
+.unit-name { overflow: hidden; white-space: nowrap; font: 400 1em/1.15 var(--board-font); letter-spacing: .02em; color: var(--g-white); }
+.unit-line { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.unit-line .bat { width: 28px; height: 28px; color: var(--g-yellow); }
+.unit-said { flex: 1; min-width: 0; max-height: 46px; overflow: hidden; font: italic var(--t-call)/1.3 var(--text-font); color: var(--g-white); }
+.unit.timed .unit-said { font: 400 var(--t-label) var(--board-font); letter-spacing: .03em; text-transform: uppercase; color: var(--g-dim); }
+.drs { flex: none; padding: 1px 6px; border: 2px solid; font: 400 16px/1.2 var(--board-font); letter-spacing: .02em; }
+/* painted on the ground, never a tin */
+.unit-over { display: grid; place-items: center; }
+.chip { display: grid; justify-items: center; font: 400 var(--t-over)/1 var(--board-font); color: var(--g-white); }
+.chip.up { color: var(--g-yellow); }
+.chip.down { color: var(--g-minus); }
+.chip-cost { font-size: var(--t-row); color: var(--g-minus); text-decoration: none; position: relative; display: inline-block; }
+/* struck with a slant: a flat line through a minus reads as another minus (T4) */
+.chip-cost::after { content: ''; position: absolute; left: -.12em; right: -.12em; top: 50%; height: max(2px, .09em); margin-top: -.045em; background: currentColor; transform: rotate(-22deg); }
+.unit .tins { height: 100%; }
+
+/* the scorecard: 11 rows and the Wides line; the tail stands a little apart */
+.scorecard { width: 680px; }
+.sc-k { position: absolute; left: 610px; top: -24px; font: 400 var(--t-label)/1 var(--board-font); letter-spacing: .03em; text-transform: uppercase; color: var(--g-yellow); }
+.sc-row, .sc-wides { display: grid; grid-template-columns: 40px 560px 1fr; height: 36px; margin-bottom: 4px; align-items: center; font: 400 24px/1 var(--board-font); letter-spacing: .02em; }
+.sc-row[data-rank="8"] { margin-top: 12px; }
+.sc-wides { margin-bottom: 0; }
+.sc-rank { color: var(--g-yellow); }
+.sc-runs { padding-left: 10px; white-space: nowrap; }
+.sc-row.tail .sc-rank, .sc-runs.down { color: var(--g-minus); }
+.sc-row .plate, .sc-wides .plate { box-sizing: border-box; min-height: 0; height: 36px; }
+.sc-called { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; overflow: hidden; line-height: 1.3; }
+.sc-answer { flex: none; }
+.sc-figure { flex: none; margin-left: auto; }
+.sc-figure small { font-size: 18px; }
+.sc-wides-k { font-size: 19px; text-transform: uppercase; }
+/* lamped: dark words on the white */
+.sc-wides .plate.lit, .sc-wides .lit .sc-wides-k { color: var(--g-ink); }
+.sc-wides-list { flex: 1; min-width: 0; max-height: 34px; overflow: hidden; font-size: var(--t-label); line-height: 1.1; white-space: normal; }
+.sc-wide { display: inline-block; }
+.sc-wide i { font: italic 1.15em/1 var(--text-font); letter-spacing: 0; }
+/* the team behind a lone Wide's words: apart, smaller, fainter (T9); a dot between several (T8) */
+.sc-wide-by { font-size: .8em; opacity: .7; margin-left: .25em; }
+.sc-wide-sep { opacity: .7; }
+
+/* stage 1: the question holds centre stage, the timeout line under it. Past this height it is set smaller (Over.tsx) */
+.question .o-text { top: 196px; left: 150px; right: 150px; max-height: 460px; text-align: center; font-size: 52px; gap: 20px; }
+.question .q-small { font-size: max(20px, .48em); }
+.question .timeout { width: 840px; align-self: center; margin-top: 65px; }
+.question .q-source { bottom: 9px; left: 0; right: 0; width: fit-content; margin: 0 auto; }
+
+/* stages 2 and 3 share the question and the foot: they settle once, in stage 2.
+   Boxes hug their text (no right edge), so a piece's centre is its text's centre.
+   The question must end above the board's labels: past this height it is set smaller (Over.tsx). */
+.answers .o-text, .card .o-text { top: 79px; left: 32px; max-width: 1216px; max-height: 80px; }
+.answers .q-source, .card .q-source { bottom: 9px; left: 32px; }
+
+/* stage 2: the units hang in, in a column at the centre: the name boards alone, no totals in batting order (T7) */
+.answers .answers-panel { top: 190px; left: 506px; }
+/* This over, the stripe, the tins and Total arrive as the rows settle into the card */
+@keyframes arrive { from { opacity: 0; } }
+.arrive { animation: arrive 300ms calc(var(--morph) - 150ms) ease-out backwards; }
+
+/* stage 3: the rows slide right and become the scoreboard; the scorecard drops in on the left */
+.card .answers-panel { top: 190px; right: 32px; }
+.card .scorecard { top: 190px; left: 32px; }
+
+/* ---------------------------------------------------------------- the reveal */
+/* this over's runs drop in; a new Thala jersey pops in, small and quick */
+@keyframes chip-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+.chip.chip-in { animation: chip-in 300ms ease-out both; }
+@keyframes pop { 0% { transform: scale(.3); opacity: 0; } 70% { transform: scale(1.12); opacity: 1; } 100% { transform: none; } }
+.icon.jersey.pop { animation: pop 450ms ease-out both; }
+
+/* ---------------------------------------------------------------- Tea: the Powerplay */
+.pp-title { top: 86px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+/* one leader, or the level teams on two lines of boards at most */
+.pp-leaders { display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center; gap: 8px; width: 1216px; height: 98px; max-height: 98px; font: 400 80px/1 var(--board-font); letter-spacing: .02em; }
+.pp-leaders.level { font-size: var(--t-tin); }
+.pp-leader { padding: .1em .42em .125em; white-space: nowrap; }
+.pp-sub { font-size: var(--t-row); line-height: 1.4; color: var(--g-dim); }
+.powerplay .tins.big { top: 250px; left: 290px; }
+/* a tin has the number, its back the theme */
+.pp-slot, .pp-slot.pick { transform: none; }
+.pp-slot .flip, .pp-slot .flip-inner { height: 100%; }
+.powerplay .plate.pp { position: relative; width: 100%; height: 100%; padding: 0 12px; gap: 18px; font-size: var(--t-theme); line-height: 1.15; text-transform: uppercase; }
+.powerplay .plate.pp.face.back { position: absolute; }
+.powerplay .face:not(.back):not(.hit) { color: var(--g-tin-ink); background: var(--g-tin); }
+.powerplay .face.back:not(.hit) { background: var(--g-claret); }
+.powerplay .pp .pp-n { font-size: var(--t-big); font-weight: 400; color: inherit; }
+.powerplay .pp .pp-n.small { font-size: var(--t-tin); color: var(--g-yellow); }
+.powerplay .pp.hit .pp-n.small { color: inherit; }
+.powerplay .pp .pp-t { font-size: inherit; line-height: inherit; letter-spacing: .02em; }
+.powerplay .plate.pp.hit { padding-bottom: 34px; }
+.powerplay .pp small { line-height: 1; }
+/* it turns about its middle, hanging from its pegs */
+.powerplay .flip-inner > .face.back, .powerplay .flip-inner.flipped { transform: rotateY(180deg); }
+/* picked in view: the white tin is swapped for a yellow one */
+.pp-slot.pick .flip { animation: none; }
+.pp-slot.pick.turn .flip { --swing: 2deg; transform-origin: 50% 0; animation: tin-on 620ms ease-out both; }
+.pp-still { bottom: 24px; left: 0; right: 0; display: flex; justify-content: center; align-items: baseline; transition: opacity .5s; }
+.pp-still .k { margin-right: 16px; }
+.pp-still .still:not(:last-child)::after { content: ","; margin-right: .3em; }
+.pp-still.gone { opacity: 0; }
+
+/* ---------------------------------------------------------------- the final */
+/* as tall as its rows, centred under the bar; the rows give way when there are five */
+.final-table { top: 64px; bottom: 0; left: 190px; width: 900px; box-sizing: border-box; padding: 24px 0 28px; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+.with-series .final-table { left: 32px; width: 720px; justify-content: flex-start; }
+.result { flex: none; margin-bottom: 8px; max-height: 80px; font: 400 var(--t-tin)/1.2 var(--board-font); letter-spacing: .02em; text-align: center; text-transform: uppercase; }
+.final-row { flex: 0 1 94px; min-height: 0; display: grid; grid-template-columns: 1fr 164px; gap: 8px; }
+.final-row.winner { flex: 0 0 132px; }
+.final-row.winner .board { --jersey-edge: var(--g-ink); padding: 0 22px; color: var(--g-ink); background: var(--g-yellow); }
+.final-row.winner .nm { font-size: 80px; }
+.final-row.winner .jersey { width: 60px; height: 60px; }
+.final-row.winner .jerseys-x { font-size: var(--t-over); }
+.final-row.winner .tins { font-size: 80px; }
+/* the series: painted on the ground beside it */
+.series-table { top: 88px; right: 32px; bottom: 28px; width: 456px; display: flex; flex-direction: column; font: 400 var(--t-row)/1.15 var(--board-font); letter-spacing: .02em; }
+.series-name { flex: none; overflow: hidden; white-space: nowrap; margin-bottom: 14px; font-size: var(--t-theme); text-transform: uppercase; }
+.series-head, .series-row { display: grid; grid-template-columns: 34px 1fr 64px 52px; align-items: center; }
+.series-head { padding-bottom: 6px; font-size: var(--t-label); line-height: 1; text-transform: uppercase; color: var(--g-yellow); }
+.series-row { flex: 0 1 62px; border-top: 2px solid var(--g-back); }
+.series-row .pos { color: var(--g-yellow); }
+.series-row .who { display: grid; min-width: 0; }
+.series-row .player, .series-row .teams { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.series-row .teams { font-size: var(--t-print); color: var(--g-dim); }
+.series-table .runs, .series-table .won, .series-head span:nth-child(n + 3) { text-align: right; }
+/* a long series: one line a player, smaller as they grow in number */
+.series-table.tight { font-size: clamp(15px, (500px / var(--rows) - 2px) / 1.15, var(--t-call)); }
+.tight .who { grid-template-columns: auto 1fr; align-items: baseline; gap: 10px; }
+
+/* the Super Ball's answers: no runs column yet, the name boards take its room; once revealed, its runs
+   stand under "Super Ball" as an over's do under "This over" (T18) */
+.super-ball .answers-panel:not(.scoring) .unit { grid-template-columns: 396px 124px; }
+.super-ball .answers-panel:not(.scoring) .unit-over { display: none; }
+
+/* ---------------------------------------------------------------- The covers: Bad light, Third umpire, Rain stops play */
+.rain-cover { position: absolute; inset: 0; z-index: 10; background: linear-gradient(rgb(0 0 0 / .28), rgb(0 0 0 / .28)), repeating-linear-gradient(90deg, #2e6a33 0 96px, #377a3c 96px 192px); }
+.rain-cover > * { position: absolute; }
+/* The covers (T11), as at a ground in the rain: pale silver sheets with a wet sheen, laid in three overlapping
+   pieces on the mown grass, creased where they were folded; a roll of the same sheet at the leading edge.
+   The grass is there at once; the sheet is pulled across it from the left, the roll riding its edge (the
+   same easing, so they never part), then the words; taken off the same way. No fine texture: Zoom turns it
+   to mush. */
+.tarp {
+  top: 92px; left: 36px; right: 36px; bottom: 28px; border-radius: 3px; box-shadow: 0 6px 16px rgb(0 0 0 / .4);
+  background:
+    linear-gradient(118deg, transparent 0 16%, rgb(255 255 255 / .3) 25%, transparent 35% 56%, rgb(255 255 255 / .2) 65%, transparent 75%),
+    repeating-linear-gradient(101deg, transparent 0 150px, rgb(0 0 0 / .05) 160px, rgb(255 255 255 / .08) 166px, transparent 176px 290px),
+    linear-gradient(transparent 0 148px, rgb(255 255 255 / .55) 148px 150px, rgb(0 0 0 / .2) 150px, transparent 166px 448px, rgb(255 255 255 / .55) 448px 450px, rgb(0 0 0 / .2) 450px, transparent 466px),
+    linear-gradient(#d3d7db, #bcc1c6);
+}
+.roller {
+  top: 84px; bottom: 20px; left: -12px; width: 48px; border-radius: 24px / 12px; /* its right edge on the sheet's: 36px in, 1208px across */
+  background: linear-gradient(90deg, #858b92, #cfd3d7 28%, #f1f3f5 44%, #c3c8cd 64%, #767c83);
+  box-shadow: -10px 0 18px rgb(0 0 0 / .25), 4px 0 8px rgb(0 0 0 / .35);
+  transform: translateX(1208px);
+}
+@keyframes covers-across { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes roller-across { from { transform: translateX(0); } to { transform: translateX(1208px); } }
+@keyframes covers-back { from { clip-path: inset(0); } to { clip-path: inset(0 100% 0 0); } }
+@keyframes roller-back { from { transform: translateX(1208px); } to { transform: translateX(0); } }
+@keyframes cover-on { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cover-off { from { opacity: 1; } to { opacity: 0; } }
+.rain-cover:not(.instant):not(.leaving) > .tarp { animation: covers-across 700ms cubic-bezier(.3, .7, .2, 1) both; }
+.rain-cover:not(.instant):not(.leaving) > .roller { animation: roller-across 700ms cubic-bezier(.3, .7, .2, 1) both; }
+.rain-cover:not(.instant):not(.leaving) > .cover-words { animation: cover-on 300ms 550ms ease-out both; }
+/* off within the page's 400ms for the covers (main.tsx), eased at both ends so it rolls rather than whips */
+.rain-cover.leaving > .tarp { animation: covers-back 380ms cubic-bezier(.45, 0, .55, 1) both; }
+.rain-cover.leaving > .roller { animation: roller-back 380ms cubic-bezier(.45, 0, .55, 1) both; }
+.rain-cover.leaving > .cover-words { animation: cover-off 150ms ease-in both; }
+.cover-words { top: 130px; bottom: 60px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: var(--g-ink); }
+.rain-icon { font-size: 80px; }
+.rain-title { font: 400 80px/1 var(--board-font); letter-spacing: .02em; text-transform: uppercase; }
+.rain-line { font-size: var(--t-name); }
+
+@media (prefers-reduced-motion: reduce) {
+  .arrive { animation: none; }
+  .flap-shutter.down, .pp-slot.pick.turn .flip, .chip.chip-in, .icon.jersey.pop, .rain-cover, .rain-cover.leaving, .rain-cover > * { animation: none !important; }
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="module" src="./main.tsx"></script>
+</body>
+</html>

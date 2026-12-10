@@ -1,1 +1,127 @@
-# QUI7
+# QUI7 FOR A REASON
+
+The quiz driver for QUI7 FOR A REASON: a small server with two pages.
+
+- **Game** (`/game`) is the window you share on Zoom or Meet: the order of play, the question, the card, the reveal, the runs and the result.
+- **Admin** (`/admin`) is yours alone: the answer key, whose turn it is, and one Next button that always says what it will do. It opens locked, and it works on a phone.
+- **Rules** (`/rules`) explains the game to newcomers in six slides. The same slides appear on the game as Playing conditions.
+
+A night is a **Test** of 7 **overs**, with **Tea** after over 4 and the **Powerplay** picked blind at Tea. Each over asks the teams to **Pick the XI**, and they score **runs** by rank. Ranks 8 to 11 are **the tail**; answers not on the list are **Wides**.
+
+## Setting up (once)
+
+You need Node 24 and Chrome.
+
+```
+npm install
+npm run check        # optional: typecheck and every test, about 7 minutes
+```
+
+## Question sets
+
+Question sets are JSON files. They hold the answers, so they are private and never go into git: `data/` is ignored apart from `data/sample/`, which is plainly marked test data.
+
+1. Put a set in `data/tests/`, for example `data/tests/test-1.json`.
+2. Check it: `npm run validate data/tests/test-1.json`. A problem is reported by over and field, never by answer. Fix it and validate again.
+3. It shows up in admin's Test setup as `tests/test-1`. On a hosted server, use **Upload question sets** in Test setup instead (pick several files at once; each runs the same check), or send them straight from the corpus picker (`selector-v2.html` in quiz-creator) with the admin key. `npm run check-corpus -- <corpus folder>` checks a whole research corpus with the same schema.
+
+## Three ways to run a night
+
+### 1. On the laptop (the default)
+
+```
+npm run show
+```
+
+This builds the pages and prints three addresses, all on this laptop only:
+
+- **Admin:** `http://127.0.0.1:7777/admin`. Keep this window private.
+- **Game:** `http://127.0.0.1:7777/game`. Share only this window. Make it full screen (F11) or 16:9; any other shape leaves plain bands around the picture.
+- **Rules:** `http://127.0.0.1:7777/rules`.
+
+### 2. In person, admin on your phone (LAN mode)
+
+```
+npm run show:lan
+```
+
+The laptop shows the game, and your phone runs admin over the room's Wi-Fi.
+
+- The terminal prints an admin link with a fresh **admin key** and a **QR code** of it. Scan it with the phone: admin opens with the key, keeps it on the phone, and clears it from the address bar.
+- The terminal shows the key, so keep the terminal off the shared screen.
+- **Every start makes a new key.** After a restart the phone is refused and asks for the key; scan the new QR code. If the server crashes, `show` and `show:lan` restart it by themselves (up to 3 times in 5 minutes) with the same key, so the phone stays paired.
+- **Venue Wi-Fi that keeps devices apart:** if the phone can't reach the link, join the laptop to the phone's hotspot (or the reverse), restart, and scan again.
+- Windows may ask whether Node can use the network the first time. Allow it on private networks.
+
+### 3. Hosted on Railway
+
+The service is described in `.railway/railway.ts`, Railway's config as code. It covers the build, the start, a health check on `/rules/`, one instance, a volume at `/data` holding sets, the log and the roster, and deploys that wait for the GitHub Actions check ("Wait for CI").
+
+- **Production** deploys `main`.
+- **A pull request's environment** (PR environments) deploys the branch you apply from.
+
+Run these in **PowerShell**, not Git Bash. Git Bash breaks the Railway library's version check, and it then claims the CLI is too old.
+
+1. Sign in and link: `railway login`, then `railway link --project qui7 --environment production`.
+2. Set the admin key for that environment, once. It is a Railway variable only, never in the repo. This command makes a random one without printing it:
+   ```powershell
+   $b = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Fill($b); railway variable set "QUI7_ADMIN_KEY=$([Convert]::ToBase64String($b).Replace('+','-').Replace('/','_').TrimEnd('='))" --service qui7 --skip-deploys
+   ```
+   The server refuses to start hosted without it. To read it later: the Railway dashboard, then the qui7 service, then Variables.
+3. `railway config plan`, and read it: **nothing should be destroyed or replaced**. Then `railway config apply`.
+4. Give the service an address once: `railway domain --service qui7`.
+5. Open `https://<domain>/admin/#key=<the key>` on your phone and unlock. Upload your question sets in Test setup. Share `https://<domain>/game` from the laptop.
+
+Each Railway environment has its own volume, so upload sets in each one you use.
+
+## Running a Test
+
+1. **Admin:** Unlock. Answer **No** to "Is this window being shared?" (Yes keeps it locked; Lock admin relocks it any time).
+2. **Roster:** add teams ("GULLIES" with "Asha, Bilal") or solo players (just the name). Names are up to 16 characters.
+3. **Test setup:** pick the question set, tick 1 to 5 entries (4 is the sweet spot) and press **Use these**. Admin warns if anyone has already played that set. Turn on **Count towards a series** and name it if this Test counts.
+4. From here, press **Next** (or Enter). It always names its step: setting the order of play, the toss, each over, Tea, the result.
+5. **An over** has three stages. The question goes up with the 77 s strategic timeout paused: explain, then **Play** (**Bad light** pauses it). When it ends, the teams answer in batting order. Type what they said and pick the suggestion, or drag a key row (tap it on the phone, where the keyboard comes up only when you tap the box); tick **DRS** if they call it, then **Lock**. Nothing reaches the game before Lock. **Timed out** (−2) needs a second press. Once everyone is in, the card arrives by itself and Next walks the reveal: Light up, 1 to 3, 4 to 7, the tail, the Wides.
+6. **Fix** corrects a lock-in quietly; say so aloud. **Undo** steps back one press and says which ("Undo: JAI's answer"); if the room has already seen it, the game shows the **Third umpire** first. **Bad light** is your one pause: while the 77 runs it pauses the clock; anywhere else it puts the covers on the game until **Resume play**. **Rain stops play** shows on the game by itself if it loses the server, and lifts when the server is back.
+7. **Tea:** the leaders pick 5, 6 or 7 blind for the Powerplay (everything doubled). **Confirm** turns all three plates over.
+8. **The result:** one table. A level finish goes to most Thalas, then the **Super Ball** (one answer each on the backup list), then a **Tied Test**. **Close of play** saves the Test to history.
+
+**Which window to share:** only the game window. If you share admin by mistake, it shows the lock screen until you unlock it.
+
+**Sound:** three sounds: a clank when totals change, the clatter of the flap board as it settles, and one soft wooden knock as the order of play, the card, Tea or the result arrives. The 77 stays silent. Admin's control bar switches them: **Sound: on** or **Sound: off**, on to begin with, kept by the server through a restart, and the game window follows it, after a reload too. Chrome plays nothing until a click or key in the game window, so click it once after you open or reload it; **Sound on** on its holding screen is such a click. Beside the switch, admin always shows what the game window is doing: Sound on, Sound off, Sound blocked: click the game window once, or No game window. Anyone with the game link can open a game window, and admin counts every one, so when in doubt trust your own shared window. Players who want quiet mute Zoom on their end. In Zoom, tick **Share sound** when you share the window.
+
+**The rules:** send newcomers `/rules` before the night to click through, or show **Playing conditions** on the game from the order of play (admin's button). Next names and steps through the six slides ("Rules 2 of 6: An over"), Undo steps back one, and Next after the last comes back to the order of play. Shown by mistake? **Back to the order of play** on admin leaves from any slide.
+
+**Reloads are safe.** Either page, or the server itself, can reload mid-over: both pages come back to the same scene, the timeout resumes on the server's clock, and nothing replays.
+
+**The next Test.** A server holds one Test at a time, in `data/runs/current.jsonl`. At Close of play, Next reads **Start the next Test**: one press moves that file into `data/backups/` (named with the date, the time and the Test, ending `-closed`) and opens a fresh setup, with no restart, on Railway too. The same teams and the series, if on, carry over; load the next question set and change the rest if you like. To drop a Test before Close of play, press **Discard Test** beside Lock admin, then **Confirm discard** within 4 seconds: its log goes into `data/backups/` too (ending `-discarded`), and it counts for neither history nor the series. Nothing is deleted, the roster and history stay, and neither can be undone.
+
+## Rehearsal checklist
+
+Do this once before the night, with a second device as the Zoom audience:
+
+- [ ] `npm run validate` passes on tonight's set.
+- [ ] Admin unlocks on the phone (LAN or hosted), and the game window is the only one shared.
+- [ ] One over end to end on the sample set: question, Play, answers, card, reveal, runs.
+- [ ] On the receiving screen, the question, the card and the runs are readable, and the animations survive the share.
+- [ ] If you want the sound: admin's switch on, one click in the game window, Share sound ticked in Zoom, and the clatter, the knock and the clank are heard there.
+- [ ] Reload the game mid-over: it comes back in the same place.
+- [ ] Tea and the Powerplay, then the result.
+- [ ] A backup of `data/` (below).
+
+## Backups
+
+Everything private lives in `data/`:
+
+- `data/tests/`: question sets
+- `data/runs/current.jsonl`: tonight's Test, one line per step
+- `data/store/qui7.json`: the roster, the series and past Tests
+
+Copy the whole `data/` folder somewhere safe before and after a night. On Railway it is the service's volume (Railway's volume backups, or `railway ssh` and copy).
+
+## Development
+
+- `npm run check`: typecheck, unit and integration tests (Vitest), and end-to-end tests (Playwright on the installed Chrome).
+- `npm run dev` plus `npm run serve:dev`: the pages from Vite with live reload, against the local server.
+- `npm run validate <file>`: check a question set.
+- GitHub Actions runs `npm run check` on every push and pull request (`.github/workflows/ci.yml`). This repo uses SHA-256 commit IDs, so the workflow checks out with plain git.
+- The end-to-end tests write screenshots of every scene to `test-results/screens/` (sample data only, not committed).

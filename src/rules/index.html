@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How QUI7 works</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+/* The page frame: wordmark, the slide, Back and Next. The slides bring their own styles (src/ui/RulesSlides.tsx). */
+html { background: #171415; }
+body { margin: 0; }
+.rules-page { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+.rp-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 64px; padding: 0 max(32px, 50% - 608px); background: var(--g-claret); font: 400 var(--t-theme)/1 var(--board-font); letter-spacing: .02em; text-transform: uppercase; white-space: nowrap; }
+.wm i { font-style: normal; color: var(--g-yellow); }
+.rp-head h1 { margin: 0; font: inherit; font-size: var(--t-row); }
+/* read out when the slide changes, not shown */
+.rp-said { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.rp-slide { flex: 1; display: grid; width: 100%; max-width: 1280px; margin: 0 auto; overflow-x: clip; }
+.rp-nav { display: flex; align-items: center; justify-content: center; gap: 28px; position: sticky; bottom: 0; z-index: 2; padding: 12px 16px 20px; background: var(--g-board); }
+.rp-nav button { min-width: 120px; min-height: 48px; font: 400 var(--t-row) var(--board-font); letter-spacing: .02em; color: var(--g-white); background: var(--g-back); border: 2px solid var(--g-dim); cursor: pointer; }
+.rp-nav button.next { background: var(--g-claret); border-color: var(--g-white); }
+.rp-nav button:disabled { opacity: .35; cursor: default; }
+.rp-dots { display: flex; gap: 10px; }
+.rp-dots span { box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--g-dim); }
+.rp-dots span.on { background: var(--g-lamp); border-color: var(--g-lamp); }
+/* a short laptop window: the whole slide above Back and Next */
+@media (min-width: 761px) and (max-height: 750px) {
+  .rp-slide .slide { zoom: .84; }
+}
+@media (max-width: 640px) {
+  .rp-head { height: 52px; padding: 0 16px; font-size: 22px; }
+  .rp-head h1 { font-size: 16px; }
+  .rp-nav { gap: 14px; padding: 10px 16px 14px; }
+  .rp-nav button { min-width: 96px; }
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="module" src="./main.tsx"></script>
+</body>
+</html>

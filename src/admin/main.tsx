@@ -1,0 +1,294 @@
+/**
+ * The admin page: the host's private window, in Lord's green. It opens
+ * locked, and connects to the server only once the host says the window is
+ * not being shared; locking again drops the connection and every byte of
+ * game data. The control bar is always on top; below it, the screen for the
+ * scene: roster and Test setup while setting up; the over (and the Super
+ * Ball); Tea; the result; a plain card with Next's step otherwise, plus
+ * Playing conditions on the order of play, and a way back from any slide.
+ *
+ * Presses carry the state number they were made from. Next waits for the
+ * server's answer before it can be pressed again, so a double click sends
+ * one command.
+ *
+ * Off the laptop (LAN mode or hosted) the server wants the admin key. The
+ * pairing link carries it as `#key=…`: admin keeps it on this device and
+ * clears it from the address bar at once. When the server refuses the key,
+ * admin forgets it, locks, and the lock screen asks for it.
+ */
+import '../styles/tokens.css';
+import '../styles/admin.css';
+import { batch, signal } from '@preact/signals';
+import { render } from 'preact';
+import { useEffect } from 'preact/hooks';
+import { connect, type Link, type Status } from '../client/socket';
+import type { RosterEdit } from '../server/store';
+import type { AdminView } from '../shared/views';
+import { ControlBar, nextReady, pressNext, sceneName, type Press } from './ControlBar';
+import { FinalScreen } from './screens/Final';
+import { Lock } from './screens/Lock';
+import { OverScreen } from './screens/Over';
+import { PowerplayScreen } from './screens/Powerplay';
+import { ReviewRow } from './screens/Review';
+import { Roster } from './screens/Roster';
+import { TestSetup } from './screens/TestSetup';
+
+/** A refusal stays on screen this long. */
+const NOTICE_MS = 6_000;
+/** A press with no answer by now is let go, so the bar never stays dead. */
+const REPLY_MS = 4_000;
+
+const unlocked = signal(false);
+const view = signal<AdminView | null>(null);
+const status = signal<Status>('closed');
+/** The state number a press went out from, until the server answers. */
+const waitingOn = signal<number | null>(null);
+const notice = signal<string | null>(null);
+/** The server refused this device's admin key; the lock screen asks for it. */
+const keyRefused = signal(false);
+/** The key being tried was typed on the lock screen, so a refusal means it didn't match. */
+const keyTyped = signal(false);
+
+const KEY_STORE = 'qui7-admin-key';
+
+function storedKey(): string | null {
+  try {
+    return localStorage.getItem(KEY_STORE);
+  } catch {
+    return null;
+  }
+}
+
+function keepKey(key: string | null) {
+  try {
+    if (key) localStorage.setItem(KEY_STORE, key);
+    else localStorage.removeItem(KEY_STORE);
+  } catch {
+    // Storage blocked: the key lasts as long as the page does.
+  }
+}
+
+/** Takes the key from a pairing link and clears it from the address bar before anything is drawn. */
+function takeKeyFromLink(): string | null {
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  if (!fragment.has('key')) return null;
+  const key = fragment.get('key')?.trim() || null;
+  if (key) keepKey(key);
+  history.replaceState(history.state, '', location.pathname + location.search);
+  return key;
+}
+takeKeyFromLink();
+
+let link: Link | null = null;
+let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Plain words for the server's refusals; a stale press is a double press, said nothing about. */
+const WORDS: Record<string, string> = {
+  busy: 'Wait for the board to settle, then press again.',
+  'no roster on this server': 'This server has no roster.',
+};
+
+function say(reason: string) {
+  // A stale press is a double press; a held one is already on its way: nothing to say about either.
+  if (reason === 'stale press' || reason === 'held') return;
+  clearTimeout(noticeTimer);
+  notice.value = WORDS[reason] ?? reason.charAt(0).toUpperCase() + reason.slice(1);
+  noticeTimer = setTimeout(() => (notice.value = null), NOTICE_MS);
+}
+
+function unlock() {
+  keyRefused.value = false;
+  unlocked.value = true;
+  link = connect('admin', {
+    onView: (v) =>
+      batch(() => {
+        keyTyped.value = false;
+        // A new state, or the server holding the press through a roll, answers it.
+        if (v.seq !== waitingOn.value || v.held !== null) waitingOn.value = null;
+        view.value = v;
+      }),
+    onStatus: (s) =>
+      batch(() => {
+        status.value = s;
+        if (s !== 'open') waitingOn.value = null;
+      }),
+    onRejected: (reason) =>
+      batch(() => {
+        waitingOn.value = null;
+        say(reason);
+      }),
+    onKeyRefused: () => {
+      keepKey(null);
+      lock();
+      keyRefused.value = true;
+    },
+  }, { key: storedKey });
+}
+
+/** A key typed on the lock screen; the share check was answered before the refusal. */
+function enterKey(key: string) {
+  keepKey(key);
+  keyTyped.value = true;
+  unlock();
+}
+
+/**
+ * A pairing link opened in this same tab changes only the fragment, so the
+ * page doesn't load again: take its key, and reconnect with it if the server
+ * refused the old one or admin is already connected.
+ */
+addEventListener('hashchange', () => {
+  const key = takeKeyFromLink();
+  if (!key) return;
+  if (keyRefused.value) {
+    keyRefused.value = false;
+    unlock();
+  } else if (unlocked.value) {
+    link?.close();
+    unlock();
+  }
+});
+
+function lock() {
+  link?.close();
+  link = null;
+  batch(() => {
+    unlocked.value = false;
+    view.value = null;
+    status.value = 'closed';
+    waitingOn.value = null;
+    notice.value = null;
+  });
+}
+
+let replyTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Waits for the server's answer to a press from `seq`; lets go after REPLY_MS. */
+function awaitReply(seq: number) {
+  waitingOn.value = seq;
+  clearTimeout(replyTimer);
+  replyTimer = setTimeout(() => {
+    if (waitingOn.value !== seq) return;
+    waitingOn.value = null;
+    say('No answer from the server; try again.');
+  }, REPLY_MS);
+}
+
+const press: Press = (body) => {
+  const v = view.value;
+  if (!v || !link || waitingOn.value !== null) return;
+  if (link.send({ type: 'command', command: { ...body, seq: v.seq } })) awaitReply(v.seq);
+};
+
+function undo() {
+  const v = view.value;
+  if (!v || !link || waitingOn.value !== null) return;
+  if (link.send({ type: 'undo', seq: v.seq })) awaitReply(v.seq);
+}
+
+function edit(e: RosterEdit) {
+  if (!link?.send({ type: 'roster', edit: e })) say('Not connected to the server.');
+}
+
+/** The next Test, or this one discarded (T25): outside the log, but answered like a press, at this seq. */
+function newTest() {
+  const v = view.value;
+  if (!v || !link || waitingOn.value !== null) return;
+  if (link.send({ type: 'newTest', seq: v.seq })) awaitReply(v.seq);
+}
+
+/** Admin's sound switch for the game (T24): outside the event log, so no reply to wait for. */
+function sound(on: boolean) {
+  if (!link?.send({ type: 'setSound', on })) say('Not connected to the server.');
+}
+
+/** Enter presses Next, unless the host is typing or on another button. */
+function useEnterForNext() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.repeat || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (t && t !== document.body && t.closest('input, textarea, select, button, a, [contenteditable]')) return;
+      const v = view.value;
+      if (!v || !nextReady(v) || status.value !== 'open') return;
+      e.preventDefault();
+      pressNext(v, press, newTest);
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, []);
+}
+
+function Screen({ v }: { v: AdminView }) {
+  if (v.scene === 'setup' && v.store) {
+    return (
+      <main class="admin-main setup">
+        <TestSetup view={v} store={v.store} press={press} edit={edit} />
+        <Roster roster={v.store.roster} edit={edit} />
+      </main>
+    );
+  }
+  if (v.scene === 'over' || v.scene === 'superBall') return <OverScreen view={v} press={press} />;
+  if (v.scene === 'tea') return <PowerplayScreen view={v} press={press} />;
+  if (v.scene === 'final' || v.scene === 'closed') return <FinalScreen view={v} press={press} />;
+  return (
+    <main class="admin-main">
+      <section class="panel scene-card" aria-label={sceneName(v)}>
+        <h2>{sceneName(v)}</h2>
+        <p>{v.next ? `Next: ${v.next.label}.` : 'Nothing left to do in this Test.'}</p>
+        {v.scene === 'board' ? (
+          <div class="row">
+            <button class="secondary" disabled={!v.allowed.includes('showConditions')} onClick={() => press({ type: 'showConditions' })}>
+              Show Playing conditions
+            </button>
+            <span class="sub">The rules card, on the game window.</span>
+          </div>
+        ) : null}
+        {/* Shown by mistake, or enough said: back from any slide in one press (T21); on the last, Next does it. */}
+        {v.scene === 'conditions' && v.allowed.includes('nextSlide') ? (
+          <div class="row">
+            <button class="secondary" disabled={!v.allowed.includes('hideConditions')} onClick={() => press({ type: 'hideConditions' })}>
+              Back to the order of play
+            </button>
+          </div>
+        ) : null}
+        <ReviewRow view={v} press={press} />
+      </section>
+    </main>
+  );
+}
+
+function App() {
+  useEnterForNext();
+  if (!unlocked.value) return <Lock onUnlock={unlock} askKey={keyRefused.value} onKey={enterKey} mismatch={keyTyped.value} />;
+  const v = view.value;
+  return (
+    <div class="app">
+      {v ? (
+        <>
+          <ControlBar view={v} status={status.value} waiting={waitingOn.value !== null} press={press} undo={undo} lock={lock} sound={sound} newTest={newTest} />
+          <Screen v={v} />
+        </>
+      ) : (
+        <main class="lock-screen">
+          <p>{status.value === 'closed' ? 'Not connected. Is the server running (npm run serve)?' : 'Connecting…'}</p>
+          <button class="secondary" onClick={lock}>
+            Lock admin
+          </button>
+        </main>
+      )}
+      {notice.value ? (
+        <div class="notice" role="alert">
+          {notice.value}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+render(
+  <div class="admin app-root">
+    <App />
+  </div>,
+  document.getElementById('app')!,
+);

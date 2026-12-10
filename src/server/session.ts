@@ -1,0 +1,423 @@
+/**
+ * The one live Test. Takes commands from admin, checks them (stale seq,
+ * double press, busy window, game rules), turns each into one event,
+ * appends it to the log, and tells listeners the state changed. Undo drops
+ * the last event and replays. Seeds and times are supplied here, so the
+ * engine stays pure.
+ *
+ * With a store, it also takes roster edits (outside the event log, so Undo
+ * never touches them), writes the Test to history at close of play (and takes
+ * it back if close of play is undone), and works out the series table.
+ *
+ * `newTest` moves this Test's log into `data/backups/` and opens the next one,
+ * with no restart (T25).
+ */
+import { existsSync, mkdirSync, renameSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { decide, type Command, type Env } from '../shared/game/commands';
+import type { GameEvent } from '../shared/game/events';
+import { boardMoves, everyScoreIn, sortBoard } from '../shared/board';
+import { currentOver, hasWides, reduce, replay, tallies, type GameState } from '../shared/game/reducer';
+import { nextAction, stageOf, undoLabel, unitIn } from '../shared/game/scenes';
+import { batchBusyMs, CARD_BUSY_MS, FLIP_MS, LAMP_WARM_MS, ROLL_MAX_MS, tossMs, waveBusyMs } from '../shared/motion';
+import type { SeriesRow } from '../shared/scoring';
+import type { StoreView } from '../shared/views';
+import { TimeoutClock } from './clock';
+import { EventLog } from './log';
+import type { SetLibrary } from './sets';
+import type { HistoryTest, Store } from './store';
+
+export type Role = 'admin' | 'game';
+export type Outcome = { ok: true } | { ok: false; reason: string };
+
+export interface SessionOptions {
+  logPath: string;
+  sets: SetLibrary;
+  now?: () => number;
+  /** Source of seeds for the order of play and tosses. */
+  random?: () => number;
+  /** The roster and history; without one, roster edits are refused and no history is kept. */
+  store?: Store;
+}
+
+/** `storeOnly`: only the roster or history changed, so only admin needs telling. */
+export type Listener = (state: GameState, change: { storeOnly: boolean }) => void;
+
+/** YYYY-MM-DD in the laptop's own time zone. */
+const localDate = (ms: number) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** YYYY-MM-DD-HHMMSS in the laptop's own time zone, for a backup's name. */
+const localStamp = (ms: number) => {
+  const d = new Date(ms);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${localDate(ms)}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
+};
+
+/** Commands that must work even mid-roll: Bad light's covers, on and off. */
+const ALWAYS = new Set(['coversOn', 'coversOff']);
+
+/** Every score of the over on now is on show. */
+function allIn(state: GameState): boolean {
+  const over = currentOver(state)!;
+  return everyScoreIn({ hasWides: hasWides(over), widesShown: over.wides, revealed: over.revealed });
+}
+
+/** A reveal step's time on screen: its rows, then the totals if anyone's runs change, then the sort if that was the last score. */
+function revealMs(before: GameState, after: GameState, rows: number, { quiet = false } = {}): number {
+  const was = new Map(tallies(before, { shownOnly: true }).map((t) => [t.name, t.runs]));
+  const now = tallies(after, { shownOnly: true });
+  const over = currentOver(after)!;
+  const runs = Object.fromEntries(now.map((t) => [t.name, t.runs]));
+  const thalas = Object.fromEntries(now.map((t) => [t.name, t.thalas]));
+  const done = allIn(after) && !allIn(before);
+  return batchBusyMs(rows, {
+    scores: !quiet && now.some((t) => t.runs !== was.get(t.name)),
+    moves: done ? boardMoves(over.order, sortBoard(over.order, runs, thalas)).length : 0,
+  });
+}
+
+/** How long the room is watching something move after this event; presses wait it out. */
+export function busyMs(before: GameState, after: GameState, event: GameEvent): number {
+  switch (event.type) {
+    case 'litUp':
+      return LAMP_WARM_MS;
+    case 'rowsRevealed':
+      return revealMs(before, after, event.to - event.from + 1);
+    case 'waveRevealed':
+      return waveBusyMs(event.wave);
+    case 'widesShown':
+      return revealMs(before, after, 1);
+    case 'lockFixed':
+      // Totals are put right quietly; but with the last Wide fixed away, every score is in and the board sorts.
+      return revealMs(before, after, 0, { quiet: true });
+    case 'superBallRevealed':
+      return ROLL_MAX_MS;
+    case 'powerplayConfirmed':
+      return FLIP_MS;
+    case 'tossed':
+      // The names settle on the flap board in batting order (16F3).
+      return tossMs(after.units.length);
+    case 'answerLocked':
+    case 'timedOut':
+      // The last lock of an over: the beat, the card morphs in, and its lamps light.
+      return stageOf(before) === 'answers' && stageOf(after) === 'card' ? CARD_BUSY_MS : 0;
+    default:
+      return 0;
+  }
+}
+
+/**
+ * A press made while the room watches something move (pivot 4): held, one at
+ * a time, and run as soon as the roll ends, so a slow animation never slows
+ * the host down.
+ */
+type Held = { kind: 'command'; command: Command; label: string } | { kind: 'undo'; seq: number; label: string };
+
+export class Session {
+  state: GameState;
+  private busyUntil = 0;
+  private held: Held | null = null;
+  private heldTimer: ReturnType<typeof setTimeout> | null = null;
+  private soundWithoutStore = true;
+  private log: EventLog;
+  private readonly now: () => number;
+  private readonly random: () => number;
+  private readonly clock: TimeoutClock;
+  private readonly listeners = new Set<Listener>();
+
+  constructor(private readonly options: SessionOptions) {
+    this.now = options.now ?? Date.now;
+    this.random = options.random ?? Math.random;
+    this.log = new EventLog(options.logPath);
+    this.state = replay(this.log.events);
+    this.clock = new TimeoutClock(this.now, () => this.endTimeout());
+    this.clock.sync(this.state);
+  }
+
+  onChange(listener: Listener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** A command from a page. Only admin may send them. */
+  command(raw: unknown, role: Role): Outcome {
+    if (role !== 'admin') return { ok: false, reason: 'only admin sends commands' };
+    if (!isCommandShape(raw)) return { ok: false, reason: 'bad message' };
+    let command = raw as Command;
+    if (command.seq !== this.state.seq) return { ok: false, reason: 'stale press' };
+    if (ALWAYS.has(command.type)) this.dropHeld();
+    else if (this.now() < this.busyUntil) {
+      if (this.held) return { ok: false, reason: 'held' };
+      const next = nextAction(this.state);
+      return this.hold({ kind: 'command', command, label: next?.command === command.type ? next.label : 'Your press' });
+    }
+    if (command.type === 'loadSet') {
+      // The server reads the set from disk; a page never supplies one.
+      const set = typeof command.setId === 'string' ? this.options.sets.load(command.setId) : null;
+      if (!set) return { ok: false, reason: 'no such question set' };
+      command = { ...command, set };
+    }
+    const decision = decide(this.state, command, this.env());
+    if (!decision.ok) return decision;
+    this.apply(decision.event);
+    return { ok: true };
+  }
+
+  /**
+   * Drops the last event, if the press is current. With a press held, Undo only
+   * takes that back; during a roll, the Undo itself is held.
+   */
+  undo(seq: unknown): Outcome {
+    if (seq !== this.state.seq) return { ok: false, reason: 'stale press' };
+    if (this.held) {
+      this.dropHeld();
+      return { ok: true };
+    }
+    if (this.now() < this.busyUntil) {
+      const what = undoLabel(this.state);
+      return this.hold({ kind: 'undo', seq, label: what ? `Undo: ${what}` : 'Undo' });
+    }
+    const wasClosed = this.state.scene === 'closed';
+    const id = this.testId();
+    if (!this.undoable() || !this.log.dropLast()) return { ok: false, reason: 'nothing to undo' };
+    this.state = replay(this.log.events);
+    this.busyUntil = 0;
+    if (wasClosed && this.state.scene !== 'closed' && id) this.options.store?.dropTest(id);
+    this.changed();
+    return { ok: true };
+  }
+
+  /** Whether Undo has a step to take back: never one carried over from the Test before (T25). */
+  undoable(): boolean {
+    const last = this.log.entries.at(-1);
+    return !!last && !last.carried;
+  }
+
+  /**
+   * The next Test, or this one discarded (T25), from admin: Next at Close of
+   * play, or Discard Test before it. The log is moved whole into
+   * `data/backups/` (`-closed` or `-discarded`), never deleted; a closed Test is
+   * already in history and a discarded one never goes there. An empty log
+   * follows, the series (if on) and the teams carried into it, so the host only
+   * loads the next set. The held press, the busy window and the clock go. Not
+   * undoable: it is outside the log.
+   */
+  newTest(seq: unknown, role: Role): Outcome {
+    if (role !== 'admin') return { ok: false, reason: 'only admin starts a Test' };
+    if (seq !== this.state.seq) return { ok: false, reason: 'stale press' };
+    const { scene, set, series, units } = this.state;
+    if (!set) return { ok: false, reason: 'no Test to discard' };
+    const at = this.now();
+    const path = this.log.path;
+    if (existsSync(path)) {
+      const backups = join(dirname(dirname(path)), 'backups');
+      mkdirSync(backups, { recursive: true });
+      const name = `${localStamp(at)}-test-${set.test}-${scene === 'closed' ? 'closed' : 'discarded'}`;
+      let to = join(backups, `${name}.jsonl`);
+      for (let n = 2; existsSync(to); n += 1) to = join(backups, `${name}-${n}.jsonl`);
+      renameSync(path, to);
+    }
+    this.held = null;
+    this.clearHeldTimer();
+    this.busyUntil = 0;
+    this.log = new EventLog(path);
+    this.state = replay([]);
+    const carried: GameEvent[] = [
+      ...(series.on ? [{ type: 'seriesSet' as const, on: true, name: series.name }] : []),
+      ...(units.length > 0 ? [{ type: 'unitsPicked' as const, units }] : []),
+    ];
+    for (const event of carried) {
+      this.log.append({ at, event, carried: true });
+      this.state = reduce(this.state, event);
+    }
+    this.changed();
+    return { ok: true };
+  }
+
+  /** A roster edit from admin. */
+  roster(edit: unknown, role: Role): Outcome {
+    if (role !== 'admin') return { ok: false, reason: 'only admin sends commands' };
+    const store = this.options.store;
+    if (!store) return { ok: false, reason: 'no roster on this server' };
+    const outcome = store.edit(edit);
+    if (outcome.ok) this.changed(true);
+    return outcome;
+  }
+
+  /** Admin's sound switch (T24): kept in the store, on to begin with; in memory on a server without one. */
+  soundOn(): boolean {
+    return this.options.store?.soundOn ?? this.soundWithoutStore;
+  }
+
+  /** The sound switched from admin: outside the event log, so Undo never reaches it; every page hears. */
+  setSound(on: unknown, role: Role): Outcome {
+    if (role !== 'admin') return { ok: false, reason: 'only admin switches the sound' };
+    if (typeof on !== 'boolean') return { ok: false, reason: 'bad message' };
+    if (this.options.store) this.options.store.setSound(on);
+    else this.soundWithoutStore = on;
+    this.changed();
+    return { ok: true };
+  }
+
+  /** The roster, question sets (listed only while setting up) and past Tests, for admin; null without a store. */
+  storeView(): StoreView | null {
+    const store = this.options.store;
+    if (!store) return null;
+    return store.view(this.state.scene === 'setup' ? this.options.sets.list() : []);
+  }
+
+  /** The series table for the final, counting this Test; null unless it's on and the Test is over. */
+  seriesRows(): SeriesRow[] | null {
+    const { series, scene } = this.state;
+    const store = this.options.store;
+    if (!store || !series.on || !series.name || (scene !== 'final' && scene !== 'closed')) return null;
+    const current = this.testRecord(this.log.entries.at(-1)?.at ?? this.now());
+    return store.seriesRows(series.name, current ?? undefined);
+  }
+
+  /** One Test's history id: when its log began. */
+  private testId(): string | null {
+    const first = this.log.entries[0];
+    return first ? `t-${first.at}` : null;
+  }
+
+  /** This Test as history keeps it; null before it has a set and units. */
+  private testRecord(at: number): HistoryTest | null {
+    const { set, setId, units, result, series } = this.state;
+    const id = this.testId();
+    if (!set || !setId || units.length === 0 || !id) return null;
+    const store = this.options.store;
+    const byName = new Map(tallies(this.state).map((t) => [t.name, t]));
+    return {
+      id,
+      test: set.test,
+      set: setId,
+      date: localDate(at),
+      series: series.on ? series.name : null,
+      units: units.map((u) => ({
+        entry: u.entry,
+        name: u.name,
+        // Names are copied, so past results outlive the roster.
+        players: u.players.map((p) => store?.playerName(p) ?? p),
+        runs: byName.get(u.name)?.runs ?? 0,
+        thalas: byName.get(u.name)?.thalas ?? 0,
+      })),
+      // Before the Super Ball is played there is no winner yet.
+      outcome: result && result.kind !== 'superBall' ? result : { kind: 'tied' },
+    };
+  }
+
+  /** The held press in the host's words ("Reveal 2 to 7"), or null. */
+  heldLabel(): string | null {
+    return this.held?.label ?? null;
+  }
+
+  /**
+   * When the unit in began its turn, on the server's clock (admin's time at the crease):
+   * the timeout's end for the first, the last lock or Timed out for the rest, the
+   * Super Ball's start there. Read from the log, so Undo and a reload keep it. Null
+   * when nobody is in.
+   */
+  turnSince(): number | null {
+    const s = this.state;
+    const turn = s.scene === 'superBall' ? s.superBall : stageOf(s) === 'answers' ? currentOver(s) : null;
+    if (!turn || !unitIn(turn.order, turn.calls)) return null;
+    for (let i = this.log.entries.length - 1; i >= 0; i -= 1) {
+      const { at, event } = this.log.entries[i]!;
+      if (TURN_STARTS.has(event.type)) return at;
+    }
+    return null;
+  }
+
+  /** Whether the room is still watching something move. */
+  busy(): boolean {
+    return this.now() < this.busyUntil;
+  }
+
+  /** Runs a held press whose roll has ended. Its timer calls this; so may a test with its own clock. */
+  tick(): void {
+    const h = this.held;
+    if (!h) return;
+    if (this.now() < this.busyUntil) return this.schedule();
+    this.held = null;
+    this.clearHeldTimer();
+    // Pressed from this state: if anything moved since, the press is stale and simply goes.
+    const outcome = h.kind === 'command' ? this.command(h.command, 'admin') : this.undo(h.seq);
+    if (!outcome.ok) this.changed();
+  }
+
+  close(): void {
+    this.clock.stop();
+    this.clearHeldTimer();
+    this.listeners.clear();
+  }
+
+  private hold(held: Held): Outcome {
+    this.held = held;
+    this.schedule();
+    this.changed();
+    return { ok: true };
+  }
+
+  private schedule(): void {
+    this.clearHeldTimer();
+    this.heldTimer = setTimeout(() => this.tick(), Math.max(0, this.busyUntil - this.now()));
+  }
+
+  private dropHeld(): void {
+    if (!this.held) return;
+    this.held = null;
+    this.clearHeldTimer();
+    this.changed();
+  }
+
+  private clearHeldTimer(): void {
+    if (this.heldTimer) clearTimeout(this.heldTimer);
+    this.heldTimer = null;
+  }
+
+  private env(): Env {
+    return { seed: Math.floor(this.random() * 2 ** 32), at: this.now() };
+  }
+
+  private apply(event: GameEvent): void {
+    const before = this.state;
+    const at = this.now();
+    this.log.append({ at, event });
+    this.state = reduce(before, event);
+    this.busyUntil = Math.max(this.busyUntil, at + busyMs(before, this.state, event));
+    if (event.type === 'playClosed') {
+      const record = this.testRecord(at);
+      if (record) this.options.store?.recordTest(record);
+    }
+    this.changed();
+  }
+
+  /** The clock hit 0: end the timeout as if the host had pressed it. */
+  private endTimeout(): void {
+    const over = currentOver(this.state);
+    if (this.state.scene !== 'over' || over?.timeout.status !== 'running') return;
+    const decision = decide(this.state, { type: 'timeoutEnd', seq: this.state.seq }, this.env());
+    if (decision.ok) this.apply(decision.event);
+  }
+
+  private changed(storeOnly = false): void {
+    if (!storeOnly) this.clock.sync(this.state);
+    for (const listener of this.listeners) listener(this.state, { storeOnly });
+  }
+}
+
+/** Events after which the next unit is in. */
+const TURN_STARTS: ReadonlySet<GameEvent['type']> = new Set(['timeoutEnded', 'answerLocked', 'timedOut', 'superBallStarted']);
+
+function isCommandShape(raw: unknown): raw is { type: string; seq: number } {
+  return (
+    typeof raw === 'object' &&
+    raw !== null &&
+    typeof (raw as { type?: unknown }).type === 'string' &&
+    typeof (raw as { seq?: unknown }).seq === 'number'
+  );
+}

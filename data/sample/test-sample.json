@@ -1,0 +1,962 @@
+{
+  "sample": true,
+  "test": 1,
+  "date": "2026-12-31",
+  "questions": {
+    "SAMPLE Sports": {
+      "family": "Pool",
+      "shape": "O7",
+      "text": "Most runs in the made-up Sampleshire Premier League, leaving out the captain, Kapil Sample",
+      "smallPrint": "All seasons. Leaving out Kapil Sample. Ties go to the player with fewer innings.",
+      "measure": "Runs",
+      "source": "Sampleshire Records Office (SAMPLE DATA, made up for testing. Not real.)",
+      "asOf": "2026-11",
+      "links": [
+        "https://example.com/qui7-sample-data"
+      ],
+      "ranks": [
+        {
+          "rank": 1,
+          "answer": "Arjun Dummy",
+          "figure": 6120,
+          "unit": "runs",
+          "aliases": [
+            "Arjun",
+            "Dummy"
+          ]
+        },
+        {
+          "rank": 2,
+          "answer": "Kabir Fixture",
+          "figure": 5874,
+          "unit": "runs",
+          "aliases": [
+            "Kabir"
+          ]
+        },
+        {
+          "rank": 3,
+          "answer": "Rohan Placeholder",
+          "figure": 5530,
+          "unit": "runs",
+          "aliases": [
+            "Rohan"
+          ]
+        },
+        {
+          "rank": 4,
+          "answer": "Vikram Mock",
+          "figure": 5212,
+          "unit": "runs",
+          "aliases": [
+            "Vikram"
+          ]
+        },
+        {
+          "rank": 5,
+          "answer": "Sameer Stub",
+          "figure": 4987,
+          "unit": "runs",
+          "aliases": [
+            "Sameer"
+          ]
+        },
+        {
+          "rank": 6,
+          "answer": "Imran Lorem",
+          "figure": 4650,
+          "unit": "runs",
+          "aliases": [
+            "Imran"
+          ]
+        },
+        {
+          "rank": 7,
+          "answer": "Neel Ipsum",
+          "figure": 4401,
+          "unit": "runs",
+          "aliases": [
+            "Neel"
+          ],
+          "funda": "SAMPLE: Neel Ipsum wore No. 7 all career."
+        },
+        {
+          "rank": 8,
+          "answer": "Kiran Example",
+          "figure": 4123,
+          "unit": "runs",
+          "aliases": [
+            "Kiran"
+          ]
+        },
+        {
+          "rank": 9,
+          "answer": "Tarun Fake",
+          "figure": 3998,
+          "unit": "runs",
+          "aliases": [
+            "Tarun"
+          ]
+        },
+        {
+          "rank": 10,
+          "answer": "Manoj Draft",
+          "figure": 3760,
+          "unit": "runs",
+          "aliases": [
+            "Manoj"
+          ]
+        },
+        {
+          "rank": 11,
+          "answer": "Pranav Proxy",
+          "figure": 3512,
+          "unit": "runs",
+          "aliases": [
+            "Pranav"
+          ]
+        }
+      ],
+      "nearMisses": [
+        {
+          "rank": 12,
+          "answer": "Yusuf Tester",
+          "figure": 3401,
+          "unit": "runs",
+          "aliases": [
+            "Yusuf"
+          ]
+        },
+        {
+          "rank": 13,
+          "answer": "Gaurav Sandbox",
+          "figure": 3322,
+          "unit": "runs",
+          "aliases": [
+            "Gaurav"
+          ]
+        },
+        {
+          "rank": 14,
+          "answer": "Deepak Template",
+          "figure": 3105,
+          "unit": "runs",
+          "aliases": [
+            "Deepak"
+          ]
+        }
+      ]
+    },
+    "SAMPLE Pop Culture": {
+      "family": "Letter Play",
+      "shape": "P4",
+      "text": "Made-up Sampleshire films with a number in the title, by box office",
+      "smallPrint": "Lifetime gross, all languages. The number can be a word or a digit.",
+      "measure": "Box office",
+      "source": "Sampleshire Records Office (SAMPLE DATA, made up for testing. Not real.)",
+      "asOf": "2026-11",
+      "links": [
+        "https://example.com/qui7-sample-data"
+      ],
+      "ranks": [
+        {
+          "rank": 1,
+          "answer": "Teen Patti Test",
+          "figure": 412,
+          "unit": "₹ crore",
+          "aliases": []
+        },
+        {
+          "rank": 2,
+          "answer": "Do Dummy",
+          "figure": 388,
+          "unit": "₹ crore",
+          "aliases": [
+            "2 Dummy"
+          ]
+        },
+        {
+          "rank": 3,
+          "answer": "Ek Sample Story",
+          "figure": 351,
+          "unit": "₹ crore",
+          "aliases": [
+            "1 Sample Story"
+          ]
+        },
+        {
+          "rank": 4,
+          "answer": "Char Chai",
+          "figure": 320,
+          "unit": "₹ crore",
+          "aliases": [
+            "4 Chai"
+          ]
+        },
+        {
+          "rank": 5,
+          "answer": "Paanch Placeholder",
+          "figure": 298,
+          "unit": "₹ crore",
+          "aliases": []
+        },
+        {
+          "rank": 6,
+          "answer": "Saat Stubs",
+          "figure": 270,
+          "unit": "₹ crore",
+          "aliases": [
+            "7 Stubs"
+          ]
+        },
+        {
+          "rank": 7,
+          "answer": "Aath Asserts",
+          "figure": 244,
+          "unit": "₹ crore",
+          "aliases": []
+        },
+        {
+          "rank": 8,
+          "answer": "Nau Nulls",
+          "figure": 219,
+          "unit": "₹ crore",
+          "aliases": []
+        },
+        {
+          "rank": 9,
+          "answer": "Das Drafts",
+          "figure": 201,
+          "unit": "₹ crore",
+          "aliases": [
+            "10 Drafts"
+          ]
+        },
+        {
+          "rank": 10,
+          "answer": "Gyarah Gaps",
+          "figure": 187,
+          "unit": "₹ crore",
+          "aliases": []
+        },
+        {
+          "rank": 11,
+          "answer": "Barah Bugs",
+          "figure": 160,
+          "unit": "₹ crore",
+          "aliases": []
+        }
+      ],
+      "nearMisses": [
+        {
+          "rank": 12,
+          "answer": "Tera Typos",
+          "figure": 151,
+          "unit": "₹ crore",
+          "aliases": []
+        },
+        {
+          "rank": 13,
+          "answer": "Chaudah Checks",
+          "figure": 140,
+          "unit": "₹ crore",
+          "aliases": []
+        },
+        {
+          "rank": 14,
+          "answer": "Pandrah Patches",
+          "figure": 122,
+          "unit": "₹ crore",
+          "aliases": []
+        }
+      ]
+    },
+    "SAMPLE Geography": {
+      "family": "Alphabet",
+      "shape": "L3",
+      "text": "The first 11 made-up Sampleshire towns after \"Fakepur\", alphabetically",
+      "smallPrint": "Towns only, not villages. Spelled as on the Sampleshire map.",
+      "measure": "District",
+      "source": "Sampleshire Records Office (SAMPLE DATA, made up for testing. Not real.)",
+      "asOf": "2026-11",
+      "links": [
+        "https://example.com/qui7-sample-data"
+      ],
+      "ranks": [
+        {
+          "rank": 1,
+          "answer": "Gappur",
+          "figure": "North Sample",
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 2,
+          "answer": "Ghostganj",
+          "figure": "East Stub",
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 3,
+          "answer": "Hollowpet",
+          "figure": "North Sample",
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 4,
+          "answer": "Idlepur",
+          "figure": "West Stub",
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 5,
+          "answer": "Ipsumabad",
+          "figure": "Lorem Coast",
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 6,
+          "answer": "Ipsumgarh",
+          "figure": "Lorem Coast",
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 7,
+          "answer": "Iztown",
+          "figure": "Upper Mock",
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 8,
+          "answer": "Jaadunagar",
+          "figure": "Lower Mock",
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 9,
+          "answer": "Jabalkot",
+          "figure": "Dummy Hills",
+          "unit": "",
+          "aliases": [
+            "Jabal Kot"
+          ]
+        },
+        {
+          "rank": 10,
+          "answer": "Jhoothpur",
+          "figure": "West Stub",
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 11,
+          "answer": "Kachchapur",
+          "figure": "Old Fixture",
+          "unit": "",
+          "aliases": []
+        }
+      ],
+      "nearMisses": [
+        {
+          "rank": 12,
+          "answer": "Kalpitpur",
+          "figure": "New Fixture",
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 13,
+          "answer": "Khaalipet",
+          "figure": "East Stub",
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 14,
+          "answer": "Kosipur",
+          "figure": "Upper Mock",
+          "unit": "",
+          "aliases": []
+        }
+      ]
+    },
+    "SAMPLE Brands & Business": {
+      "family": "Measure",
+      "shape": "M1",
+      "text": "The most valuable made-up Sampleshire brands",
+      "smallPrint": "Brand value, not company value. Ties go to the older brand.",
+      "measure": "Brand value",
+      "source": "Sampleshire Records Office (SAMPLE DATA, made up for testing. Not real.)",
+      "asOf": "2026-11",
+      "links": [
+        "https://example.com/qui7-sample-data"
+      ],
+      "ranks": [
+        {
+          "rank": 1,
+          "answer": "Chai Charcha Co",
+          "figure": 98000,
+          "unit": "₹ crore",
+          "aliases": [
+            "Chai Charcha"
+          ]
+        },
+        {
+          "rank": 2,
+          "answer": "Dummy Motors",
+          "figure": 87500,
+          "unit": "₹ crore",
+          "aliases": []
+        },
+        {
+          "rank": 3,
+          "answer": "Stub Telecom",
+          "figure": 76200,
+          "unit": "₹ crore",
+          "aliases": []
+        },
+        {
+          "rank": 4,
+          "answer": "Mock Mills",
+          "figure": 65400,
+          "unit": "₹ crore",
+          "aliases": []
+        },
+        {
+          "rank": 5,
+          "answer": "Placeholder Paints",
+          "figure": 54100,
+          "unit": "₹ crore",
+          "aliases": []
+        },
+        {
+          "rank": 6,
+          "answer": "Fixture Foods",
+          "figure": 48800,
+          "unit": "₹ crore",
+          "aliases": []
+        },
+        {
+          "rank": 7,
+          "answer": "Lorem Logistics",
+          "figure": 41200,
+          "unit": "₹ crore",
+          "aliases": []
+        },
+        {
+          "rank": 8,
+          "answer": "Ipsum Insurance",
+          "figure": 37600,
+          "unit": "₹ crore",
+          "aliases": []
+        },
+        {
+          "rank": 9,
+          "answer": "Sandbox Steel",
+          "figure": 33300,
+          "unit": "₹ crore",
+          "aliases": []
+        },
+        {
+          "rank": 10,
+          "answer": "Draft Drinks",
+          "figure": 29900,
+          "unit": "₹ crore",
+          "aliases": []
+        },
+        {
+          "rank": 11,
+          "answer": "Proxy Pharma",
+          "figure": 27400,
+          "unit": "₹ crore",
+          "aliases": []
+        }
+      ],
+      "nearMisses": [
+        {
+          "rank": 12,
+          "answer": "Template Textiles",
+          "figure": 25100,
+          "unit": "₹ crore",
+          "aliases": []
+        },
+        {
+          "rank": 13,
+          "answer": "Null Networks",
+          "figure": 23800,
+          "unit": "₹ crore",
+          "aliases": []
+        },
+        {
+          "rank": 14,
+          "answer": "Beta Bank",
+          "figure": 21000,
+          "unit": "₹ crore",
+          "aliases": []
+        }
+      ]
+    },
+    "SAMPLE Words & Language": {
+      "family": "Word Maths",
+      "shape": "W2",
+      "text": "Made-up Sampleshire railway stations with the longest names",
+      "smallPrint": "Letters only: spaces and punctuation do not count. Ties go alphabetically.",
+      "measure": "Letters",
+      "source": "Sampleshire Records Office (SAMPLE DATA, made up for testing. Not real.)",
+      "asOf": "2026-11",
+      "links": [
+        "https://example.com/qui7-sample-data"
+      ],
+      "ranks": [
+        {
+          "rank": 1,
+          "answer": "Placeholdernagar Junction",
+          "figure": 24,
+          "unit": "letters",
+          "aliases": []
+        },
+        {
+          "rank": 2,
+          "answer": "Mockingbird Cantonment",
+          "figure": 21,
+          "unit": "letters",
+          "aliases": []
+        },
+        {
+          "rank": 3,
+          "answer": "Fixtureganj Terminus",
+          "figure": 19,
+          "unit": "letters",
+          "aliases": []
+        },
+        {
+          "rank": 4,
+          "answer": "Lorem Ipsum Halt Road",
+          "figure": 18,
+          "unit": "letters",
+          "aliases": []
+        },
+        {
+          "rank": 5,
+          "answer": "Sandboxpur Junction",
+          "figure": 18,
+          "unit": "letters",
+          "aliases": []
+        },
+        {
+          "rank": 6,
+          "answer": "Dummy Hills Central",
+          "figure": 17,
+          "unit": "letters",
+          "aliases": []
+        },
+        {
+          "rank": 7,
+          "answer": "Nullabad Junction",
+          "figure": 16,
+          "unit": "letters",
+          "aliases": []
+        },
+        {
+          "rank": 8,
+          "answer": "Draftwala Bazaar",
+          "figure": 15,
+          "unit": "letters",
+          "aliases": []
+        },
+        {
+          "rank": 9,
+          "answer": "Stubbington Halt",
+          "figure": 15,
+          "unit": "letters",
+          "aliases": []
+        },
+        {
+          "rank": 10,
+          "answer": "Proxypet Road",
+          "figure": 12,
+          "unit": "letters",
+          "aliases": []
+        },
+        {
+          "rank": 11,
+          "answer": "Specimen Gate",
+          "figure": 12,
+          "unit": "letters",
+          "aliases": []
+        }
+      ],
+      "nearMisses": [
+        {
+          "rank": 12,
+          "answer": "Templatepur",
+          "figure": 11,
+          "unit": "letters",
+          "aliases": []
+        },
+        {
+          "rank": 13,
+          "answer": "Beta Nagar",
+          "figure": 9,
+          "unit": "letters",
+          "aliases": []
+        },
+        {
+          "rank": 14,
+          "answer": "Testganj",
+          "figure": 8,
+          "unit": "letters",
+          "aliases": []
+        }
+      ]
+    },
+    "SAMPLE Food & Drink": {
+      "family": "Answer Flip",
+      "shape": "F4",
+      "text": "Where it is from: made-up Sampleshire districts by number of tagged snacks",
+      "smallPrint": "Snacks on the made-up Sampleshire register. Ties go alphabetically.",
+      "measure": "Snacks",
+      "source": "Sampleshire Records Office (SAMPLE DATA, made up for testing. Not real.)",
+      "asOf": "2026-11",
+      "links": [
+        "https://example.com/qui7-sample-data"
+      ],
+      "ranks": [
+        {
+          "rank": 1,
+          "answer": "North Sample",
+          "figure": 41,
+          "unit": "snacks",
+          "aliases": []
+        },
+        {
+          "rank": 2,
+          "answer": "South Sample",
+          "figure": 37,
+          "unit": "snacks",
+          "aliases": []
+        },
+        {
+          "rank": 3,
+          "answer": "East Stub",
+          "figure": 33,
+          "unit": "snacks",
+          "aliases": []
+        },
+        {
+          "rank": 4,
+          "answer": "West Stub",
+          "figure": 30,
+          "unit": "snacks",
+          "aliases": []
+        },
+        {
+          "rank": 5,
+          "answer": "Upper Mock",
+          "figure": 26,
+          "unit": "snacks",
+          "aliases": []
+        },
+        {
+          "rank": 6,
+          "answer": "Lower Mock",
+          "figure": 22,
+          "unit": "snacks",
+          "aliases": []
+        },
+        {
+          "rank": 7,
+          "answer": "Old Fixture",
+          "figure": 19,
+          "unit": "snacks",
+          "aliases": []
+        },
+        {
+          "rank": 8,
+          "answer": "New Fixture",
+          "figure": 17,
+          "unit": "snacks",
+          "aliases": []
+        },
+        {
+          "rank": 9,
+          "answer": "Dummy Hills",
+          "figure": 15,
+          "unit": "snacks",
+          "aliases": []
+        },
+        {
+          "rank": 10,
+          "answer": "Lorem Coast",
+          "figure": 12,
+          "unit": "snacks",
+          "aliases": []
+        },
+        {
+          "rank": 11,
+          "answer": "Ipsum Plains",
+          "figure": 10,
+          "unit": "snacks",
+          "aliases": []
+        }
+      ],
+      "nearMisses": [
+        {
+          "rank": 12,
+          "answer": "Draft Valley",
+          "figure": 8,
+          "unit": "snacks",
+          "aliases": []
+        },
+        {
+          "rank": 13,
+          "answer": "Proxy Delta",
+          "figure": 6,
+          "unit": "snacks",
+          "aliases": []
+        },
+        {
+          "rank": 14,
+          "answer": "Null Island",
+          "figure": 3,
+          "unit": "snacks",
+          "aliases": []
+        }
+      ]
+    },
+    "SAMPLE History & Politics": {
+      "family": "Clock",
+      "shape": "K1",
+      "text": "The first 11 mayors of made-up Sampleshire City",
+      "smallPrint": "By the year they first took office. Acting mayors do not count.",
+      "measure": "Took office",
+      "source": "Sampleshire Records Office (SAMPLE DATA, made up for testing. Not real.)",
+      "asOf": "2026-11",
+      "links": [
+        "https://example.com/qui7-sample-data"
+      ],
+      "ranks": [
+        {
+          "rank": 1,
+          "answer": "Lata Specimen",
+          "figure": 1951,
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 2,
+          "answer": "Gopal Trial",
+          "figure": 1953,
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 3,
+          "answer": "Meera Mockup",
+          "figure": 1956,
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 4,
+          "answer": "Suresh Pilot",
+          "figure": 1958,
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 5,
+          "answer": "Anita Prototype",
+          "figure": 1961,
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 6,
+          "answer": "Harish Rehearsal",
+          "figure": 1964,
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 7,
+          "answer": "Zoya Dryrun",
+          "figure": 1967,
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 8,
+          "answer": "Bharat Benchmark",
+          "figure": 1969,
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 9,
+          "answer": "Usha Demo",
+          "figure": 1972,
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 10,
+          "answer": "Farhan Fixture",
+          "figure": 1975,
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 11,
+          "answer": "Rekha Runthrough",
+          "figure": 1977,
+          "unit": "",
+          "aliases": []
+        }
+      ],
+      "nearMisses": [
+        {
+          "rank": 12,
+          "answer": "Om Outline",
+          "figure": 1980,
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 13,
+          "answer": "Pooja Preview",
+          "figure": 1982,
+          "unit": "",
+          "aliases": []
+        },
+        {
+          "rank": 14,
+          "answer": "Sunil Sketch",
+          "figure": 1985,
+          "unit": "",
+          "aliases": []
+        }
+      ]
+    }
+  },
+  "superBall": {
+    "theme": "SAMPLE Super Ball",
+    "text": "The longest made-up rivers of Sampleshire",
+    "smallPrint": "Length within Sampleshire only. Ties go to the longer river overall.",
+    "measure": "Length",
+    "source": "Sampleshire Rivers Board (SAMPLE DATA, made up for testing. Not real.)",
+    "asOf": "2026",
+    "links": [
+      "https://example.com/qui7-sample-data"
+    ],
+    "ranks": [
+      {
+        "rank": 1,
+        "answer": "Lorem",
+        "figure": 812,
+        "unit": "km",
+        "aliases": []
+      },
+      {
+        "rank": 2,
+        "answer": "Ipsum",
+        "figure": 760,
+        "unit": "km",
+        "aliases": []
+      },
+      {
+        "rank": 3,
+        "answer": "Dolor",
+        "figure": 705,
+        "unit": "km",
+        "aliases": []
+      },
+      {
+        "rank": 4,
+        "answer": "Sitamet",
+        "figure": 650,
+        "unit": "km",
+        "aliases": []
+      },
+      {
+        "rank": 5,
+        "answer": "Consect",
+        "figure": 598,
+        "unit": "km",
+        "aliases": []
+      },
+      {
+        "rank": 6,
+        "answer": "Adipis",
+        "figure": 540,
+        "unit": "km",
+        "aliases": []
+      },
+      {
+        "rank": 7,
+        "answer": "Elitra",
+        "figure": 497,
+        "unit": "km",
+        "aliases": []
+      },
+      {
+        "rank": 8,
+        "answer": "Seddo",
+        "figure": 451,
+        "unit": "km",
+        "aliases": []
+      },
+      {
+        "rank": 9,
+        "answer": "Eiusmod",
+        "figure": 402,
+        "unit": "km",
+        "aliases": []
+      },
+      {
+        "rank": 10,
+        "answer": "Tempor",
+        "figure": 377,
+        "unit": "km",
+        "aliases": []
+      },
+      {
+        "rank": 11,
+        "answer": "Incidi",
+        "figure": 340,
+        "unit": "km",
+        "aliases": []
+      }
+    ],
+    "nearMisses": [
+      {
+        "rank": 12,
+        "answer": "Labore",
+        "figure": 310,
+        "unit": "km",
+        "aliases": []
+      },
+      {
+        "rank": 13,
+        "answer": "Dolore",
+        "figure": 288,
+        "unit": "km",
+        "aliases": []
+      },
+      {
+        "rank": 14,
+        "answer": "Magna",
+        "figure": 250,
+        "unit": "km",
+        "aliases": []
+      }
+    ]
+  }
+}
