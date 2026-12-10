@@ -924,6 +924,9 @@ test('the rules, premise first: seven slides, the credit on each, the themes shu
       const slide = page.locator(`.slide[data-slide="${n}"]`);
       await expect(slide.locator('.slide-title')).toHaveText(RULE_SLIDES[n - 1]!);
       await expect(slide.locator('.slide-credit'), `slide ${n}: the credit`).toHaveText("Inspired by TENS10N, Ian Leighfield's YouTube quiz");
+      // On /rules TENS10N links to its channel, in a new tab.
+      await expect(slide.locator('.slide-credit a')).toHaveAttribute('href', 'https://www.youtube.com/@Tens10n_game');
+      await expect(slide.locator('.slide-credit a')).toHaveAttribute('target', '_blank');
       if (RULE_SLIDES[n - 1] === 'A Test') {
         const shown = await slide.locator('.sl-over .plate').allTextContents();
         expect(shown).toHaveLength(7);

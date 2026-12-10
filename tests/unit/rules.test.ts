@@ -111,20 +111,15 @@ describe('setting the order of play', () => {
     expect([1, 2, 3, 4, 5, 6, 7].map(isLocked)).toEqual([false, false, false, false, true, true, true]);
   });
 
-  it('never lines the still-to-play list up with overs 5, 6 and 7', () => {
+  it('lists the still-to-play themes alphabetically, the same whatever the over order, so it gives nothing away (pentest 2026-12-10)', () => {
     for (let seed = 0; seed < 200; seed++) {
-      const { overs } = setOrderOfPlay(themes, seed);
+      const { overs, stillToPlay: atSet } = setOrderOfPlay(themes, seed);
       const locked = overs.slice(4);
-      const list = stillToPlay(locked, seed * 31 + 1);
-      expect([...list].sort()).toEqual([...locked].sort());
-      list.forEach((theme, i) => expect(theme).not.toBe(locked[i]));
+      const list = stillToPlay(locked);
+      expect(list).toEqual([...locked].sort((a, b) => a.localeCompare(b)));
+      expect(atSet).toEqual(list);
+      expect(stillToPlay([...locked].reverse()), 'another order of the same three: the same list').toEqual(list);
     }
-  });
-
-  it('shuffles the still-to-play list differently on different showings', () => {
-    const locked = setOrderOfPlay(themes, 3).overs.slice(4);
-    const seen = new Set(Array.from({ length: 20 }, (_, i) => stillToPlay(locked, i).join('|')));
-    expect(seen.size).toBe(2); // the only two orders of 3 with nothing in its own slot
   });
 });
 

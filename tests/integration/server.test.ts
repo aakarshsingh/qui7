@@ -611,6 +611,24 @@ describe('the server', () => {
     game.ws.close();
   });
 
+  it('survives a bad message from any page: one too big, or not a WebSocket frame at all (pentest 2026-12-10)', async () => {
+    const closed = (c: Client) => new Promise((done) => c.ws.on('close', done));
+    const big = await connect(server, 'game');
+    big.ws.on('error', () => {});
+    await big.next((m) => m.type === 'view');
+    big.ws.send('x'.repeat(70 * 1024));
+    await closed(big);
+    const raw = await connect(server, 'game');
+    raw.ws.on('error', () => {});
+    await raw.next((m) => m.type === 'view');
+    // A masked text frame with a reserved opcode: no WebSocket library sends it, a hand-made one can.
+    (raw.ws as unknown as { _socket: { write: (b: Buffer) => void } })._socket.write(Buffer.from([0x83, 0x80, 1, 2, 3, 4]));
+    await closed(raw);
+    const after = await connect(server, 'game');
+    expect((await after.next((m) => m.type === 'view')).view.scene, 'still serving').toBe('setup');
+    after.ws.close();
+  });
+
   it('answers a ping from either page with a pong, and nothing else', async () => {
     for (const role of ['admin', 'game']) {
       const page = await connect(server, role);

@@ -581,6 +581,8 @@ test('Rules: the same seven slides in Playing conditions and on /rules, offline,
     const slide = page.locator(`[data-scene="conditions"] .slide[data-slide="${n}"]`);
     await expect(slide).toBeVisible();
     await expect(slide.locator('.slide-title')).toHaveText(RULE_SLIDES[n - 1]!);
+    // No link on the shared window: the host clicks it to let the sound out, and must never land on YouTube.
+    await expect(slide.locator('.slide-credit a')).toHaveCount(0);
     onGame.push(await read(slide));
     if (n < RULE_SLIDES.length) send({ type: 'nextSlide' });
   }

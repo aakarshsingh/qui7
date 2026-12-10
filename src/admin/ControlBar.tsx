@@ -6,8 +6,8 @@
  * Lock admin, and the one Next button, labelled with what it will do; at Close of
  * play it starts the next Test. Enter presses Next (see main.tsx).
  *
- * On a phone (admin/index.html, max-width 640px) the scene and stage share one
- * line with the light and Lock admin; the strip folds to the current over
+ * On a phone (admin/index.html, max-width 640px) the scene and stage take one
+ * line and the light, the sound, Discard Test and Lock admin the next; the strip folds to the current over
  * behind an "Order of play" toggle; and Undo, Bad light and Next are
  * pinned to the bottom of the screen. On a wider screen the toggle is hidden
  * and the two button groups lay out exactly as one row.

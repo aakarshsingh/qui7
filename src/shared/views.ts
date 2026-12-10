@@ -285,8 +285,8 @@ export function gameView(state: GameState, seriesRows: readonly SeriesRow[] | nu
           current: over ? over.n : null,
         }
       : null,
-    /** The locked themes, shuffled so none lines up with its over; gone once the Powerplay is confirmed. */
-    stillToPlay: state.order && !confirmed ? stillToPlay(state.order.overs.slice(TEA_AFTER), state.stillSeed) : null,
+    /** The locked themes, alphabetical, so the list says nothing of their overs; gone once the Powerplay is confirmed. */
+    stillToPlay: state.order && !confirmed ? stillToPlay(state.order.overs.slice(TEA_AFTER)) : null,
     toss: state.toss,
     standings: standings(tallies(state, { shownOnly: true }), superBallWinner(state)),
     overStage: stageOf(state),

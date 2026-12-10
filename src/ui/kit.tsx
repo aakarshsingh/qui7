@@ -13,6 +13,7 @@ import { CARD_BEAT_MS, FLAP_SETTLE_MS, FLIP_MS, HANG_IN_MS, ROW_INTERVAL_MS } fr
 import { runsText as fmt } from '../shared/runs';
 import { RUNS_TAIL, RUNS_TOP, STRATEGIC_TIMEOUT_S } from '../shared/vocab';
 import { BadLightIcon, BallIcon, BatIcon, Jerseys, LockIcon, PlayIcon } from './icons';
+import { TENS10N_URL } from './RulesSlides';
 import { Lamp, type LampState } from './Lamp';
 import { useMorph } from './morph';
 import { FlipPlate, Plate } from './Plate';
@@ -105,7 +106,11 @@ function FlapBoard() {
         </>
       ))}
       <p class="kit-credit">
-        Inspired by <i>TENS10N</i>, Ian Leighfield's YouTube quiz
+        Inspired by{' '}
+        <a href={TENS10N_URL} target="_blank" rel="noopener noreferrer">
+          <i>TENS10N</i>
+        </a>
+        , Ian Leighfield's YouTube quiz
       </p>
     </div>
   );
@@ -581,6 +586,7 @@ body { margin: 0; background: var(--g-board); }
 .kit-tea::after { content: ""; flex: 1; height: 3px; background: var(--ribbon); }
 .kit-credit { font-size: 17px; color: var(--cream-dim); margin-top: 16px; }
 .kit-credit i { font-style: normal; color: var(--cream); letter-spacing: .08em; }
+.kit-credit a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 /* the Powerplay screen at Tea, after the mockup's captain's call */
 .kit-pp > * { position: absolute; }
 .kit-pp-k { font: 13px var(--plate-font); letter-spacing: .3em; text-transform: uppercase; color: var(--gold); }

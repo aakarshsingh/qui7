@@ -133,6 +133,8 @@ export function createHttp({
     for (const [ws, role] of sockets) if (role === 'admin') ws.send(fresh);
   };
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
+  // A socket's or the server's error must never reach the process: anyone with the game link can send a bad frame (pentest 2026-12-10).
+  wss.on('error', () => {});
 
   const send = (ws: WebSocket, message: ServerMessage) => ws.send(JSON.stringify(message));
   const viewFor = (role: Role, state: GameState): ServerMessage =>
@@ -219,6 +221,8 @@ export function createHttp({
         sounds.set(ws, 'off');
         toAdmins();
       }
+      // Too big, or not a WebSocket frame: drop that page, keep the night (pentest 2026-12-10).
+      ws.on('error', () => ws.terminate());
       ws.on('close', () => {
         sockets.delete(ws);
         if (sounds.delete(ws)) toAdmins();

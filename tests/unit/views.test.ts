@@ -225,9 +225,10 @@ describe('the game feed', () => {
     const before = gameView(d.state);
     expect(before.order!.overs.slice(4)).toEqual([null, null, null]);
     expect(before.order!.overs.slice(0, 4).every((t) => typeof t === 'string')).toBe(true);
-    expect([...before.stillToPlay!].sort()).toEqual([...d.state.order!.overs.slice(4)].sort());
-    before.stillToPlay!.forEach((t, i) => expect(t).not.toBe(d.state.order!.overs[4 + i]));
+    // Alphabetical, and the same at every showing: it says nothing about which over is which (pentest 2026-12-10).
+    expect(before.stillToPlay).toEqual([...d.state.order!.overs.slice(4)].sort((a, b) => a.localeCompare(b)));
     for (let i = 0; i < 4; i++) d.over({ GULLIES: 2 });
+    expect(gameView(d.state).stillToPlay, 'the same at Tea').toEqual(before.stillToPlay);
     d.send({ type: 'pickPowerplay', over: 7 });
     expect(gameView(d.state).order!.overs.slice(4)).toEqual([null, null, null]);
     d.send({ type: 'confirmPowerplay' });

@@ -50,7 +50,7 @@ function RulesPage() {
         Slide {n} of {LAST}: {RULE_SLIDES[n - 1]}
       </p>
       <div class="rp-slide">
-        <RulesSlide key={n} slide={n} animate />
+        <RulesSlide key={n} slide={n} animate linked />
       </div>
       <nav class="rp-nav" aria-label="Slides">
         <button type="button" disabled={n === 1} onClick={() => go(n - 1)}>

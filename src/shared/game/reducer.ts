@@ -95,8 +95,6 @@ export interface GameState {
   powerplay: PowerplayState | null;
   superBall: SuperBallState | null;
   result: ResultOrSuperBall | null;
-  /** Seed for the still-to-play shuffle; changes each time the scene changes. */
-  stillSeed: number;
 }
 
 export const initialState = (): GameState => ({
@@ -116,7 +114,6 @@ export const initialState = (): GameState => ({
   powerplay: null,
   superBall: null,
   result: null,
-  stillSeed: 0,
 });
 
 export const TIMEOUT_MS = STRATEGIC_TIMEOUT_S * 1000;
@@ -300,7 +297,7 @@ function apply(state: GameState, event: GameEvent): GameState {
 export function reduce(state: GameState, event: GameEvent): GameState {
   const next = apply(state, event);
   const seq = state.seq + 1;
-  return { ...next, seq, last: event, stillSeed: next.scene === state.scene ? next.stillSeed : seq };
+  return { ...next, seq, last: event };
 }
 
 export const replay = (events: readonly GameEvent[]): GameState => events.reduce(reduce, initialState());

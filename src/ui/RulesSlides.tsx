@@ -31,6 +31,7 @@ const CSS = `
 .slide-pic { flex: 1; display: grid; align-content: center; gap: 12px; padding-top: 24px; }
 .slide-credit { margin: 6px 0 0; text-align: center; font: 400 var(--t-label)/1.2 var(--text-font); letter-spacing: 0; color: var(--g-dim); }
 .slide-credit i { font-style: normal; color: var(--g-white); }
+.slide-credit a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .slide .plate { min-height: 0; height: 100%; }
 .slide .sl-k { font-size: var(--t-label); line-height: 1; text-transform: uppercase; color: var(--g-yellow); }
 .slide .sl-n { font-size: var(--t-name); color: var(--g-yellow); }
@@ -369,7 +370,15 @@ const ties: Slide = {
 const SLIDES = [theGame, anOver, theRuns, drs, aTest, powerplay, ties];
 
 /** One rules slide, 1 to 7. Remount it (a `key`) to hang the next one in. */
-export function RulesSlide({ slide, animate = false }: { slide: number; animate?: boolean }) {
+/** TENS10N's channel, linked from the credit on /rules. */
+export const TENS10N_URL = 'https://www.youtube.com/@Tens10n_game';
+
+/**
+ * `linked`: TENS10N in the credit links to its channel, in a new tab. Only on
+ * /rules: on the shared game window a click (the one that lets the sound out)
+ * must never open YouTube in front of the room.
+ */
+export function RulesSlide({ slide, animate = false, linked = false }: { slide: number; animate?: boolean; linked?: boolean }) {
   const n = Math.min(Math.max(1, Math.round(slide)), RULE_SLIDES.length);
   const { words, pic } = SLIDES[n - 1]!;
   // Fixed as the slide arrives, so one drawn still after a reload never hangs in later.
@@ -386,7 +395,15 @@ export function RulesSlide({ slide, animate = false }: { slide: number; animate?
         <p class="slide-words">{words}</p>
         {pic(hanger(hangs), themes, hangs)}
         <p class="slide-credit">
-          Inspired by <i>TENS10N</i>, Ian Leighfield's YouTube quiz
+          Inspired by{' '}
+          {linked ? (
+            <a href={TENS10N_URL} target="_blank" rel="noopener noreferrer">
+              <i>TENS10N</i>
+            </a>
+          ) : (
+            <i>TENS10N</i>
+          )}
+          , Ian Leighfield's YouTube quiz
         </p>
       </section>
     </>

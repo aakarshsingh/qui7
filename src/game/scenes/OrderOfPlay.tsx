@@ -1,7 +1,7 @@
 /**
  * The order of play between overs: played overs dark, the next one edged in
  * white, Tea, and shutters over the three still locked; the standings with
- * their totals on tins; the locked three only as an unordered "Still to play"
+ * their totals on tins; the locked three only as an alphabetical "Still to play"
  * list; the bat on the unit who bats first next; ×2 on the Powerplay over once
  * it is confirmed.
  *
