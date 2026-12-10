@@ -2,9 +2,9 @@
  * The game page: screen-shared on Zoom. It draws only what the server's game
  * view says. Views arriving after the connection may animate; the first one
  * is drawn still, so a reload never replays motion. The screen is drawn at
- * 1280×720 and scaled to the window. Optional sound (sound.ts): "Sound on"
- * on the holding screen, or the S key at any time; this page knocks on each
- * scene change the room sees (16F1).
+ * 1280×720 and scaled to the window. Sound (sound.ts) as admin switches it,
+ * let out by the first click or key in this window ("Sound on" on the holding
+ * screen is one); this page knocks on each scene change the room sees (16F1).
  *
  * Safety, the covers: Bad light while the host calls it; the
  * Third umpire, put up by the page itself for an undo (the state number going
@@ -31,7 +31,7 @@ import { Powerplay, PP_HOLD_MS } from './scenes/Powerplay';
 import { RainStopsPlay, type CoverKind } from './scenes/RainStopsPlay';
 import { Review } from './scenes/Review';
 import { SetOrder, Wordmark } from './scenes/SetOrder';
-import { knock, soundOn, soundState, toggleSound, type SoundState } from './sound';
+import { knock, soundState, wakeSound, wantSound } from './sound';
 
 const STAGE_W = 1280;
 const STAGE_H = 720;
@@ -143,6 +143,7 @@ const link = connect('game', {
     noServerTimer = undefined;
     batch(() => {
       noServer.value = false;
+      wantSound(v.sound); // admin's switch, on arrival and after a reload (T23, T24)
       onView(v, isLive);
     });
   },
@@ -186,30 +187,9 @@ effect(() => {
   tellSound();
 });
 
-/** A press on S says what it did, for a moment, so the host never switches the sound off unknowingly (T13). */
-const SIGN_MS = 2_000;
-const SOUND_SIGN: Record<SoundState, string> = { on: 'Sound on', off: 'Sound off', blocked: 'Sound blocked' };
-const soundSign = signal<string | null>(null);
-let signTimer: ReturnType<typeof setTimeout> | undefined;
-function flipSound() {
-  toggleSound();
-  soundSign.value = SOUND_SIGN[soundState.peek()];
-  clearTimeout(signTimer);
-  signTimer = setTimeout(() => (soundSign.value = null), SIGN_MS);
-}
-
-function SoundSign() {
-  return soundSign.value ? (
-    <div class="sound-sign" role="status">
-      {soundSign.value}
-    </div>
-  ) : null;
-}
-
-// S switches the sound at any time, in this window.
-addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() === 's' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) flipSound();
-});
+// Chrome lets the sound out from the first click or key in this window, and any later one wakes it again (T24).
+addEventListener('click', wakeSound);
+addEventListener('keydown', wakeSound);
 
 function Holding() {
   return (
@@ -217,13 +197,14 @@ function Holding() {
       <div class="holding-card">
         <Wordmark class="big" />
         <span class="holding-line">Play will start shortly</span>
-        {soundOn.value ? (
-          <span style={SOUND}>Sound is on. Press S to turn it off.</span>
-        ) : (
-          <button type="button" style={{ ...SOUND, ...SOUND_BUTTON }} onClick={flipSound}>
+        {/* With admin's sound wanted: the click that lets it out, until it is out (T24). */}
+        {soundState.value === 'on' ? (
+          <span style={SOUND}>Sound is on.</span>
+        ) : soundState.value === 'blocked' ? (
+          <button type="button" style={{ ...SOUND, ...SOUND_BUTTON }} onClick={wakeSound}>
             Sound on
           </button>
-        )}
+        ) : null}
       </div>
     </div>
   );
@@ -288,7 +269,6 @@ render(
   <Stage>
     <Scene />
     <Covers />
-    <SoundSign />
   </Stage>,
   document.getElementById('app')!,
 );

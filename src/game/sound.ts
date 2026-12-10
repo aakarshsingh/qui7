@@ -2,11 +2,12 @@
  * The game's sounds, made in the page with Web Audio, so there is no file to
  * load: a thin metal tin landing on its peg when totals change; the dry
  * clatter of flaps while a split-flap board settles; one soft wooden knock on
- * each scene change the room sees (16F1, T1). All off until switched on in
- * this window (Chrome needs a press there), so a reload turns them off again.
- * Nothing depends on them: where there is no audio, silence.
- * The browser may suspend the audio later: each sound wakes it, and
- * `soundState` says "blocked" meanwhile, for admin to show (T10, T13).
+ * each scene change the room sees (16F1, T1). Admin switches them: the page
+ * follows the game view's `sound`, after a reload too (T23, T24). Chrome lets
+ * no audio out until a click or key in this window, so `wakeSound` runs on
+ * each one; until then, and whenever the browser suspends the audio later,
+ * `soundState` says "blocked", for admin to show (T10, T13). Each sound also
+ * tries to wake it. Nothing depends on them: where there is no audio, silence.
  */
 import { computed, signal } from '@preact/signals';
 
@@ -20,10 +21,10 @@ export const soundState = computed<SoundState>(() => (!soundOn.value ? 'off' : r
 
 let audio: AudioContext | null = null;
 
-/** Switches the sound on or off; call it from a press. */
-export function toggleSound(): void {
-  if (soundOn.value) {
-    soundOn.value = false;
+/** Turns the sound on or off, as admin wants it (T24). */
+export function wantSound(on: boolean): void {
+  if (!on || soundOn.value) {
+    soundOn.value = on;
     return;
   }
   try {
@@ -38,6 +39,11 @@ export function toggleSound(): void {
   } catch {
     // No audio on this machine.
   }
+}
+
+/** A click or key in this window: Chrome lets the audio out from the first one (T24). */
+export function wakeSound(): void {
+  if (soundOn.value) wake();
 }
 
 /** Asks a suspended audio to run again; its state follows by itself. */

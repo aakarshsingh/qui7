@@ -24,13 +24,13 @@ export type Press = (body: { type: CommandType } & Record<string, unknown>) => v
 /** Steps Next names but can't do alone: they need a choice on the screen below. */
 const ON_SCREEN = new Set<CommandType>(['loadSet', 'pickUnits', 'lockAnswer', 'pickPowerplay']);
 
-/** The game window's sound, in admin's words (T13). */
-const GAME_SOUND: Record<AdminView['gameSound'], string> = { none: 'No game window', off: 'Sound off', on: 'Sound on', blocked: 'Sound blocked' };
+/** The game window's sound, in admin's words (T13, T24). */
+const GAME_SOUND: Record<AdminView['gameSound'], string> = { none: 'No game window', off: 'Sound off', on: 'Sound on', blocked: 'Sound blocked: click the game window once' };
 const GAME_SOUND_HINT: Record<AdminView['gameSound'], string> = {
   none: 'No game window is open',
-  off: 'Press S in the game window to turn the sound on',
-  on: 'The game window plays the clank',
-  blocked: 'The browser has paused the sound: press S twice in the game window',
+  off: 'The game window is silent: the switch beside this turns its sound on',
+  on: 'The game window plays its sounds',
+  blocked: 'The browser holds the sound until a click or key in the game window',
 };
 
 const STAGE = { question: 'The question', answers: 'The answers', card: 'The card' } as const;

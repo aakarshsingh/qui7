@@ -247,25 +247,31 @@ const LENGTHS = { clank: CLANK_S, knock: KNOCK_S };
  * the clanks again with their times after the page opened; and any sound cut short.
  */
 const fakeAudio = (lengths: { clank: number; knock: number }) => {
-  const w = window as unknown as { clanks: number[]; sounds: string[]; stopped: string[]; AudioContext: unknown };
+  const w = window as unknown as { clanks: number[]; sounds: string[]; stopped: string[]; AudioContext: unknown; audioAllowed?: boolean };
   w.clanks = [];
   w.sounds = [];
   w.stopped = [];
   const node = () => ({ connect: (n: unknown) => n, start: () => {}, stop: () => {}, gain: { value: 0, setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {}, linearRampToValueAtTime: () => {} }, frequency: { value: 0, setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} }, Q: { value: 0 }, type: '', buffer: null });
+  // A real click or key, not Playwright's own evaluations, which count as a gesture in Chrome's eyes.
+  let pressed = false;
+  for (const type of ['pointerdown', 'keydown']) addEventListener(type, (e) => (pressed ||= e.isTrusted), true);
+  const allowed = () => pressed || w.audioAllowed === true;
   const kindOf = (seconds: number) => (Math.abs(seconds - lengths.clank) < 1e-3 ? 'clank' : Math.abs(seconds - lengths.knock) < 1e-3 ? 'knock' : 'clatter');
   w.AudioContext = class {
     currentTime = 0;
     sampleRate = 8_000;
     destination = {};
-    // Running once made in a press, as in Chrome; the browser can suspend it later (T10).
-    state = 'running';
+    // As in Chrome: running only once the page has had a click or key (or `audioAllowed`, for a page Chrome lets play at once); the browser can suspend it later (T10, T24).
+    state = allowed() ? 'running' : 'suspended';
     onstatechange: (() => void) | null = null;
     constructor() {
       (w as unknown as { audio: unknown }).audio = this;
     }
     resume = () => {
-      this.state = 'running';
-      this.onstatechange?.();
+      if (allowed()) {
+        this.state = 'running';
+        this.onstatechange?.();
+      }
       return Promise.resolve();
     };
     createGain = node;
@@ -290,7 +296,12 @@ const fakeAudio = (lengths: { clank: number; knock: number }) => {
   };
 };
 
-test('how a score goes up: the runs, a pause, the tins with one clank; then the board sorts, one board at a time; silent until Sound is on', async ({ page }) => {
+/** A click in the game window: Chrome lets its audio out from here (T24). */
+const wakeAudio = (page: Page) => page.mouse.click(5, 5);
+/** For a page Chrome lets play without a click, as after a reload the host had already clicked through. */
+const allowAudio = () => ((window as unknown as { audioAllowed: boolean }).audioAllowed = true);
+
+test('how a score goes up: the runs, a pause, the tins with one clank; then the board sorts, one board at a time; silent until a click in the game window', async ({ page }) => {
   test.setTimeout(60_000);
   const { server, send, state } = await serve((send) => {
     setUp(send);
@@ -327,14 +338,14 @@ test('how a score goes up: the runs, a pause, the tins with one clank; then the 
   });
   const film = () => page.evaluate(() => (window as unknown as { film: { at: number; runs: string; totals: string; order: string }[] }).film);
 
-  await test.step('silent by default', async () => {
+  await test.step('silent until a click, though admin wants the sound', async () => {
     send({ type: 'revealBatch' }); // 1 to 3
     await page.waitForTimeout(batchBusyMs(3));
     expect(await clanks()).toEqual([]);
   });
 
-  await test.step('S turns the sound on; a batch with no score is silent', async () => {
-    await page.keyboard.press('s');
+  await test.step('a click lets the sound out; a batch with no score is silent', async () => {
+    await wakeAudio(page);
     send({ type: 'revealBatch' }); // 4 to 7
     await page.waitForTimeout(batchBusyMs(4, { scores: false }));
     expect(await clanks()).toEqual([]);
@@ -365,8 +376,6 @@ test('how a score goes up: the runs, a pause, the tins with one clank; then the 
   expect(orders).toEqual([[a, b, c, d], [d, a, b, c], [d, b, a, c], [d, b, c, a]].map((o) => o.join(' ')));
   near(at((s) => s.order === orders[2]) - at((s) => s.order === orders[1]), SORT_STEP_MS, 'one board after another');
 
-  // A press of S turns it off again.
-  await page.keyboard.press('s');
   expect(nextAction(state())).toMatchObject({ command: 'closeOver' });
 });
 
@@ -384,7 +393,7 @@ test('a Fix to a shown total is quiet: no pause, no swing, no clank', async ({ p
   await page.goto(`${server.url}/game/`);
   const tins = page.locator(`.unit[data-unit="${unit}"] .tins`);
   await expect(tins).toHaveAttribute('aria-label', '1');
-  await page.keyboard.press('s');
+  await wakeAudio(page);
   send({ type: 'fixLock', unit, text: 'Call 0', rank: null, drs: false });
   await expect(tins).toHaveAttribute('aria-label', '0', { timeout: 500 });
   await expect(page.locator('.tin.swing, .tin.off')).toHaveCount(0);
@@ -392,15 +401,19 @@ test('a Fix to a shown total is quiet: no pause, no swing, no clank', async ({ p
   expect(await page.evaluate(() => (window as unknown as { clanks: number[] }).clanks)).toEqual([]);
 });
 
-test('Sound on: a button on the holding screen, off again after a reload', async ({ page }) => {
+test('Sound on: the holding screen\'s button lets admin\'s sound out, again after a reload; with admin\'s switch off there is none (T24)', async ({ page }) => {
   const { server } = await serve(() => {});
   await page.addInitScript(fakeAudio, LENGTHS);
   await page.goto(`${server.url}/game/`);
   await page.getByRole('button', { name: 'Sound on' }).click();
   await expect(page.getByRole('button', { name: 'Sound on' })).toHaveCount(0);
   await expect(page.locator('.holding')).toContainText('Sound is on');
+  await expect(page.locator('.holding')).not.toContainText('Press S');
   await page.reload();
   await expect(page.getByRole('button', { name: 'Sound on' })).toBeVisible();
+  expect(server.session.setSound(false, 'admin').ok).toBe(true);
+  await expect(page.getByRole('button', { name: 'Sound on' })).toHaveCount(0);
+  await expect(page.locator('.holding')).not.toContainText('Sound');
 });
 
 test('Timed out stays on its plate, off the Wides line; with no Wides there is no Wides step, and its −2 lands with the last batch', async ({ page }) => {
@@ -620,28 +633,61 @@ const suspendAudio = (page: Page) =>
     a.onstatechange?.();
   });
 
-test('the sound: S shows a sign on the game for a moment, and admin always shows the game window\'s sound (T13)', async ({ page, context }) => {
+test('the game follows admin\'s sound switch, through a reload; admin says when the game window needs a click; S does nothing (T13, T23, T24)', async ({ page, context }) => {
+  test.setTimeout(60_000);
   const { server } = await serve(() => {});
   const admin = await context.newPage();
   await admin.goto(`${server.url}/admin/`);
   await admin.getByRole('button', { name: 'Unlock' }).click();
   await admin.getByRole('button', { name: 'No', exact: true }).click();
   const shows = admin.locator('.control-bar .game-sound');
+  const toggle = admin.locator('.control-bar').getByRole('button', { name: /^Sound/ });
+  const BLOCKED = 'Sound blocked: click the game window once';
   await expect(shows).toHaveText('No game window');
   await page.addInitScript(fakeAudio, LENGTHS);
   await page.goto(`${server.url}/game/`);
-  await expect(shows).toHaveText('Sound off');
-  await page.keyboard.press('s');
-  const sign = page.locator('.sound-sign');
-  await expect(sign).toHaveText('Sound on');
-  await expect(shows).toHaveText('Sound on');
-  await expect(sign).toHaveCount(0, { timeout: 3_000 });
-  // The browser suspends the audio: admin says so, rather than "on".
-  await suspendAudio(page);
-  await expect(shows).toHaveText('Sound blocked');
-  await page.keyboard.press('s');
-  await expect(sign).toHaveText('Sound off');
-  await expect(shows).toHaveText('Sound off');
+
+  await test.step('wanted on: blocked until a click in the game window, then on', async () => {
+    await expect(shows).toHaveText(BLOCKED);
+    await wakeAudio(page);
+    await expect(shows).toHaveText('Sound on');
+  });
+
+  await test.step('S does nothing', async () => {
+    await page.keyboard.press('s');
+    await page.waitForTimeout(300);
+    await expect(shows).toHaveText('Sound on');
+    await expect(page.locator('.sound-sign')).toHaveCount(0);
+  });
+
+  await test.step('admin\'s toggle turns it off and on again', async () => {
+    await toggle.click();
+    await expect(shows).toHaveText('Sound off');
+    await toggle.click();
+    await expect(shows).toHaveText('Sound on');
+  });
+
+  await test.step('the browser suspends it: admin says so; any key in the game window wakes it', async () => {
+    await suspendAudio(page);
+    await expect(shows).toHaveText(BLOCKED);
+    await page.keyboard.press('x');
+    await expect(shows).toHaveText('Sound on');
+  });
+
+  await test.step('a reload follows the switch: blocked until a click, then on; off stays off, with no audio made', async () => {
+    await page.reload();
+    await expect(shows).toHaveText(BLOCKED);
+    await wakeAudio(page);
+    await expect(shows).toHaveText('Sound on');
+    await toggle.click();
+    await expect(shows).toHaveText('Sound off');
+    await page.reload();
+    await expect(page.locator('[data-scene="setup"]')).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(shows).toHaveText('Sound off');
+    expect(await page.evaluate(() => (window as unknown as { audio?: unknown }).audio), 'no audio while off').toBeUndefined();
+  });
+
   await page.close();
   await expect(shows).toHaveText('No game window');
 });
@@ -655,7 +701,7 @@ test('a clank in every over that scores, the Powerplay or not; a suspended audio
   });
   await page.addInitScript(fakeAudio, LENGTHS);
   await page.goto(`${server.url}/game/`);
-  await page.keyboard.press('s');
+  await wakeAudio(page);
   const clanks = () => page.evaluate(() => (window as unknown as { clanks: number[] }).clanks.length);
   /** A press made once the board is still, as a careful host's would. */
   const press = async (body: Body) => {
@@ -688,8 +734,6 @@ const sounds = (page: Page) => page.evaluate(() => (window as unknown as { sound
 const notClanks = async (page: Page) => (await sounds(page)).filter((s) => s !== 'clank');
 /** The order of play's flap board: every row started and every cell settled. */
 const BOARD_SETTLE_MS = 6 * 180 + FLAP_SETTLE_MS + 300;
-/** Presses S before the page's first view arrives, as if the sound had stayed on through a reload. */
-const soundOnAtLoad = () => addEventListener('DOMContentLoaded', () => dispatchEvent(new KeyboardEvent('keydown', { key: 's' })));
 
 /** A press made once the board is still, as a careful host's would. */
 async function pressWhenStill(server: RunningServer, page: Page, body: Body) {
@@ -699,7 +743,7 @@ async function pressWhenStill(server: RunningServer, page: Page, body: Body) {
   if (!outcome.ok) throw new Error(`${body.type}: ${outcome.reason}`);
 }
 
-test('the flap board clatters once as it settles and the order of play knocks; silent until Sound on, and through a reload (16F1)', async ({ page }) => {
+test('the flap board clatters once as it settles and the order of play knocks; silent until a click, and through a reload (16F1)', async ({ page }) => {
   test.setTimeout(60_000);
   const { server, send } = await serve((send) => {
     send({ type: 'loadSet', setId: 'sample/test-sample' } as Body);
@@ -709,7 +753,7 @@ test('the flap board clatters once as it settles and the order of play knocks; s
   await page.goto(`${server.url}/game/`);
   await expect(page.locator('[data-scene="setup"]')).toBeVisible();
 
-  await test.step('silent until Sound on', async () => {
+  await test.step('silent until a click in the game window', async () => {
     send({ type: 'setOrder' });
     await page.waitForTimeout(BOARD_SETTLE_MS);
     expect(await sounds(page)).toEqual([]);
@@ -718,8 +762,8 @@ test('the flap board clatters once as it settles and the order of play knocks; s
     await expect(page.locator('[data-scene="setup"]')).toBeVisible();
   });
 
-  await test.step('Sound on: one clatter while the board settles, then the toss: one knock for the order of play and the names\' clatter', async () => {
-    await page.keyboard.press('s');
+  await test.step('a click: one clatter while the board settles, then the toss: one knock for the order of play and the names\' clatter', async () => {
+    await wakeAudio(page);
     send({ type: 'setOrder' });
     await page.waitForTimeout(BOARD_SETTLE_MS);
     expect(await sounds(page)).toEqual(['clatter']);
@@ -730,12 +774,12 @@ test('the flap board clatters once as it settles and the order of play knocks; s
     expect(await sounds(page)).toEqual(['clatter', 'knock', 'clatter']);
   });
 
-  await test.step('a reload draws the order of play still, in silence, with the sound already on', async () => {
-    await page.addInitScript(soundOnAtLoad);
+  await test.step('a reload draws the order of play still, in silence, with the sound on and running', async () => {
+    await page.addInitScript(allowAudio);
     await page.reload();
     await expect(page.locator('[data-scene="board"]')).toBeVisible();
     await page.waitForTimeout(500);
-    expect(await page.evaluate(() => (window as unknown as { audio?: unknown }).audio), 'the sound is on').toBeTruthy();
+    expect(await page.evaluate(() => (window as unknown as { audio?: { state: string } }).audio?.state), 'the sound is on').toBe('running');
     expect(await sounds(page)).toEqual([]);
   });
 
@@ -773,7 +817,7 @@ test('the 77 is silent to its end; the card and Tea knock, a review and an undo 
   await page.addInitScript(fakeAudio, LENGTHS);
   await page.goto(`${server.url}/game/`);
   await expect(page.locator('[data-stage="question"]')).toBeVisible();
-  await page.keyboard.press('s');
+  await wakeAudio(page);
 
   await test.step('the 77 runs out in silence', async () => {
     await expect(page.locator('[data-stage="answers"]')).toBeVisible({ timeout: 12_000 });
@@ -850,7 +894,7 @@ test('the result knocks; a review there, Close of play and an undo do not (16F1)
   await page.addInitScript(fakeAudio, LENGTHS);
   await page.goto(`${server.url}/game/`);
   await expect(page.locator('[data-stage="card"]')).toBeVisible();
-  await page.keyboard.press('s');
+  await wakeAudio(page);
   await press({ type: 'closeOver' });
   await expect(page.locator('[data-scene="final"]')).toBeVisible();
   await page.waitForTimeout(300);
@@ -875,7 +919,7 @@ test('the clatter stops when the covers go on, and reduced motion is silent (16F
   });
   await page.addInitScript(fakeAudio, LENGTHS);
   await page.goto(`${server.url}/game/`);
-  await page.keyboard.press('s');
+  await wakeAudio(page);
 
   await test.step('Bad light while the board settles cuts the clatter short', async () => {
     send({ type: 'setOrder' });

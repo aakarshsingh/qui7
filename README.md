@@ -87,7 +87,7 @@ Each Railway environment has its own volume, so upload sets in each one you use.
 
 **Which window to share:** only the game window. If you share admin by mistake, it shows the lock screen until you unlock it.
 
-**Sound (optional):** three sounds, all off until you switch them on in the game window: a clank when totals change, the clatter of the flap board as it settles, and one soft wooden knock as the order of play, the card, Tea or the result arrives. The 77 stays silent. Press **Sound on** on the game's holding screen, or **S** in the game window at any time, and again after a reload; S shows "Sound on" or "Sound off" on the game for a moment. Admin's control bar always shows the game window's sound: Sound on, Sound off, Sound blocked (the browser stopped it: press S twice in the game window) or No game window. In Zoom, tick **Share sound** when you share the window.
+**Sound:** three sounds: a clank when totals change, the clatter of the flap board as it settles, and one soft wooden knock as the order of play, the card, Tea or the result arrives. The 77 stays silent. Admin's control bar switches them: **Sound: on** or **Sound: off**, on to begin with, kept by the server through a restart, and the game window follows it, after a reload too. Chrome plays nothing until a click or key in the game window, so click it once after you open or reload it; **Sound on** on its holding screen is such a click. Beside the switch, admin always shows what the game window is doing: Sound on, Sound off, Sound blocked: click the game window once, or No game window. Players who want quiet mute Zoom on their end. In Zoom, tick **Share sound** when you share the window.
 
 **The rules:** send newcomers `/rules` before the night to click through, or show **Playing conditions** on the game from the order of play (admin's button). Next names and steps through the six slides ("Rules 2 of 6: An over"), Undo steps back one, and Next after the last comes back to the order of play. Shown by mistake? **Back to the order of play** on admin leaves from any slide.
 
@@ -103,7 +103,7 @@ Do this once before the night, with a second device as the Zoom audience:
 - [ ] Admin unlocks on the phone (LAN or hosted), and the game window is the only one shared.
 - [ ] One over end to end on the sample set: question, Play, answers, card, reveal, runs.
 - [ ] On the receiving screen, the question, the card and the runs are readable, and the animations survive the share.
-- [ ] If you want the sound: Sound on, Share sound ticked in Zoom, and the clatter, the knock and the clank are heard there.
+- [ ] If you want the sound: admin's switch on, one click in the game window, Share sound ticked in Zoom, and the clatter, the knock and the clank are heard there.
 - [ ] Reload the game mid-over: it comes back in the same place.
 - [ ] Tea and the Powerplay, then the result.
 - [ ] A backup of `data/` (below).
