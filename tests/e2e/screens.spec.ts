@@ -1071,3 +1071,25 @@ test('every page wears the Thala jersey as its favicon', async ({ page }) => {
   expect(svg).toContain('#1a55b0');
   expect(svg).toContain('#ff9a3c');
 });
+
+test('the landing page: the rules, the game window and admin, on a laptop and a phone', async ({ browser }) => {
+  const server = await serve(() => {});
+  for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
+    const page = await browser.newPage({ viewport: size });
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    const res = await page.goto(`${server.url}/`);
+    expect(res!.status()).toBe(200);
+    await expect(page).toHaveTitle(/QUI7/);
+    await expect(page.getByRole('link', { name: /How to play/ })).toHaveAttribute('href', '/rules/');
+    await expect(page.getByRole('link', { name: /game window/i })).toHaveAttribute('href', '/game/');
+    await expect(page.getByRole('link', { name: /Admin/ })).toHaveAttribute('href', '/admin/');
+    await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.svg');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `fits ${size.width}`).toBeLessThanOrEqual(size.width);
+    await page.getByRole('link', { name: /How to play/ }).click();
+    await expect(page.locator('.slide[data-slide="1"]')).toBeVisible();
+    expect(errors).toEqual([]);
+    await page.close();
+  }
+});

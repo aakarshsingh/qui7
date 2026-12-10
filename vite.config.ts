@@ -10,6 +10,7 @@ const root = resolve(here, 'src');
 /** Pages that exist so far; admin and game join as their phases add them. */
 const pages = Object.fromEntries(
   [
+    ['home', 'index.html'],
     ['kit', 'ui/kit.html'],
     ['rules', 'rules/index.html'],
     ['game', 'game/index.html'],
