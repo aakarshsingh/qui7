@@ -1057,3 +1057,17 @@ test('the between-overs screens: five teams, the widest name in front with its T
   }
   await (await at('final-level', (send, state) => toFinal(send, state, level, false, five))).close();
 });
+
+test('every page wears the Thala jersey as its favicon', async ({ page }) => {
+  const server = await serve(() => {});
+  for (const path of ['/game/', '/admin/', '/rules/']) {
+    await page.goto(`${server.url}${path}`);
+    await expect(page.locator('link[rel="icon"]'), path).toHaveAttribute('href', '/favicon.svg');
+  }
+  const res = await page.request.get(`${server.url}/favicon.svg`);
+  expect(res.status()).toBe(200);
+  expect(res.headers()['content-type']).toContain('image/svg+xml');
+  const svg = await res.text();
+  expect(svg).toContain('#1a55b0');
+  expect(svg).toContain('#ff9a3c');
+});

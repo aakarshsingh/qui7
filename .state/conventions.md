@@ -9,19 +9,19 @@
 - Standalone repo for the QUI7 FOR A REASON quiz driver: a local
   server plus two browser pages, **admin** (host only) and **game**
   (screen-shared on Zoom). Remote: `github.com/aakarshsingh/qui7`.
-- Started 2026-12-03 from approved requirements v2.4
-  (`.state/requirements.md`). No code yet; structure is set in design.
+- v1 built 2026-12-03 to 2026-12-10 (requirements v2.11, archived in
+  `.state/archive/2026-12-10-qui7-v1/`); PR #1 squash-merges it into `main`.
 - `data/` holds everything private: question sets with answers, the
   roster, saved game state and backups. It is gitignored except
   `data/sample/`, which holds plainly marked test data only.
-- `.state/design/mockup.html` is the final mockup (v20), a visual
-  reference only. Published copy: claude.ai artifact "QUI7 dashboard
-  mockups".
 - Questions are researched and framed in the sibling workspace
   `C:\CODE\quiz-creator\quizzes\qui7\` (its `PLAN.md` tracks step 3)
   and arrive here as question-set JSON in `data/tests/`, validated
   with `npm run validate`. This repo never holds research notes.
   The rulebook there (`01-format.md` §0) is the source of game rules.
+- The corpus picker lives there too (`corpus/selector-v2.html`, built by
+  `build_selector_v2.py`): it runs `npm run check-corpus` here, so it never
+  copies the schema, and sends sets to a keyed server (below, Phase 12).
 
 ## Naming Conventions
 
@@ -56,9 +56,8 @@
   written before any UI.
 - State is saved after every event, so a reload resumes the same
   scene.
-- Mockups are inspiration, not a pixel spec. Animations aim at cricket
-  and the old manual scoreboard (hung plates, split-flap, mechanical
-  counters, bulb lamps) and are tuned from testing.
+- Mockups are inspiration, not a pixel spec; motion aims at cricket and the
+  old manual scoreboard, tuned from testing.
 - Propose structural choices as a short trade-off table and wait for
   approval. No scope additions without asking.
 - Host decisions in the requirements and the rulebook override
@@ -90,9 +89,9 @@
   forbids it; tsx, Vitest and Vite resolve extensionless). npm 12 skips
   esbuild's install script; tsx works regardless. Validator messages
   name the over and field but never print an answer.
-- Rules (14A): six slides in `src/ui/RulesSlides.tsx`, one source for `/rules` and
-  Playing conditions (`state.slide`, `nextSlide`; titles in `RULE_SLIDES`). No answers;
-  keep them in step with any rule change. Their parent is the size container.
+- Rules (14A, T5): seven slides, premise first, in `src/ui/RulesSlides.tsx`, one source for
+  `/rules` and Playing conditions (`state.slide`, `nextSlide`; titles in `RULE_SLIDES`). No
+  answers; keep them in step with any rule change. Their parent is the size container.
 - Phase 3: an over's stage (question, answers, card) is derived from
   state, never stored or set by a command. Every host action goes
   command → `decide` (checks seq, scene, turn, rules) → one event →
@@ -162,32 +161,20 @@
 - Phase 12: question sets reach a hosted server through `POST /api/sets`
   (JSON `{ name, set }`, key in `x-qui7-admin-key`, up to 1 MB). It checks the
   method, then origin, key, content type, size, JSON and schema, and saves
-  through `saveSet` to the data folder's `tests/`. `tsx` is a runtime
+  through `saveSet` to the data folder's `tests/`. A page opened as a file
+  (origin `null`, the corpus picker) may upload only to a keyed server, with the
+  key; it gets CORS headers, nothing else does. `tsx` is a runtime
   dependency (`npm start`). Edit TypeScript with backslashes (regex, `\n`)
   through the Edit tool, not Python heredocs, which mangle the escapes.
-- Phase 12B: Railway is configured as code in `.railway/railway.ts` (the
-  `railway/iac` SDK; `railway.json` is no longer read). The volume is mounted at
-  `/data` (`QUI7_DATA_DIR`), the admin key is `preserve()` (set only in Railway),
-  and `checkSuites: true` makes Railway wait for the GitHub Actions run. The
-  agent never runs `railway config apply`. TypeScript skips dot-folders unless a
-  file pattern names them: `.railway/*.ts` in `tsconfig.json`. CI
-  (`.github/workflows/ci.yml`) is `npm ci` + `npm run check` on Ubuntu's Chrome.
-- This repo uses SHA-256 commit IDs (`git rev-parse --show-object-format`).
-  `actions/checkout` can't fetch them, so CI checks out with
-  `git init --object-format=sha256` and a depth-1 fetch of `$GITHUB_SHA`.
-  Expect the same from any tool that assumes 40-character SHA-1 IDs.
-- Run `railway config plan` and `apply` from PowerShell, not Git Bash. The
-  SDK checks the CLI version by running `$_`, which Git Bash sets to a Unix
-  path Windows can't run, so it fails with "requires Railway CLI 5.42.1" on
-  any version. `.railway/railway.ts` declares the volume exactly as created
-  (`qui7-volume`, 5000 MB, its region), so a plan never replaces it.
-- In `.railway/railway.ts`, `branch: 'main'` (the repo's default branch) is
-  stored as unset, and an unset branch makes Railway build `main`. That broke
-  a PR environment once. Production names `main`; other environments use the
-  branch checked out where you apply, so apply a PR environment from its
-  branch. Leaving `source` out removes the GitHub source. Don't declare
-  Railway defaults such as `restartPolicyType: 'ON_FAILURE'`: they plan as a
-  change forever.
+- Phase 12B: Railway is code in `.railway/railway.ts` (`railway/iac`; `railway.json` is
+  not read): volume `qui7-volume` (5000 MB) at `/data`, key `preserve()`d, `checkSuites: true`
+  so Railway waits for CI (`npm ci` + `npm run check`). The agent never runs `railway config
+  apply`; the architect runs `plan`/`apply` from PowerShell (Git Bash's `$_` breaks the SDK's
+  CLI check), from the environment's own branch: `branch: 'main'` is stored as unset, and
+  unset builds `main`. Don't declare Railway defaults (they plan as a change forever).
+  `tsconfig.json` names `.railway/*.ts`, since TypeScript skips dot-folders.
+- This repo uses SHA-256 commit IDs: CI checks out with `git init --object-format=sha256`
+  and a depth-1 fetch of `$GITHUB_SHA`; expect tools that assume SHA-1 to fail.
 - Phase 13: e2e redaction scans compare the game page's text with the
   answers not yet turned or called, minus answers that also occur in the
   set's public text, which can't be told apart. Player names are allowed only
@@ -198,3 +185,14 @@
   every 5 s, a link quiet for 12 s is remade, and showing the page probes it. The
   game puts Rain stops play up after 2 s without the server. `show`/`show:lan` run
   `scripts/run.ts` (3 restarts in 5 min, LAN key kept). Count game `view` frames only.
+- Sound (16F1, 16F8, 16F9): admin's `setSound` is the one switch, kept in the store, outside
+  the log; the game follows the view's `sound` and wakes Chrome's audio on a click or key.
+  A sound as long as an animation returns a stop: cut it on unmount and under covers. The
+  e2e fake audio runs only after a trusted click or key (Playwright's evaluate counts as a
+  gesture) and tells sounds apart by burst length (`CLANK_S`, `KNOCK_S`).
+- One answer, one team (16F7, T22): `decide` refuses a held row, and the schema a name
+  on two rows. Fixtures: swap ranks 1 and 2 across overs, use 8/9 or 10/11, or Wides in
+  their own words. "Still to play" is alphabetical: any order tied to the overs leaks them.
+- Sockets: every `ws` needs an `error` listener, or one bad frame from any page ends the
+  process. The next Test (16F10) renames the log into `data/backups/`; carried events are
+  marked `carried`, and Undo stops above them. Static files for every page: `src/public/`.
