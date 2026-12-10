@@ -13,6 +13,7 @@
     "e2e": "playwright test",
     "check": "npm run typecheck && npm test && npm run e2e",
     "validate": "tsx scripts/validate.ts",
+    "check-corpus": "tsx scripts/check-corpus.ts",
     "serve": "tsx src/server/index.ts",
     "serve:dev": "tsx src/server/index.ts --dev",
     "serve:lan": "tsx src/server/index.ts --lan",

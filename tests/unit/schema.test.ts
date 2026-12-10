@@ -104,6 +104,25 @@ describe('question set schema', () => {
     expect(problems(set).join('\n')).toContain('nearMisses.0.answer');
   });
 
+  it('rejects a name on two rows: an alias that is another row\'s answer or alias, so Lock and Fix always find one row (T22)', () => {
+    const set = sampleSet();
+    const q = set.questions[firstTheme(set)]!;
+    q.ranks[2]!.aliases = [...q.ranks[2]!.aliases, ` ${q.ranks[0]!.answer.toLowerCase()} `];
+    let out = problems(set).join('\n');
+    expect(out).toContain('ranks.2.aliases');
+    expect(out).toContain('rank 1');
+    expect(out, 'never the answer itself').not.toContain(q.ranks[0]!.answer);
+    const again = sampleSet();
+    const r = again.questions[firstTheme(again)]!;
+    r.ranks[4]!.aliases = ['Shared name'];
+    r.nearMisses[0]!.aliases = ['shared  NAME'];
+    out = problems(again).join('\n');
+    expect(out).toContain('nearMisses.0.aliases');
+    const fine = sampleSet();
+    fine.questions[firstTheme(fine)]!.ranks[3]!.aliases = ['twice', 'Twice'];
+    expect(problems(fine), 'the same name twice on one row is no clash').toEqual([]);
+  });
+
   it('allows a Test with no Super Ball list', () => {
     const set = sampleSet();
     delete set.superBall;

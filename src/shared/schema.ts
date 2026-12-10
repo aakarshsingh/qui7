@@ -113,6 +113,23 @@ const checkList = (q: ListLike, ctx: z.RefinementCtx) => {
       }
     });
   }
+  // A name on two rows, where at least one is an alias: Lock, Fix and the key could find the
+  // wrong row, and one answer must stay one team's (T22). Two answers are caught above.
+  const owner = new Map<string, { rank: number; alias: boolean }>();
+  for (const [field, list] of lists) {
+    list.forEach((r, i) => {
+      const names = [{ name: r.answer, alias: false }, ...r.aliases.map((name) => ({ name, alias: true }))];
+      for (const { name, alias } of names) {
+        const key = fold(name);
+        const other = owner.get(key);
+        if (other && other.rank !== r.rank && (alias || other.alias)) {
+          ctx.addIssue({ code: 'custom', path: [field, i, alias ? 'aliases' : 'answer'], message: `a name here is also on rank ${other.rank}` });
+          return;
+        }
+        if (!other) owner.set(key, { rank: r.rank, alias });
+      }
+    });
+  }
 };
 
 export const QuestionSchema = z

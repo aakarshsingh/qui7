@@ -187,6 +187,27 @@ describe('hosted, as Railway starts it', () => {
     expect(existsSync(join(dir, 'tests', 'big.json'))).toBe(false);
   });
 
+  it('takes a set from a page opened as a file (the corpus selector), only with the key, and lets that page read the answer', async () => {
+    const server = await startHosted();
+    const asked = { origin: 'null', 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type,x-qui7-admin-key' };
+    const pre = await fetch(`${server.url}/api/sets`, { method: 'OPTIONS', headers: asked });
+    expect(pre.status).toBe(204);
+    expect(pre.headers.get('access-control-allow-origin')).toBe('null');
+    expect(pre.headers.get('access-control-allow-methods')).toBe('POST');
+    expect(pre.headers.get('access-control-allow-headers')).toContain('x-qui7-admin-key');
+    const noKey = await upload(server, { name: 'night-3', set: sample }, { origin: 'null' });
+    expect(noKey.status).toBe(401);
+    expect(noKey.headers.get('access-control-allow-origin'), 'the page can say the key was refused').toBe('null');
+    const res = await upload(server, { name: 'night-3', set: sample }, { ...withKey, origin: 'null' });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('access-control-allow-origin')).toBe('null');
+    expect(existsSync(join(dir, 'tests', 'night-3.json'))).toBe(true);
+    // Another site still gets nothing, the preflight included.
+    const evil = await fetch(`${server.url}/api/sets`, { method: 'OPTIONS', headers: { ...asked, origin: 'https://evil.example' } });
+    expect(evil.status).toBe(403);
+    expect(evil.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
   it('refuses an upload from another site', async () => {
     const server = await startHosted();
     const res = await upload(server, { name: 'night-2', set: sample }, { ...withKey, origin: 'https://evil.example' });

@@ -338,3 +338,26 @@ test('series off hides series on the game; on, the final lists players with thei
   await expect(table.locator('.series-row', { hasText: 'Asha' }).locator('.teams')).toHaveText('OLDTEAM · GULLIES');
   await expect(table.locator('.series-row', { hasText: 'Zed' })).toBeVisible();
 });
+
+test('uploads several question sets at once: each file saved or refused on its own line, the good ones listed (selector)', async ({ page }) => {
+  const { server } = await serve();
+  await page.goto(`${server.url}/admin/`);
+  await unlock(page);
+  const good = (n: number) => ({ name: `test-${n}.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...sample, test: n })) });
+  const broken = { ...sample, questions: { ...sample.questions, [THEMES[0]!]: { ...sample.questions[THEMES[0]!], ranks: [] } } };
+  await page.getByLabel('Question set file').setInputFiles([
+    good(5),
+    { name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(broken)) },
+    good(6),
+  ]);
+  const notes = page.locator('.upload-notes li');
+  await expect(notes).toHaveCount(3);
+  await expect(notes.nth(0)).toHaveText('test-5.json: saved as tests/test-5.');
+  await expect(notes.nth(1)).toContainText('broken.json: not saved:');
+  await expect(notes.nth(1)).toHaveClass(/bad/);
+  await expect(notes.nth(2)).toHaveText('test-6.json: saved as tests/test-6.');
+  const sets = page.getByRole('radiogroup', { name: 'Question set' });
+  await expect(sets).toContainText('tests/test-5');
+  await expect(sets).toContainText('tests/test-6');
+  await expect(sets).not.toContainText('tests/broken');
+});

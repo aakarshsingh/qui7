@@ -514,6 +514,13 @@ describe('the server', () => {
     expect((await fetch(`${server.url}/nothing-here`)).status).toBe(404);
   });
 
+  it('takes no upload from a page opened as a file when the server has no admin key', async () => {
+    const res = await fetch(`${server.url}/api/sets`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'null' }, body: '{}' });
+    expect(res.status).toBe(403);
+    const pre = await fetch(`${server.url}/api/sets`, { method: 'OPTIONS', headers: { origin: 'null', 'access-control-request-method': 'POST' } });
+    expect(pre.status).toBe(403);
+  });
+
   it('refuses a socket without a known role, or from another site', async () => {
     await expect(connect(server, 'player')).rejects.toThrow();
     const foreign = new WebSocket(`${server.url.replace('http', 'ws')}/ws?role=admin`, {

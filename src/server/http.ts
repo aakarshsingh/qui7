@@ -145,13 +145,25 @@ export function createHttp({
   const reply = (res: ServerResponse, status: number, body: Record<string, unknown>) =>
     res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body));
 
-  /** POST /api/sets: checks the site, the key, the type and the size, then the set itself. */
+  /**
+   * POST /api/sets: checks the site, the key, the type and the size, then the set itself.
+   * A page opened as a file (the corpus selector, origin "null") may send one too, but only
+   * to a server with an admin key, and only with that key; it is told the outcome (CORS).
+   */
   function uploadSet(req: IncomingMessage, res: ServerResponse) {
+    const fromFile = req.headers.origin === 'null' && adminKey !== null;
+    if (fromFile) res.setHeader('access-control-allow-origin', 'null');
+    if (req.method === 'OPTIONS' && fromFile) {
+      res
+        .writeHead(204, { 'access-control-allow-methods': 'POST', 'access-control-allow-headers': `content-type, ${KEY_HEADER}`, 'access-control-max-age': '600' })
+        .end();
+      return;
+    }
+    if (!fromFile && !originAllowed(req, extraOrigins, adminKey !== null)) return reply(res, 403, { ok: false, reason: 'another site' });
     if (req.method !== 'POST') {
       res.writeHead(405, { allow: 'POST' }).end();
       return;
     }
-    if (!originAllowed(req, extraOrigins, adminKey !== null)) return reply(res, 403, { ok: false, reason: 'another site' });
     const given = req.headers[KEY_HEADER];
     if (adminKey !== null && !keyMatches(adminKey, typeof given === 'string' ? given : null)) {
       return reply(res, 401, { ok: false, reason: 'key refused' });

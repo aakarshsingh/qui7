@@ -31,48 +31,56 @@ export function setNameOf(fileName: string): string {
 
 /** Plain words for an upload's outcome; the server's problem lines never hold answers. */
 function uploadNote(status: number, body: { id?: string; problems?: string[] } | null): { ok: boolean; text: string } {
-  if (status === 200 && body?.id) return { ok: true, text: `Saved as ${body.id}.` };
-  if (status === 400) return { ok: false, text: `Not saved: ${(body?.problems ?? ['not a valid question set']).slice(0, 3).join('; ')}` };
-  if (status === 401) return { ok: false, text: 'Not saved: the server refused the admin key. Lock admin and enter it again.' };
-  if (status === 413) return { ok: false, text: 'Not saved: the file is over 1 MB.' };
-  return { ok: false, text: `Not saved: the server answered ${status}.` };
+  if (status === 200 && body?.id) return { ok: true, text: `saved as ${body.id}.` };
+  if (status === 400) return { ok: false, text: `not saved: ${(body?.problems ?? ['not a valid question set']).slice(0, 3).join('; ')}` };
+  if (status === 401) return { ok: false, text: 'not saved: the server refused the admin key. Lock admin and enter it again.' };
+  if (status === 413) return { ok: false, text: 'not saved: the file is over 1 MB.' };
+  return { ok: false, text: `not saved: the server answered ${status}.` };
 }
 
+/** Sends one file as a question set; the outcome in plain words. */
+async function sendFile(file: File): Promise<{ ok: boolean; text: string }> {
+  let set: unknown;
+  try {
+    set = JSON.parse(await file.text());
+  } catch {
+    return { ok: false, text: 'not saved: not valid JSON.' };
+  }
+  let key: string | null = null;
+  try {
+    key = localStorage.getItem(KEY_STORE);
+  } catch {
+    // No storage: send without a key; the server says if it needs one.
+  }
+  try {
+    const res = await fetch(UPLOAD_PATH, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(key ? { [KEY_HEADER]: key } : {}) },
+      body: JSON.stringify({ name: setNameOf(file.name), set }),
+    });
+    return uploadNote(res.status, await res.json().catch(() => null));
+  } catch {
+    return { ok: false, text: 'not saved: could not reach the server.' };
+  }
+}
+
+/** One or more .json files, each sent and reported on its own line, as the selector exports a night's Tests. */
 function Upload() {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [notes, setNotes] = useState<{ ok: boolean; text: string }[]>([]);
 
-  const send = async (file: File) => {
+  const send = async (files: File[]) => {
     setBusy(true);
-    setNote(null);
-    try {
-      let set: unknown;
-      try {
-        set = JSON.parse(await file.text());
-      } catch {
-        setNote({ ok: false, text: `Not saved: ${file.name} is not valid JSON.` });
-        return;
-      }
-      let key: string | null = null;
-      try {
-        key = localStorage.getItem(KEY_STORE);
-      } catch {
-        // No storage: send without a key; the server says if it needs one.
-      }
-      const res = await fetch(UPLOAD_PATH, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', ...(key ? { [KEY_HEADER]: key } : {}) },
-        body: JSON.stringify({ name: setNameOf(file.name), set }),
-      });
-      const body = await res.json().catch(() => null);
-      setNote(uploadNote(res.status, body));
-    } catch {
-      setNote({ ok: false, text: 'Not saved: could not reach the server.' });
-    } finally {
-      setBusy(false);
-      if (input.current) input.current.value = '';
+    setNotes([]);
+    const out: { ok: boolean; text: string }[] = [];
+    for (const file of files) {
+      const note = await sendFile(file);
+      out.push({ ok: note.ok, text: `${file.name}: ${note.text}` });
+      setNotes([...out]);
     }
+    setBusy(false);
+    if (input.current) input.current.value = '';
   };
 
   return (
@@ -80,29 +88,28 @@ function Upload() {
       <input
         ref={input}
         type="file"
+        multiple
         accept=".json,application/json"
         aria-label="Question set file"
         style={{ display: 'none' }}
         onChange={(e) => {
-          const file = e.currentTarget.files?.[0];
-          if (file) void send(file);
+          const files = [...(e.currentTarget.files ?? [])];
+          if (files.length) void send(files);
         }}
       />
       <button class="secondary" disabled={busy} onClick={() => input.current?.click()}>
-        {busy ? 'Uploading…' : 'Upload a question set'}
+        {busy ? 'Uploading…' : 'Upload question sets'}
       </button>
-      {note ? (
-        note.ok ? (
-          <span class="preview" role="status">
-            {note.text}
-          </span>
-        ) : (
-          <div class="repeat" role="alert">
-            {note.text}
-          </div>
-        )
+      {notes.length ? (
+        <ul class="upload-notes" role="status">
+          {notes.map((n, i) => (
+            <li key={i} class={n.ok ? 'preview' : 'repeat bad'}>
+              {n.text}
+            </li>
+          ))}
+        </ul>
       ) : (
-        <span class="sub">A .json file; it is checked before it is saved.</span>
+        <span class="sub">One or more .json files; each is checked before it is saved.</span>
       )}
     </div>
   );
