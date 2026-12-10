@@ -678,7 +678,7 @@ describe('Over review (Phase 14B)', () => {
     d.send({ type: 'showReview', over: 7 }).send({ type: 'closeReview' });
     expect(d.state.scene).toBe('closed');
     expect(d.state.review).toBeNull();
-    expect(nextAction(d.state)).toBeNull();
+    expect(nextAction(d.state), 'Next starts the next Test (T25)').toEqual({ command: 'newTest', label: 'Start the next Test' });
     expect(replay(d.events)).toEqual(d.state);
   });
 

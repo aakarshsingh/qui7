@@ -141,8 +141,11 @@ function sceneCommands(state: GameState): CommandType[] {
 }
 
 export interface NextAction {
-  /** The command Next sends, or that the host must complete (e.g. lock an answer). */
-  command: CommandType;
+  /**
+   * The command Next sends, or that the host must complete (e.g. lock an answer);
+   * at Close of play, `newTest`, the server's own step outside the log (T25).
+   */
+  command: CommandType | 'newTest';
   label: string;
   /** For lockAnswer: the unit in. */
   unit?: string;
@@ -208,7 +211,7 @@ export function nextAction(state: GameState): NextAction | null {
         : { command: 'revealSuperBall', label: 'Reveal the Super Ball' };
     }
     case 'closed':
-      return null;
+      return { command: 'newTest', label: 'Start the next Test' };
   }
 }
 

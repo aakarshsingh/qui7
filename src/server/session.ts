@@ -8,7 +8,12 @@
  * With a store, it also takes roster edits (outside the event log, so Undo
  * never touches them), writes the Test to history at close of play (and takes
  * it back if close of play is undone), and works out the series table.
+ *
+ * `newTest` moves this Test's log into `data/backups/` and opens the next one,
+ * with no restart (T25).
  */
+import { existsSync, mkdirSync, renameSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { decide, type Command, type Env } from '../shared/game/commands';
 import type { GameEvent } from '../shared/game/events';
 import { boardMoves, everyScoreIn, sortBoard } from '../shared/board';
@@ -42,6 +47,13 @@ export type Listener = (state: GameState, change: { storeOnly: boolean }) => voi
 const localDate = (ms: number) => {
   const d = new Date(ms);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** YYYY-MM-DD-HHMMSS in the laptop's own time zone, for a backup's name. */
+const localStamp = (ms: number) => {
+  const d = new Date(ms);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${localDate(ms)}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
 };
 
 /** Commands that must work even mid-roll: Bad light's covers, on and off. */
@@ -110,7 +122,7 @@ export class Session {
   private held: Held | null = null;
   private heldTimer: ReturnType<typeof setTimeout> | null = null;
   private soundWithoutStore = true;
-  private readonly log: EventLog;
+  private log: EventLog;
   private readonly now: () => number;
   private readonly random: () => number;
   private readonly clock: TimeoutClock;
@@ -170,10 +182,57 @@ export class Session {
     }
     const wasClosed = this.state.scene === 'closed';
     const id = this.testId();
-    if (!this.log.dropLast()) return { ok: false, reason: 'nothing to undo' };
+    if (!this.undoable() || !this.log.dropLast()) return { ok: false, reason: 'nothing to undo' };
     this.state = replay(this.log.events);
     this.busyUntil = 0;
     if (wasClosed && this.state.scene !== 'closed' && id) this.options.store?.dropTest(id);
+    this.changed();
+    return { ok: true };
+  }
+
+  /** Whether Undo has a step to take back: never one carried over from the Test before (T25). */
+  undoable(): boolean {
+    const last = this.log.entries.at(-1);
+    return !!last && !last.carried;
+  }
+
+  /**
+   * The next Test, or this one discarded (T25), from admin: Next at Close of
+   * play, or Discard Test before it. The log is moved whole into
+   * `data/backups/` (`-closed` or `-discarded`), never deleted; a closed Test is
+   * already in history and a discarded one never goes there. An empty log
+   * follows, the series (if on) and the teams carried into it, so the host only
+   * loads the next set. The held press, the busy window and the clock go. Not
+   * undoable: it is outside the log.
+   */
+  newTest(seq: unknown, role: Role): Outcome {
+    if (role !== 'admin') return { ok: false, reason: 'only admin starts a Test' };
+    if (seq !== this.state.seq) return { ok: false, reason: 'stale press' };
+    const { scene, set, series, units } = this.state;
+    if (!set) return { ok: false, reason: 'no Test to discard' };
+    const at = this.now();
+    const path = this.log.path;
+    if (existsSync(path)) {
+      const backups = join(dirname(dirname(path)), 'backups');
+      mkdirSync(backups, { recursive: true });
+      const name = `${localStamp(at)}-test-${set.test}-${scene === 'closed' ? 'closed' : 'discarded'}`;
+      let to = join(backups, `${name}.jsonl`);
+      for (let n = 2; existsSync(to); n += 1) to = join(backups, `${name}-${n}.jsonl`);
+      renameSync(path, to);
+    }
+    this.held = null;
+    this.clearHeldTimer();
+    this.busyUntil = 0;
+    this.log = new EventLog(path);
+    this.state = replay([]);
+    const carried: GameEvent[] = [
+      ...(series.on ? [{ type: 'seriesSet' as const, on: true, name: series.name }] : []),
+      ...(units.length > 0 ? [{ type: 'unitsPicked' as const, units }] : []),
+    ];
+    for (const event of carried) {
+      this.log.append({ at, event, carried: true });
+      this.state = reduce(this.state, event);
+    }
     this.changed();
     return { ok: true };
   }

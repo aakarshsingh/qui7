@@ -24,7 +24,7 @@ import { useEffect } from 'preact/hooks';
 import { connect, type Link, type Status } from '../client/socket';
 import type { RosterEdit } from '../server/store';
 import type { AdminView } from '../shared/views';
-import { ControlBar, nextBody, nextReady, sceneName, type Press } from './ControlBar';
+import { ControlBar, nextReady, pressNext, sceneName, type Press } from './ControlBar';
 import { FinalScreen } from './screens/Final';
 import { Lock } from './screens/Lock';
 import { OverScreen } from './screens/Over';
@@ -190,6 +190,13 @@ function edit(e: RosterEdit) {
   if (!link?.send({ type: 'roster', edit: e })) say('Not connected to the server.');
 }
 
+/** The next Test, or this one discarded (T25): outside the log, but answered like a press, at this seq. */
+function newTest() {
+  const v = view.value;
+  if (!v || !link || waitingOn.value !== null) return;
+  if (link.send({ type: 'newTest', seq: v.seq })) awaitReply(v.seq);
+}
+
 /** Admin's sound switch for the game (T24): outside the event log, so no reply to wait for. */
 function sound(on: boolean) {
   if (!link?.send({ type: 'setSound', on })) say('Not connected to the server.');
@@ -205,7 +212,7 @@ function useEnterForNext() {
       const v = view.value;
       if (!v || !nextReady(v) || status.value !== 'open') return;
       e.preventDefault();
-      press(nextBody(v));
+      pressNext(v, press, newTest);
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
@@ -259,7 +266,7 @@ function App() {
     <div class="app">
       {v ? (
         <>
-          <ControlBar view={v} status={status.value} waiting={waitingOn.value !== null} press={press} undo={undo} lock={lock} sound={sound} />
+          <ControlBar view={v} status={status.value} waiting={waitingOn.value !== null} press={press} undo={undo} lock={lock} sound={sound} newTest={newTest} />
           <Screen v={v} />
         </>
       ) : (

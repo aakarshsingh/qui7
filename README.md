@@ -93,7 +93,7 @@ Each Railway environment has its own volume, so upload sets in each one you use.
 
 **Reloads are safe.** Either page, or the server itself, can reload mid-over: both pages come back to the same scene, the timeout resumes on the server's clock, and nothing replays.
 
-**The next Test.** A server holds one Test at a time, in `data/runs/current.jsonl`. After Close of play, stop the server, move that file into a backup folder (for example `data/backups/test-1.jsonl`), and start again for a fresh setup. The roster and history stay. On Railway the file is `/data/runs/current.jsonl` on the volume: `railway ssh --service qui7`, move it, then `railway restart --service qui7`.
+**The next Test.** A server holds one Test at a time, in `data/runs/current.jsonl`. At Close of play, Next reads **Start the next Test**: one press moves that file into `data/backups/` (named with the date, the time and the Test, ending `-closed`) and opens a fresh setup, with no restart, on Railway too. The same teams and the series, if on, carry over; load the next question set and change the rest if you like. To drop a Test before Close of play, press **Discard Test** beside Lock admin, then **Confirm discard** within 4 seconds: its log goes into `data/backups/` too (ending `-discarded`), and it counts for neither history nor the series. Nothing is deleted, the roster and history stay, and neither can be undone.
 
 ## Rehearsal checklist
 

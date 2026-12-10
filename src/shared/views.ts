@@ -66,7 +66,10 @@ function superBallWinner(state: GameState): string | undefined {
  * `held`: the press the server is holding through a roll, in the host's words (pivot 4).
  * `turnSince`: server time the unit in began its turn, for admin's time at the crease; never on the game.
  */
-/** The game window's sound as admin shows it (T13): `none` with no game window connected. `soundWanted`: admin's own switch (T24). */
+/**
+ * The game window's sound as admin shows it (T13): `none` with no game window connected. `soundWanted`: admin's own switch (T24).
+ * `undoable`: false when the last event was carried over from the Test before, so Undo names nothing (T25).
+ */
 export type GameSound = 'none' | 'off' | 'on' | 'blocked';
 
 export function adminView(
@@ -76,6 +79,7 @@ export function adminView(
   turnSince: number | null = null,
   gameSound: GameSound = 'none',
   soundWanted = true,
+  undoable = true,
 ) {
   return {
     ...state,
@@ -86,7 +90,7 @@ export function adminView(
     // The last event stays on the server (it can be a whole question set); Undo gets its name instead.
     last: null,
     store,
-    undoLabel: undoLabel(state),
+    undoLabel: undoable ? undoLabel(state) : null,
     overStage: stageOf(state),
     next: nextAction(state),
     allowed: allowedCommands(state),

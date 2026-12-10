@@ -12,6 +12,8 @@ export interface LogEntry {
   /** Server time the event was accepted. */
   at: number;
   event: GameEvent;
+  /** Brought over from the Test before (the series, the teams) when the next one began: Undo stops above it (T25). */
+  carried?: true;
 }
 
 export class EventLog {

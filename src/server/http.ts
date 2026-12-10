@@ -39,7 +39,9 @@ export type ClientMessage =
   /** The game window's sound, for admin to show (T13); never in the event log. */
   | { type: 'sound'; state: SoundState }
   /** Admin's sound switch (T24); kept in the store, never in the event log. */
-  | { type: 'setSound'; on: boolean };
+  | { type: 'setSound'; on: boolean }
+  /** The next Test, or this one discarded (T25): admin only, at the current seq, outside the event log. */
+  | { type: 'newTest'; seq: number };
 
 /** A game window's sound: off, on, or on but blocked by the browser. */
 export type SoundState = 'on' | 'off' | 'blocked';
@@ -135,7 +137,7 @@ export function createHttp({
   const send = (ws: WebSocket, message: ServerMessage) => ws.send(JSON.stringify(message));
   const viewFor = (role: Role, state: GameState): ServerMessage =>
     role === 'admin'
-      ? { type: 'view', role, view: adminView(state, session.storeView(), session.heldLabel(), session.turnSince(), gameSound(), session.soundOn()), now: Date.now() }
+      ? { type: 'view', role, view: adminView(state, session.storeView(), session.heldLabel(), session.turnSince(), gameSound(), session.soundOn(), session.undoable()), now: Date.now() }
       : { type: 'view', role, view: gameView(state, session.seriesRows(), session.soundOn()), now: Date.now() };
 
   const reply = (res: ServerResponse, status: number, body: Record<string, unknown>) =>
@@ -245,11 +247,13 @@ export function createHttp({
               ? session.roster(message.edit, role)
               : message?.type === 'setSound'
                 ? session.setSound(message.on, role)
-                : message?.type === 'undo'
-                  ? role === 'admin'
-                    ? session.undo(message.seq)
-                    : { ok: false as const, reason: 'only admin sends commands' }
-                  : { ok: false as const, reason: 'bad message' };
+                : message?.type === 'newTest'
+                  ? session.newTest(message.seq, role)
+                  : message?.type === 'undo'
+                    ? role === 'admin'
+                      ? session.undo(message.seq)
+                      : { ok: false as const, reason: 'only admin sends commands' }
+                    : { ok: false as const, reason: 'bad message' };
         if (!outcome.ok) send(ws, { type: 'rejected', reason: outcome.reason });
       });
       send(ws, viewFor(role, session.state));

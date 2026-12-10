@@ -6,7 +6,7 @@
  * folder and served by the real server; a Test is prepared by writing its
  * log with a fast clock, so only the steps under test run in real time.
  */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -969,4 +969,70 @@ test('the sound switch is on admin: on to begin with, a press turns it off for e
   await page.getByRole('button', { name: 'Unlock' }).click();
   await page.getByRole('button', { name: 'No', exact: true }).click();
   await expect(page.locator('.control-bar').getByRole('button', { name: /^Sound/ })).toHaveText('Sound: off');
+});
+
+/** No Third umpire on the game: the covers never go up for a fresh Test (its `seq` falls, but in setup). */
+async function noThirdUmpire(game: Page) {
+  await expect(game.locator('[data-scene="setup"]')).toBeVisible();
+  await game.waitForTimeout(500);
+  await expect(game.locator('.rain-cover'), 'no Third umpire').toHaveCount(0);
+}
+
+test('Close of play: Next starts the next Test in one press; the teams carried, nothing to undo, the game on its holding screen (T25)', async ({ page, context }) => {
+  const { server, data, state } = await serve((send, state) => {
+    setUp(send, THREE);
+    for (let n = 1; n <= OVERS; n += 1) {
+      if (n === TEA_AFTER + 1) takeTea(send, state, 6);
+      playOver(send, state, n);
+    }
+    if (state().result?.kind === 'superBall') {
+      send({ type: 'startSuperBall' });
+      state().superBall!.order.forEach((u, i) => send({ type: 'lockAnswer', unit: u, text: `Call ${i + 1}`, rank: i + 1, drs: false }));
+      send({ type: 'revealSuperBall' });
+    }
+    send({ type: 'closePlay' });
+  });
+  expect(state().scene).toBe('closed');
+  const game = await context.newPage();
+  await game.goto(`${server.url}/game/`);
+  await expect(game.locator('.scene:not(.blank)')).toBeVisible();
+  await openAdmin(page, server.url);
+  const next = page.locator('.control-bar .next');
+  await expect(next).toHaveText('Start the next Test');
+  await expect(page.locator('.control-bar .discard'), 'Next does it here').toHaveCount(0);
+  await next.click();
+  await expect.poll(() => state().scene).toBe('setup');
+  expect(state().units.map((u) => u.name)).toEqual(THREE.map((u) => u.name));
+  expect(state().set).toBeNull();
+  await expect(next).toHaveText('Load a question set');
+  await expect(page.locator('.control-bar').getByRole('button', { name: /^Undo/ })).toBeDisabled();
+  await noThirdUmpire(game);
+  expect(readdirSync(join(data, 'backups'))).toEqual([expect.stringMatching(/-test-1-closed\.jsonl$/)]);
+});
+
+test('Discard Test mid-over: a press arms it and it stands down after 4 s; a second press ends the Test, its log kept in backups (T25)', async ({ page, context }) => {
+  const { server, data, state } = await serve((send, state) => {
+    setUp(send, TWO);
+    playOver(send, state, 1);
+    send({ type: 'openOver' });
+  });
+  const game = await context.newPage();
+  await game.goto(`${server.url}/game/`);
+  await expect(game.locator('[data-stage="question"]')).toBeVisible();
+  await openAdmin(page, server.url);
+  const discard = page.locator('.control-bar .discard');
+  await expect(discard).toHaveText('Discard Test');
+  await discard.click();
+  await expect(discard).toHaveText('Confirm discard');
+  await page.waitForTimeout(4_300);
+  await expect(discard, 'stood down').toHaveText('Discard Test');
+  expect(state().scene).toBe('over');
+  await discard.click();
+  await expect(discard).toHaveText('Confirm discard');
+  await discard.click();
+  await expect.poll(() => state().scene).toBe('setup');
+  await expect(discard).toHaveCount(0);
+  await expect(page.locator('.control-bar .next')).toHaveText('Load a question set');
+  await noThirdUmpire(game);
+  expect(readdirSync(join(data, 'backups'))).toEqual([expect.stringMatching(/-test-1-discarded\.jsonl$/)]);
 });

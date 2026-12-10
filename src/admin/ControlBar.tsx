@@ -2,8 +2,9 @@
  * Always on top of admin: where the Test is, the order of play (the themes
  * behind 5–7 shown to the host, each marked with a lock), the connection
  * light, the sound switch for the game (T24) with what the game window is doing, Undo
- * (naming what it undoes), Bad light, Lock admin, and the one Next button, labelled
- * with what it will do. Enter presses Next (see main.tsx).
+ * (naming what it undoes), Bad light, Discard Test (a second press within 4 s, T25),
+ * Lock admin, and the one Next button, labelled with what it will do; at Close of
+ * play it starts the next Test. Enter presses Next (see main.tsx).
  *
  * On a phone (admin/index.html, max-width 640px) the scene and stage share one
  * line with the light and Lock admin; the strip folds to the current over
@@ -12,7 +13,7 @@
  * and the two button groups lay out exactly as one row.
  */
 import { Fragment } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { Status } from '../client/socket';
 import type { CommandType } from '../shared/game/commands';
 import type { AdminView } from '../shared/views';
@@ -22,7 +23,7 @@ import { OVERS, TEA_AFTER } from '../shared/vocab';
 export type Press = (body: { type: CommandType } & Record<string, unknown>) => void;
 
 /** Steps Next names but can't do alone: they need a choice on the screen below. */
-const ON_SCREEN = new Set<CommandType>(['loadSet', 'pickUnits', 'lockAnswer', 'pickPowerplay']);
+const ON_SCREEN = new Set<string>(['loadSet', 'pickUnits', 'lockAnswer', 'pickPowerplay']);
 
 /** The game window's sound, in admin's words (T13, T24). */
 const GAME_SOUND: Record<AdminView['gameSound'], string> = { none: 'No game window', off: 'Sound off', on: 'Sound on', blocked: 'Sound blocked: click the game window once' };
@@ -63,10 +64,33 @@ export function nextReady(view: AdminView): boolean {
   return !!view.next && !ON_SCREEN.has(view.next.command);
 }
 
-/** The command Next sends. */
-export function nextBody(view: AdminView): { type: CommandType } & Record<string, unknown> {
+/** Next's step: a command, or at Close of play the next Test (T25). */
+export function pressNext(view: AdminView, press: Press, newTest: () => void): void {
   const next = view.next!;
-  return next.wave ? { type: next.command, wave: next.wave } : { type: next.command };
+  if (next.command === 'newTest') return newTest();
+  press(next.wave ? { type: next.command, wave: next.wave } : { type: next.command });
+}
+
+/** An armed Discard Test stands down after this long, as Timed out does. */
+const ARM_MS = 4_000;
+
+/** Ends this Test before Close of play: a second press within 4 s; its log is kept in data/backups/ (T25). */
+function DiscardTest({ disabled, discard }: { disabled: boolean; discard: () => void }) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => setArmed(false), ARM_MS);
+    return () => clearTimeout(t);
+  }, [armed]);
+  return armed ? (
+    <button class="secondary danger armed discard" disabled={disabled} onClick={discard} title="Ends this Test now; its log is kept in data/backups/">
+      Confirm discard
+    </button>
+  ) : (
+    <button class="secondary danger discard" disabled={disabled} onClick={() => setArmed(true)} title="End this Test without saving it to history">
+      Discard Test
+    </button>
+  );
 }
 
 function Strip({ view }: { view: AdminView }) {
@@ -113,6 +137,7 @@ export function ControlBar({
   undo,
   lock,
   sound,
+  newTest,
 }: {
   view: AdminView;
   status: Status;
@@ -123,6 +148,8 @@ export function ControlBar({
   lock: () => void;
   /** Admin's sound switch for the game (T24). */
   sound: (on: boolean) => void;
+  /** The next Test, or this one discarded (T25). */
+  newTest: () => void;
 }) {
   const offline = status !== 'open';
   const ready = nextReady(view);
@@ -159,6 +186,7 @@ export function ControlBar({
           <span class="game-sound" data-state={view.gameSound} title={GAME_SOUND_HINT[view.gameSound]}>
             {GAME_SOUND[view.gameSound]}
           </span>
+          {view.set && view.scene !== 'closed' ? <DiscardTest key={view.seq} disabled={offline || waiting} discard={newTest} /> : null}
           <button class="secondary" onClick={lock}>
             Lock admin
           </button>
@@ -187,7 +215,7 @@ export function ControlBar({
           )}
           <button
             class={`next ${ready ? '' : 'waiting'}`}
-            onClick={() => press(nextBody(view))}
+            onClick={() => pressNext(view, press, newTest)}
             disabled={offline || waiting || !ready || view.held !== null}
             title={why ?? (ready ? 'Enter' : 'Do this on the screen below')}
           >

@@ -1,15 +1,19 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import type { Command } from '../../src/shared/game/commands';
 import { currentOver } from '../../src/shared/game/reducer';
+import { nextAction } from '../../src/shared/game/scenes';
+import { adminView } from '../../src/shared/views';
+import { OVERS, TEA_AFTER } from '../../src/shared/vocab';
 import { batchBusyMs, CARD_BUSY_MS, sortMs, tossMs } from '../../src/shared/motion';
 import { stageOf } from '../../src/shared/game/scenes';
 import { startServer, type RunningServer } from '../../src/server/index';
 import { Session } from '../../src/server/session';
 import { SetLibrary } from '../../src/server/sets';
+import { Store } from '../../src/server/store';
 
 const SAMPLE_DIR = resolve('data/sample');
 const SET_ID = 'sample/test-sample';
@@ -295,6 +299,159 @@ describe('the session', () => {
   });
 });
 
+// ---------------------------------------------------------------- the next Test, no restart (T25)
+
+describe('the next Test, or this one discarded (T25)', () => {
+  const LOG = () => join(dir, 'runs', 'current.jsonl');
+  const BACKUPS = () => join(dir, 'backups');
+  const lines = (path: string) => readFileSync(path, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const open: { session: Session; store: Store }[] = [];
+  afterEach(() => {
+    for (const o of open.splice(0)) {
+      o.session.close();
+      o.store.close();
+    }
+  });
+
+  /** A session with a store, on a clock that leaves nothing busy unless the test holds it still. */
+  function withStore(clock = { t: Date.now(), step: 60_000 }) {
+    const store = new Store(join(dir, 'store'));
+    const session = new Session({ logPath: LOG(), sets: new SetLibrary([SAMPLE_DIR]), store, now: () => (clock.t += clock.step) });
+    open.push({ session, store });
+    const go = (body: Body) => {
+      const out = session.command({ ...body, seq: session.state.seq }, 'admin');
+      if (!out.ok) throw new Error(`${body.type}: ${out.reason}`);
+    };
+    return { session, store, go, clock };
+  }
+
+  /** Setup with the series on, then the first over open. */
+  function start(go: (b: Body) => void, series: string | null = 'Winter') {
+    go({ type: 'loadSet', setId: SET_ID } as Body);
+    go({ type: 'pickUnits', units: UNITS } as Body);
+    if (series) go({ type: 'setSeries', on: true, name: series });
+    go({ type: 'setOrder' });
+    go({ type: 'toss' });
+  }
+
+  /** Every over to the result, GULLIES on rank 1 and YORKERS on rank 2. */
+  function playOut(session: Session, go: (b: Body) => void) {
+    for (let n = 1; n <= OVERS; n += 1) {
+      if (n === TEA_AFTER + 1) {
+        if (session.state.powerplay!.leader === null) go({ type: 'teaToss' });
+        go({ type: 'pickPowerplay', over: 6 });
+        go({ type: 'confirmPowerplay' });
+      }
+      go({ type: 'openOver' });
+      go({ type: 'timeoutEnd' });
+      for (const unit of currentOver(session.state)!.order) {
+        const q = session.state.set!.questions[currentOver(session.state)!.theme]!;
+        const rank = unit === 'GULLIES' ? 1 : 2;
+        go({ type: 'lockAnswer', unit, text: q.ranks[rank - 1]!.answer, rank, drs: false } as Body);
+      }
+      while (nextAction(session.state)!.command === 'revealBatch') go({ type: 'revealBatch' });
+      if (nextAction(session.state)!.command === 'showWides') go({ type: 'showWides' });
+      go({ type: 'closeOver' });
+    }
+  }
+
+  it('is admin\'s alone, at the current seq, and only once a question set is loaded', () => {
+    const { session, go } = withStore();
+    expect(session.newTest(session.state.seq, 'admin')).toEqual({ ok: false, reason: 'no Test to discard' });
+    go({ type: 'loadSet', setId: SET_ID } as Body);
+    expect(session.newTest(session.state.seq, 'game')).toEqual({ ok: false, reason: 'only admin starts a Test' });
+    expect(session.newTest(session.state.seq - 1, 'admin')).toEqual({ ok: false, reason: 'stale press' });
+    expect(session.state.set).not.toBeNull();
+  });
+
+  it('a discard mid-over: the log moved into backups whole, a fresh setup with the series and teams, no history, nothing to undo, old presses refused', () => {
+    const { session, store, go } = withStore();
+    start(go);
+    go({ type: 'openOver' });
+    const before = readFileSync(LOG(), 'utf8');
+    const old = session.state.seq;
+    expect(session.newTest(old, 'admin')).toEqual({ ok: true });
+
+    const moved = readdirSync(BACKUPS());
+    expect(moved).toHaveLength(1);
+    expect(moved[0]).toMatch(/^\d{4}-\d\d-\d\d-\d{6}-test-1-discarded\.jsonl$/);
+    expect(readFileSync(join(BACKUPS(), moved[0]!), 'utf8'), 'moved whole, nothing deleted').toBe(before);
+
+    expect(session.state).toMatchObject({ scene: 'setup', set: null, units: UNITS, series: { on: true, name: 'Winter' } });
+    expect(lines(LOG()).map((e) => [e.event.type, e.carried])).toEqual([
+      ['seriesSet', true],
+      ['unitsPicked', true],
+    ]);
+    expect(store.tests, 'a discarded Test is no history').toHaveLength(0);
+    expect(nextAction(session.state)).toMatchObject({ command: 'loadSet' });
+
+    // Neither undoable: Undo names nothing and takes nothing back.
+    expect(session.undoable()).toBe(false);
+    expect(adminView(session.state, null, null, null, 'none', true, session.undoable()).undoLabel).toBeNull();
+    expect(session.undo(session.state.seq)).toEqual({ ok: false, reason: 'nothing to undo' });
+    expect(session.state.units).toEqual(UNITS);
+    expect(session.command({ type: 'timeoutPlay', seq: old }, 'admin')).toEqual({ ok: false, reason: 'stale press' });
+
+    // The host's own steps after it undo as ever, down to the carried ones.
+    go({ type: 'loadSet', setId: SET_ID } as Body);
+    expect(session.undoable()).toBe(true);
+    expect(session.undo(session.state.seq)).toEqual({ ok: true });
+    expect(session.undoable()).toBe(false);
+  });
+
+  it('drops a held press and the busy window; with no series on, only the teams carry', () => {
+    const clock = { t: Date.now(), step: 0 };
+    const { session, go } = withStore(clock);
+    start(go, null);
+    clock.t += 60_000;
+    go({ type: 'openOver' });
+    go({ type: 'timeoutPlay' });
+    expect(currentOver(session.state)!.timeout.status).toBe('running');
+    go({ type: 'timeoutEnd' });
+    for (const unit of currentOver(session.state)!.order) go({ type: 'lockAnswer', unit, text: `Call ${unit}`, rank: unit === 'GULLIES' ? 1 : 2, drs: false } as Body);
+    expect(session.busy()).toBe(true);
+    go({ type: 'revealBatch' });
+    expect(session.heldLabel()).not.toBeNull();
+    expect(session.newTest(session.state.seq, 'admin')).toEqual({ ok: true });
+    expect(session.heldLabel()).toBeNull();
+    expect(session.busy()).toBe(false);
+    expect(session.state).toMatchObject({ scene: 'setup', series: { on: false, name: null } });
+    expect(lines(LOG()).map((e) => e.event.type), 'no series to carry').toEqual(['unitsPicked']);
+  });
+
+  it('at Close of play: Next is "Start the next Test"; the log moved as closed, history kept, the series and teams carried; a restart loads the new Test', () => {
+    const { session, store, go } = withStore();
+    start(go);
+    playOut(session, go);
+    go({ type: 'closePlay' });
+    expect(store.tests).toHaveLength(1);
+    expect(nextAction(session.state)).toEqual({ command: 'newTest', label: 'Start the next Test' });
+    expect(session.newTest(session.state.seq, 'admin')).toEqual({ ok: true });
+    const moved = readdirSync(BACKUPS());
+    expect(moved).toEqual([expect.stringMatching(/^\d{4}-\d\d-\d\d-\d{6}-test-1-closed\.jsonl$/)]);
+    expect(store.tests, 'already in history, and stays').toHaveLength(1);
+    expect(session.state).toMatchObject({ scene: 'setup', set: null, units: UNITS, series: { on: true, name: 'Winter' } });
+
+    // A second Test, closed too: the series counts both.
+    go({ type: 'loadSet', setId: SET_ID } as Body);
+    go({ type: 'setOrder' });
+    go({ type: 'toss' });
+    playOut(session, go);
+    go({ type: 'closePlay' });
+    expect(store.tests).toHaveLength(2);
+    expect(store.tests.map((t) => t.series)).toEqual(['Winter', 'Winter']);
+    expect(session.newTest(session.state.seq, 'admin')).toEqual({ ok: true });
+    expect(readdirSync(BACKUPS())).toHaveLength(2);
+
+    session.close();
+    const again = new Session({ logPath: LOG(), sets: new SetLibrary([SAMPLE_DIR]), store });
+    expect(again.state).toMatchObject({ scene: 'setup', set: null, units: UNITS, series: { on: true, name: 'Winter' } });
+    expect(again.undoable(), 'still nothing to undo after a restart').toBe(false);
+    expect(existsSync(LOG())).toBe(true);
+    again.close();
+  });
+});
+
 // ---------------------------------------------------------------- over the wire
 
 interface Client {
@@ -430,6 +587,26 @@ describe('the server', () => {
     expect(game.messages.every((m) => m.type !== 'view' || !('set' in m.view))).toBe(true);
     for (const a of answers) expect(gameText).not.toContain(JSON.stringify(a));
     expect(gameText).not.toContain('Player');
+    admin.ws.close();
+    game.ws.close();
+  });
+
+  it('takes newTest from admin only: both pages get a fresh setup (T25)', async () => {
+    const admin = await connect(server, 'admin');
+    const game = await connect(server, 'game');
+    const first = await admin.next((m) => m.type === 'view');
+    await game.next((m) => m.type === 'view');
+    admin.ws.send(JSON.stringify({ type: 'command', command: { type: 'loadSet', setId: SET_ID, seq: first.view.seq } }));
+    const loaded = await admin.next((m) => m.type === 'view' && m.view.set !== null);
+    game.ws.send(JSON.stringify({ type: 'newTest', seq: loaded.view.seq }));
+    expect(await game.next((m) => m.type === 'rejected')).toMatchObject({ reason: 'only admin starts a Test' });
+    admin.ws.send(JSON.stringify({ type: 'newTest', seq: loaded.view.seq + 5 }));
+    expect(await admin.next((m) => m.type === 'rejected')).toMatchObject({ reason: 'stale press' });
+    admin.ws.send(JSON.stringify({ type: 'newTest', seq: loaded.view.seq }));
+    const fresh = await admin.next((m) => m.type === 'view' && m.view.set === null);
+    expect(fresh.view).toMatchObject({ scene: 'setup', undoLabel: null, next: { command: 'loadSet' } });
+    expect((await game.next((m) => m.type === 'view' && m.view.seq === fresh.view.seq)).view.scene).toBe('setup');
+    expect(readdirSync(join(dir, 'backups'))).toEqual([expect.stringMatching(/-test-1-discarded\.jsonl$/)]);
     admin.ws.close();
     game.ws.close();
   });
