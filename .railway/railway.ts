@@ -26,6 +26,13 @@ import { defineRailway, github, preserve, project, service, volume } from 'railw
 /** Where the volume is mounted; the server keeps all its data here (QUI7_DATA_DIR). */
 const DATA_DIR = '/data';
 
+/**
+ * Each environment's volume, declared exactly as Railway created it, so a plan
+ * never moves or replaces one (that would lose the sets, the log and the roster).
+ * Production's was made in us-east4; the PR environments' in asia-southeast1.
+ */
+const VOLUME_REGION = { production: 'us-east4-eqdc4a', other: 'asia-southeast1-eqsg3a' } as const;
+
 /** The branch checked out here, for a pull request's environment. */
 function currentBranch(): string {
   const branch = execFileSync('git', ['branch', '--show-current'], { encoding: 'utf8' }).trim();
@@ -34,7 +41,8 @@ function currentBranch(): string {
 }
 
 export default defineRailway((ctx) => {
-  const branch = ctx.isEnvironment('production') ? 'main' : currentBranch();
+  const production = ctx.isEnvironment('production');
+  const branch = production ? 'main' : currentBranch();
 
   const qui7 = service('qui7', {
     source: github('aakarshsingh/qui7', { branch, checkSuites: true }),
@@ -50,8 +58,8 @@ export default defineRailway((ctx) => {
       QUI7_DATA_DIR: DATA_DIR,
       QUI7_ADMIN_KEY: preserve(),
     },
-    // Matches the volume as created on Railway, so a plan never replaces it.
-    volumeMounts: { [DATA_DIR]: volume('qui7-volume', { sizeMB: 5000, region: 'asia-southeast1-eqsg3a' }) },
+    // Matches each environment's volume as created on Railway, so a plan never replaces it.
+    volumeMounts: { [DATA_DIR]: volume('qui7-volume', { sizeMB: 5000, region: production ? VOLUME_REGION.production : VOLUME_REGION.other }) },
   });
 
   return project('qui7', { resources: [qui7] });
