@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QUI7 FOR A REASON</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles/tokens.css">
+<style>
+/* The front door: where a player finds the rules, and the host the game window and admin. The board's look. */
+html { background: var(--g-board); color: var(--g-white); }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; font: 400 var(--t-call)/1.4 var(--text-font); }
+a { color: inherit; }
+.head { display: flex; align-items: center; height: 64px; padding: 0 max(24px, 50% - 560px); background: var(--g-claret); border-bottom: 4px solid var(--g-yellow); box-shadow: 0 4px 0 var(--g-red); }
+.wm { font: 400 var(--t-theme)/1 var(--board-font); letter-spacing: .02em; text-transform: uppercase; }
+.wm i { font-style: normal; color: var(--g-yellow); }
+main { flex: 1; width: 100%; max-width: 1120px; margin: 0 auto; padding: 56px 24px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 36px; }
+.lead h1 { margin: 0; font: 400 clamp(44px, 8vw, 88px)/1 var(--board-font); letter-spacing: .02em; text-transform: uppercase; }
+.lead h1 i { font-style: normal; color: var(--g-yellow); }
+.lead p { margin: 14px 0 0; max-width: 34em; color: var(--g-dim); }
+.lead p b { color: var(--g-white); font-weight: 600; }
+.doors { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+.door { display: flex; flex-direction: column; gap: 10px; padding: 26px 26px 24px; text-decoration: none; background: var(--g-back); border: 2px solid var(--g-slat); border-left: 10px solid var(--g-slat); }
+.door:hover, .door:focus-visible { border-color: var(--g-white); outline: none; }
+.door.main { background: var(--g-claret); border-color: var(--g-yellow); border-left-color: var(--g-yellow); }
+.door b { font: 400 var(--t-tin)/1 var(--board-font); letter-spacing: .02em; text-transform: uppercase; }
+.door span { color: var(--g-dim); font-size: var(--t-label); }
+.door.main span { color: var(--g-white); }
+.foot { display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: center; font-size: var(--t-print); color: var(--g-dim); }
+.foot a { color: var(--g-white); }
+.foot i { font-style: normal; color: var(--g-white); }
+@media (max-width: 640px) {
+  .head { height: 52px; padding: 0 16px; }
+  .wm { font-size: 26px; }
+  main { padding: 32px 16px 28px; gap: 26px; }
+  .door { padding: 20px 18px; }
+  .door b { font-size: 40px; }
+}
+</style>
+</head>
+<body>
+<header class="head"><span class="wm">QUI<i>7</i> for a reason</span></header>
+<main>
+  <section class="lead">
+    <h1>Aim for the <i>seventh</i></h1>
+    <p>A quiz Test in seven overs. Each over is a list: <b>pick the XI</b>, and the seventh scores most. Avoid the obvious and the tail end.</p>
+  </section>
+  <nav class="doors" aria-label="Where to go">
+    <a class="door main" href="/rules/"><b>How to play</b><span>The rules in seven short slides. Start here if you're playing.</span></a>
+    <a class="door" href="/game/"><b>The game window</b><span>For the host: the scoreboard to share on Zoom.</span></a>
+  </nav>
+  <p class="foot">
+    <a href="/admin/">Admin, for the host</a>
+    <span>Inspired by <a href="https://www.youtube.com/@Tens10n_game" target="_blank" rel="noopener noreferrer"><i>TENS10N</i></a>, Ian Leighfield's YouTube quiz</span>
+  </p>
+</main>
+</body>
+</html>
