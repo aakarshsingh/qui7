@@ -251,7 +251,7 @@ test('Test setup: a set, 1 to 5 entries, the repeat warning and the series switc
   await expect(next).toHaveText('Load a question set');
   await expect(next).toBeDisabled();
   // The radio shows the server's choice, so it ticks once the server has it.
-  await setup.getByLabel(/sample\/test-sample/).click();
+  await setup.getByRole('radio', { name: /sample\/test-sample/ }).click();
   await expect.poll(() => state().setId).toBe(SET_ID);
   await expect(next).toHaveText('Pick the teams');
 
@@ -374,11 +374,11 @@ test('deletes an uploaded question set after Confirm delete; Cancel keeps it; no
   const row = (id: string) => page.locator(`.set[data-set="${id}"]`);
   await expect(row('tests/night-1')).toBeVisible();
   await expect(row('tests/night-2')).toBeVisible();
-  await expect(row(SET_ID).getByRole('button')).toHaveCount(0);
+  await expect(row(SET_ID).getByRole('button', { name: /^Delete/ })).toHaveCount(0);
 
   // The loaded set has no Delete.
   await row('tests/night-2').getByRole('radio').check();
-  await expect(row('tests/night-2').getByRole('button')).toHaveCount(0);
+  await expect(row('tests/night-2').getByRole('button', { name: /^Delete/ })).toHaveCount(0);
 
   // Delete asks first; Cancel keeps the set.
   await page.getByRole('button', { name: 'Delete tests/night-1' }).click();
@@ -394,4 +394,62 @@ test('deletes an uploaded question set after Confirm delete; Cancel keeps it; no
   await expect(row('tests/night-2')).toBeVisible();
   expect(readdirSync(join(data, 'tests'))).toEqual(['night-2.json']);
   expect(readdirSync(join(data, 'backups', 'sets'))).toEqual([expect.stringMatching(/-night-1\.json$/)]);
+});
+
+test('previews a set\'s overs and Super Ball as the game words them, with the XI; edits an uploaded set\'s words into its file', async ({ page }) => {
+  const { server, data, state } = await serve({ uploads: true });
+  await page.goto(`${server.url}/admin/`);
+  await unlock(page);
+  await page.getByLabel('Question set file').setInputFiles([{ name: 'night-1.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(sample)) }]);
+  await expect(page.locator('.set[data-set="tests/night-1"]')).toBeVisible();
+  const card = page.locator('.sp-card');
+  const [first, second] = [sample.questions[THEMES[0]!], sample.questions[THEMES[1]!]];
+
+  // A sample: every over and the Super Ball, the XI under each, nothing to edit; not loaded by previewing.
+  await page.getByRole('button', { name: `Preview ${SET_ID}` }).click();
+  await expect(page.getByRole('tab')).toHaveCount(THEMES.length + 1);
+  await expect(card.locator('.sp-theme')).toHaveText(THEMES[0]!);
+  await expect(card.locator('.sp-text')).toHaveText(`Pick the XI ${first.text}`);
+  await expect(card.locator('.sp-small')).toHaveText(first.smallPrint);
+  await expect(card.locator('.sp-source')).toHaveText(`Source: ${first.source} · as of ${first.asOf}`);
+  await expect(page.locator('.sp-xi-list tbody tr')).toHaveCount(11);
+  await expect(page.locator('.sp-xi-list tbody tr').first()).toContainText(first.ranks[0].answer);
+  await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+  await page.keyboard.press('ArrowRight');
+  await expect(card.locator('.sp-text')).toHaveText(`Pick the XI ${second.text}`);
+  await page.getByRole('tab', { name: 'Super Ball' }).click();
+  await expect(card.locator('.sp-text')).toHaveText(`Pick the XI ${sample.superBall.text}`);
+  // Enter in the preview never sets the order of play.
+  await page.keyboard.press('Enter');
+  expect(state().setId).toBeNull();
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+
+  // An uploaded set, loaded: Edit, Cancel, then Save writes the file and this Test plays the new words.
+  await page.locator('.set[data-set="tests/night-1"]').getByRole('radio').check();
+  await expect.poll(() => state().setId).toBe('tests/night-1');
+  await page.getByRole('button', { name: 'Preview tests/night-1' }).click();
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByLabel('Question', { exact: true }).fill('Changed my mind');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(card.locator('.sp-text')).toHaveText(`Pick the XI ${first.text}`);
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByLabel('Question', { exact: true }).fill('The tallest towers, by height');
+  await page.getByLabel('Small print', { exact: true }).fill('Finished buildings only.');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(card.locator('.sp-text')).toHaveText('Pick the XI The tallest towers, by height');
+  await expect(card.locator('.sp-small')).toHaveText('Finished buildings only.');
+  await page.getByRole('tab', { name: 'Super Ball' }).click();
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByLabel('Question', { exact: true }).fill('The longest rivers');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(card.locator('.sp-text')).toHaveText('Pick the XI The longest rivers');
+
+  const onDisk = JSON.parse(readFileSync(join(data, 'tests', 'night-1.json'), 'utf8'));
+  expect(onDisk.questions[THEMES[0]!]).toEqual({ ...first, text: 'The tallest towers, by height', smallPrint: 'Finished buildings only.' });
+  expect(onDisk.superBall).toEqual({ ...sample.superBall, text: 'The longest rivers' });
+  expect(readdirSync(join(data, 'backups', 'sets'))).toHaveLength(2);
+  expect(state().set!.questions[THEMES[0]!]!.text, 'the loaded set, loaded again').toBe('The tallest towers, by height');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('radiogroup', { name: 'Question set' })).toBeVisible();
 });

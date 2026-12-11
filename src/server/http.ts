@@ -18,7 +18,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import type { GameState } from '../shared/game/reducer';
 import { adminView, gameView, type AdminView, type GameView, type GameSound } from '../shared/views';
 import { keyMatches } from './access';
-import type { Role, Session } from './session';
+import type { Role, Session, SetPreview } from './session';
 import { saveSet } from './sets';
 
 /** Server → page. */
@@ -27,7 +27,9 @@ export type ServerMessage =
   | { type: 'view'; role: 'game'; view: GameView; now: number }
   | { type: 'rejected'; reason: string }
   /** The answer to a page's `ping`: the link is alive. */
-  | { type: 'pong' };
+  | { type: 'pong' }
+  /** A question set for admin's preview, sent only to the admin page that asked or edited. */
+  | ({ type: 'setPreview' } & SetPreview);
 
 /** Page → server. A roster edit is a `RosterEdit` (src/server/store.ts), checked by the store. */
 export type ClientMessage =
@@ -36,6 +38,10 @@ export type ClientMessage =
   | { type: 'roster'; edit: unknown }
   /** Delete an uploaded question set (admin, setup only); it moves to data/backups/sets/. */
   | { type: 'removeSet'; setId: string }
+  /** A set's overs and Super Ball for admin's preview (admin, setup only); answered with `setPreview`. */
+  | { type: 'previewSet'; setId: string }
+  /** New question text and small print for one over, by theme, or `superBall` (admin, setup only; uploaded sets). */
+  | { type: 'editSet'; setId: string; part: string; text: string; smallPrint: string }
   /** Any page may ping; the server answers `pong` at once. */
   | { type: 'ping' }
   /** The game window's sound, for admin to show (T13); never in the event log. */
@@ -265,16 +271,21 @@ export function createHttp({
               ? session.roster(message.edit, role)
               : message?.type === 'removeSet'
                 ? session.removeSet(message.setId, role)
-                : message?.type === 'setSound'
-                  ? session.setSound(message.on, role)
-                  : message?.type === 'newTest'
-                    ? session.newTest(message.seq, role)
-                    : message?.type === 'undo'
-                      ? role === 'admin'
-                        ? session.undo(message.seq)
-                        : { ok: false as const, reason: 'only admin sends commands' }
-                      : { ok: false as const, reason: 'bad message' };
+                : message?.type === 'previewSet'
+                  ? session.previewSet(message.setId, role)
+                  : message?.type === 'editSet'
+                    ? session.editSet(message, role)
+                    : message?.type === 'setSound'
+                      ? session.setSound(message.on, role)
+                      : message?.type === 'newTest'
+                        ? session.newTest(message.seq, role)
+                        : message?.type === 'undo'
+                          ? role === 'admin'
+                            ? session.undo(message.seq)
+                            : { ok: false as const, reason: 'only admin sends commands' }
+                          : { ok: false as const, reason: 'bad message' };
         if (!outcome.ok) send(ws, { type: 'rejected', reason: outcome.reason });
+        else if ('preview' in outcome && outcome.preview) send(ws, { type: 'setPreview', ...(outcome.preview as SetPreview) });
       });
       send(ws, viewFor(role, session.state));
     });

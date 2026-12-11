@@ -123,6 +123,32 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
 .upload-notes .repeat { padding: 6px 10px; }
 .link { background: none; border: none; color: var(--cream-dim); text-decoration: underline; cursor: pointer; padding: 2px 4px; font-size: 13px; }
 
+/* a question set's preview: the over as the game words it, on the game's ground, then the XI */
+.sp { max-width: 980px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+.sp-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.sp-head .nm { font: 400 17px var(--board-font); letter-spacing: .02em; color: var(--cream-dim); }
+.sp-close { margin-left: auto; }
+.sp-parts { display: flex; flex-wrap: wrap; gap: 6px; }
+.admin .sp-part { font: 400 14px var(--board-font); letter-spacing: .02em; text-transform: uppercase; color: var(--cream-dim); background: transparent; border: 1px solid var(--edge); padding: 6px 10px; cursor: pointer; }
+.admin .sp-part.on { color: var(--g-ink); background: var(--g-white); border-color: var(--g-white); }
+.sp-card { display: flex; flex-direction: column; gap: 14px; padding: 22px 28px 16px; background: var(--g-board); color: var(--g-white); font-family: var(--text-font); }
+.sp-theme { font: 400 28px/1.2 var(--board-font); letter-spacing: .02em; text-transform: uppercase; }
+.sp-text { font-size: 26px; font-weight: 500; line-height: 1.25; }
+.sp-xi { font: 400 1.04em/1 var(--board-font); letter-spacing: .02em; color: var(--g-yellow); margin-right: .3em; }
+.sp-small { font-size: 18px; line-height: 1.25; font-style: italic; color: var(--g-dim); }
+.sp-source { font-size: 14px; color: var(--g-dim); }
+.sp-edit { display: flex; flex-direction: column; gap: 10px; }
+.sp-edit label { display: flex; flex-direction: column; gap: 4px; }
+.sp-edit .k { font: 400 13px var(--board-font); letter-spacing: .03em; text-transform: uppercase; color: var(--g-yellow); }
+.admin .sp-edit textarea { font: 17px/1.35 var(--text-font); color: var(--cream); background: var(--plate); border: 1px solid var(--edge); padding: 8px 10px; resize: vertical; }
+.admin .sp-edit textarea:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.sp-xi-list { border-collapse: collapse; font-size: 15px; }
+.sp-xi-list th { text-align: left; font: 400 13px var(--board-font); letter-spacing: .03em; text-transform: uppercase; color: var(--gold); padding: 4px 8px; border-bottom: 2px solid var(--line); }
+.sp-xi-list td { padding: 5px 8px; border-top: 1px solid var(--line); }
+.sp-xi-list .rk { width: 2.5em; font-family: var(--board-font); color: var(--cream-dim); }
+.sp-xi-list .fig { text-align: right; white-space: nowrap; }
+.sp-xi-list .tail .rk { color: var(--tail-ink); }
+
 /* setup */
 .cap-note { font-size: 13px; color: var(--gold); }
 .repeat { background: rgba(179, 32, 47, .18); padding: 10px 12px; font-size: 14px; line-height: 1.5; }

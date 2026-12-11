@@ -4,8 +4,10 @@
  * from the listing can be loaded, so a page can't reach other files.
  * An uploaded set (hosted, through admin) is checked by the same schema and
  * written to the data folder's tests/, under a plain file name.
+ * An uploaded set's question text and small print can be edited from admin's
+ * preview; the old file is copied to backups first.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { QuestionSetSchema, describeIssues, type QuestionSet } from '../shared/schema';
 import { replaceFile } from './files';
@@ -19,6 +21,20 @@ export interface SetListing {
   sample?: boolean;
   /** In the upload folder (data/tests/), so admin may delete it; never a sample. */
   removable?: boolean;
+}
+
+/** The part of a set an edit changes: an over, by its theme, or the Super Ball. */
+export const SUPER_BALL_PART = 'superBall';
+
+export type EditOutcome = { ok: true } | { ok: false; reason: string };
+
+/** The next free `<stamp>-<name>.json` in `dir`. */
+function backupPath(dir: string, stamp: string, path: string): string {
+  mkdirSync(dir, { recursive: true });
+  const name = `${stamp}-${basename(path, '.json')}`;
+  let to = join(dir, `${name}.json`);
+  for (let n = 2; existsSync(to); n += 1) to = join(dir, `${name}-${n}.json`);
+  return to;
 }
 
 export class SetLibrary {
@@ -75,12 +91,44 @@ export class SetLibrary {
   remove(id: string, backupDir: string, stamp: string): boolean {
     const path = this.files().get(id);
     if (!path || !this.inUploads(path)) return false;
-    mkdirSync(backupDir, { recursive: true });
-    const name = `${stamp}-${basename(path, '.json')}`;
-    let to = join(backupDir, `${name}.json`);
-    for (let n = 2; existsSync(to); n += 1) to = join(backupDir, `${name}-${n}.json`);
-    renameSync(path, to);
+    renameSync(path, backupPath(backupDir, stamp, path));
     return true;
+  }
+
+  /** Whether admin may edit this set: a listed set in the upload folder. */
+  editable(id: string): boolean {
+    const path = this.files().get(id);
+    return !!path && this.inUploads(path);
+  }
+
+  /**
+   * Sets one part's question text and small print (an over, by theme, or the
+   * Super Ball) in an uploaded set's file, leaving every other field as it was.
+   * The edited set must still be valid. The old file is copied into `backupDir`
+   * as `<stamp>-<file>` before the new one is written. Refusals never hold an answer.
+   */
+  edit(id: string, part: string, text: unknown, smallPrint: unknown, backupDir: string, stamp: string): EditOutcome {
+    const path = this.files().get(id);
+    if (!path || !this.inUploads(path)) return { ok: false, reason: 'no such uploaded question set' };
+    if (typeof text !== 'string' || typeof smallPrint !== 'string') return { ok: false, reason: 'bad message' };
+    const words = { text: text.trim(), smallPrint: smallPrint.trim() };
+    if (!words.text || !words.smallPrint) return { ok: false, reason: 'the question and the small print must not be empty' };
+    let raw: { questions?: Record<string, Record<string, unknown>>; superBall?: Record<string, unknown> };
+    try {
+      raw = JSON.parse(readFileSync(path, 'utf8'));
+    } catch {
+      return { ok: false, reason: 'that question set is not valid JSON' };
+    }
+    const target =
+      part === SUPER_BALL_PART ? raw.superBall : raw.questions && Object.hasOwn(raw.questions, part) ? raw.questions[part] : undefined;
+    if (!target || typeof target !== 'object') return { ok: false, reason: 'no such over in that set' };
+    if (target.text === words.text && target.smallPrint === words.smallPrint) return { ok: false, reason: 'nothing changed' };
+    target.text = words.text;
+    target.smallPrint = words.smallPrint;
+    if (!QuestionSetSchema.safeParse(raw).success) return { ok: false, reason: 'the edit leaves the set not valid' };
+    copyFileSync(path, backupPath(backupDir, stamp, path));
+    replaceFile(path, `${JSON.stringify(raw, null, 2)}\n`);
+    return { ok: true };
   }
 
   /** The set with this id, validated; null if there's no such set or it isn't valid. */

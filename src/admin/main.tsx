@@ -3,7 +3,7 @@
  * locked, and connects to the server only once the host says the window is
  * not being shared; locking again drops the connection and every byte of
  * game data. The control bar is always on top; below it, the screen for the
- * scene: roster and Test setup while setting up; the over (and the Super
+ * scene: roster and Test setup while setting up (or a question set's preview); the over (and the Super
  * Ball); Tea; the result; a plain card with Next's step otherwise, plus
  * Playing conditions on the order of play, and a way back from any slide.
  *
@@ -22,6 +22,7 @@ import { batch, signal } from '@preact/signals';
 import { render } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { connect, type Link, type Status } from '../client/socket';
+import type { SetPreview } from '../server/session';
 import type { RosterEdit } from '../server/store';
 import type { AdminView } from '../shared/views';
 import { ControlBar, nextReady, pressNext, sceneName, type Press } from './ControlBar';
@@ -29,6 +30,7 @@ import { FinalScreen } from './screens/Final';
 import { Lock } from './screens/Lock';
 import { OverScreen } from './screens/Over';
 import { PowerplayScreen } from './screens/Powerplay';
+import { PreviewScreen } from './screens/Preview';
 import { ReviewRow } from './screens/Review';
 import { Roster } from './screens/Roster';
 import { TestSetup } from './screens/TestSetup';
@@ -44,6 +46,8 @@ const status = signal<Status>('closed');
 /** The state number a press went out from, until the server answers. */
 const waitingOn = signal<number | null>(null);
 const notice = signal<string | null>(null);
+/** The question set open in the preview, as the server last sent it; null when closed. */
+const preview = signal<SetPreview | null>(null);
 /** The server refused this device's admin key; the lock screen asks for it. */
 const keyRefused = signal(false);
 /** The key being tried was typed on the lock screen, so a refusal means it didn't match. */
@@ -106,6 +110,8 @@ function unlock() {
         // A new state, or the server holding the press through a roll, answers it.
         if (v.seq !== waitingOn.value || v.held !== null) waitingOn.value = null;
         view.value = v;
+        // The preview is a setup screen: past setup it is gone, not waiting for the next Test.
+        if (v.scene !== 'setup') preview.value = null;
       }),
     onStatus: (s) =>
       batch(() => {
@@ -117,6 +123,7 @@ function unlock() {
         waitingOn.value = null;
         say(reason);
       }),
+    onPreview: (p) => (preview.value = p),
     onKeyRefused: () => {
       keepKey(null);
       lock();
@@ -158,6 +165,7 @@ function lock() {
     status.value = 'closed';
     waitingOn.value = null;
     notice.value = null;
+    preview.value = null;
   });
 }
 
@@ -195,6 +203,16 @@ function removeSet(setId: string) {
   if (!link?.send({ type: 'removeSet', setId })) say('Not connected to the server.');
 }
 
+/** Opens a question set in the preview: the server answers with the set. */
+function previewSet(setId: string) {
+  if (!link?.send({ type: 'previewSet', setId })) say('Not connected to the server.');
+}
+
+/** New words for one over (or the Super Ball) of an uploaded set; the server writes the file and answers with the set. */
+function saveWords(setId: string, part: string, text: string, smallPrint: string) {
+  if (!link?.send({ type: 'editSet', setId, part, text, smallPrint })) say('Not connected to the server.');
+}
+
 /** The next Test, or this one discarded (T25): outside the log, but answered like a press, at this seq. */
 function newTest() {
   const v = view.value;
@@ -207,11 +225,12 @@ function sound(on: boolean) {
   if (!link?.send({ type: 'setSound', on })) say('Not connected to the server.');
 }
 
-/** Enter presses Next, unless the host is typing or on another button. */
+/** Enter presses Next, unless the host is typing, on another button, or in the preview. */
 function useEnterForNext() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Enter' || e.repeat || e.defaultPrevented) return;
+      // Not from the preview: Enter there would set the order of play unseen.
+      if (e.key !== 'Enter' || e.repeat || e.defaultPrevented || preview.value) return;
       const t = e.target as HTMLElement | null;
       if (t && t !== document.body && t.closest('input, textarea, select, button, a, [contenteditable]')) return;
       const v = view.value;
@@ -226,9 +245,10 @@ function useEnterForNext() {
 
 function Screen({ v }: { v: AdminView }) {
   if (v.scene === 'setup' && v.store) {
+    if (preview.value) return <PreviewScreen preview={preview.value} onClose={() => (preview.value = null)} onSave={saveWords} />;
     return (
       <main class="admin-main setup">
-        <TestSetup view={v} store={v.store} press={press} edit={edit} removeSet={removeSet} />
+        <TestSetup view={v} store={v.store} press={press} edit={edit} removeSet={removeSet} previewSet={previewSet} />
         <Roster roster={v.store.roster} edit={edit} />
       </main>
     );

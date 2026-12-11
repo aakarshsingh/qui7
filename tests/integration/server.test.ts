@@ -667,6 +667,69 @@ describe('the server', () => {
     game.ws.close();
   });
 
+  it('previews any set and edits an uploaded one from admin only, while setting up; a loaded set is loaded again', async () => {
+    await server.close();
+    const tests = join(dir, 'tests');
+    server = await startServer({ port: 0, dataDir: dir, setDirs: [tests, SAMPLE_DIR], staticRoot: resolve('src') });
+    const up = await fetch(`${server.url}/api/sets`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'night-1', set: sample }) });
+    expect(up.status).toBe(200);
+    const admin = await connect(server, 'admin');
+    const game = await connect(server, 'game');
+    await game.next((m) => m.type === 'view');
+    const listed = await admin.next((m) => m.type === 'view' && m.view.store.sets.length === 2);
+    const refused = async (c: Client, message: object) => {
+      c.ws.send(JSON.stringify(message));
+      return (await c.next((m) => m.type === 'rejected')).reason;
+    };
+    const theme = Object.keys(sample.questions)[0]!;
+
+    admin.ws.send(JSON.stringify({ type: 'previewSet', setId: SET_ID }));
+    const shown = await admin.next((m) => m.type === 'setPreview');
+    expect(shown).toMatchObject({ setId: SET_ID, editable: false, set: { questions: { [theme]: { text: sample.questions[theme].text } } } });
+    expect(await refused(game, { type: 'previewSet', setId: SET_ID })).toBe('only admin previews question sets');
+    expect(await refused(admin, { type: 'previewSet', setId: 'tests/nothing' })).toBe('no such question set');
+    expect(await refused(admin, { type: 'editSet', setId: SET_ID, part: theme, text: 'x', smallPrint: 'y' })).toBe('no such uploaded question set');
+    expect(await refused(game, { type: 'editSet', setId: 'tests/night-1', part: theme, text: 'x', smallPrint: 'y' })).toBe('only admin edits question sets');
+    expect(await refused(admin, { type: 'editSet', setId: 'tests/night-1', part: 'No such theme', text: 'x', smallPrint: 'y' })).toBe('no such over in that set');
+    expect(await refused(admin, { type: 'editSet', setId: 'tests/night-1', part: theme, text: '  ', smallPrint: 'y' })).toBe('the question and the small print must not be empty');
+    const same = sample.questions[theme];
+    expect(await refused(admin, { type: 'editSet', setId: 'tests/night-1', part: theme, text: same.text, smallPrint: same.smallPrint })).toBe('nothing changed');
+    expect(existsSync(join(dir, 'backups')), 'no backup for a refusal').toBe(false);
+
+    // An over and the Super Ball, on a set that isn't loaded: the file changes, the log doesn't.
+    admin.ws.send(JSON.stringify({ type: 'editSet', setId: 'tests/night-1', part: theme, text: ' Edited question ', smallPrint: 'Edited small print' }));
+    const edited = await admin.next((m) => m.type === 'setPreview');
+    expect(edited).toMatchObject({ setId: 'tests/night-1', editable: true, set: { questions: { [theme]: { text: 'Edited question', smallPrint: 'Edited small print' } } } });
+    admin.ws.send(JSON.stringify({ type: 'editSet', setId: 'tests/night-1', part: 'superBall', text: 'Edited Super Ball', smallPrint: sample.superBall.smallPrint }));
+    await admin.next((m) => m.type === 'setPreview' && m.set.superBall.text === 'Edited Super Ball');
+    const onDisk = JSON.parse(readFileSync(join(tests, 'night-1.json'), 'utf8'));
+    expect(onDisk.questions[theme]).toEqual({ ...sample.questions[theme], text: 'Edited question', smallPrint: 'Edited small print' });
+    expect(onDisk.superBall).toEqual({ ...sample.superBall, text: 'Edited Super Ball' });
+    expect({ ...onDisk, questions: { ...onDisk.questions, [theme]: sample.questions[theme] }, superBall: sample.superBall }, 'the rest untouched').toEqual(sample);
+    const backups = readdirSync(join(dir, 'backups', 'sets'));
+    expect(backups).toEqual([expect.stringMatching(/^\d{4}-\d\d-\d\d-\d{6}-night-1(-2)?\.json$/), expect.stringMatching(/-night-1(-2)?\.json$/)]);
+    expect(admin.messages.filter((m) => m.type === 'view' && m.view.seq !== listed.view.seq), 'outside the log').toEqual([]);
+
+    // The loaded set is loaded again, so this Test plays the new words.
+    admin.ws.send(JSON.stringify({ type: 'command', command: { type: 'loadSet', setId: 'tests/night-1', seq: listed.view.seq } }));
+    const loaded = await admin.next((m) => m.type === 'view' && m.view.setId === 'tests/night-1');
+    admin.ws.send(JSON.stringify({ type: 'editSet', setId: 'tests/night-1', part: theme, text: 'Edited again', smallPrint: 'Edited small print' }));
+    const again = await admin.next((m) => m.type === 'view' && m.view.seq > loaded.view.seq);
+    expect(again.view.set.questions[theme].text).toBe('Edited again');
+    await admin.next((m) => m.type === 'setPreview');
+
+    // Past setup, nothing is previewed or edited.
+    let seq = again.view.seq;
+    for (const body of [{ type: 'pickUnits', units: UNITS }, { type: 'setOrder' }]) {
+      admin.ws.send(JSON.stringify({ type: 'command', command: { ...body, seq } }));
+      seq = (await admin.next((m) => m.type === 'view' && m.view.seq > seq)).view.seq;
+    }
+    expect(await refused(admin, { type: 'previewSet', setId: SET_ID })).toBe('question sets are previewed only while setting up');
+    expect(await refused(admin, { type: 'editSet', setId: 'tests/night-1', part: theme, text: 'x', smallPrint: 'y' })).toBe('question sets are edited only while setting up');
+    admin.ws.close();
+    game.ws.close();
+  });
+
   it('survives a bad message from any page: one too big, or not a WebSocket frame at all (pentest 2026-12-10)', async () => {
     const closed = (c: Client) => new Promise((done) => c.ws.on('close', done));
     const big = await connect(server, 'game');
