@@ -26,6 +26,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #171415; }
 .holding-card { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; }
 .wm.big { padding: 22px 48px 26px; font-size: 80px; line-height: 1; background: var(--g-claret); }
 .holding-line { font: 400 var(--t-name)/1 var(--board-font); letter-spacing: .03em; text-transform: uppercase; }
+.hold-group { position: static; display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 1120px; }
+.hold-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 14px; }
+.hold-units .hold-list { column-gap: 44px; }
+.hold-unit { font: 400 var(--t-theme)/1 var(--board-font); letter-spacing: .03em; text-transform: uppercase; overflow-wrap: anywhere; }
+.hold-theme { padding: 8px 16px 9px; font: 400 var(--t-row)/1 var(--board-font); letter-spacing: .02em; text-transform: uppercase; background: var(--g-claret); overflow-wrap: anywhere; }
+.holding-line.ready { color: var(--g-yellow); }
 
 /* setting the order of play: the flap board */
 .so-board { top: 88px; left: 0; right: 0; display: grid; justify-content: center; gap: 9px; }

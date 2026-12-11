@@ -220,6 +220,18 @@ describe('the game feed', () => {
     );
   });
 
+  it('lists the seven themes alphabetically while setting up, and only then', () => {
+    const d = new Driver();
+    expect(gameView(d.state).themes, 'no set yet').toBeNull();
+    d.send({ type: 'loadSet', setId: 'test-sample', set });
+    const themes = Object.keys(set.questions).sort((a, b) => a.localeCompare(b));
+    expect(gameView(d.state).themes).toEqual(themes);
+    d.send({ type: 'pickUnits', units: [{ entry: 'e-G', name: 'GULLIES', kind: 'team', players: ['G Player'] }] });
+    expect(gameView(d.state).themes, 'with the teams picked').toEqual(themes);
+    d.send({ type: 'setOrder' });
+    expect(gameView(d.state).themes, 'gone once the order of play is set').toBeNull();
+  });
+
   it('hides the themes behind 5–7 until the Powerplay is confirmed', () => {
     const d = new Driver().setup(['GULLIES']);
     const before = gameView(d.state);
