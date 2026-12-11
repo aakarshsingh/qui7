@@ -22,6 +22,8 @@ export interface SetSummary {
   ok: boolean;
   notes: string[];
   test?: number;
+  /** An uploaded set (data/tests/), which admin may delete; never a sample. */
+  removable?: boolean;
   sample?: boolean;
 }
 

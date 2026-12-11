@@ -34,6 +34,8 @@ export type ClientMessage =
   | { type: 'command'; command: unknown }
   | { type: 'undo'; seq: number }
   | { type: 'roster'; edit: unknown }
+  /** Delete an uploaded question set (admin, setup only); it moves to data/backups/sets/. */
+  | { type: 'removeSet'; setId: string }
   /** Any page may ping; the server answers `pong` at once. */
   | { type: 'ping' }
   /** The game window's sound, for admin to show (T13); never in the event log. */
@@ -261,15 +263,17 @@ export function createHttp({
             ? session.command(message.command, role)
             : message?.type === 'roster'
               ? session.roster(message.edit, role)
-              : message?.type === 'setSound'
-                ? session.setSound(message.on, role)
-                : message?.type === 'newTest'
-                  ? session.newTest(message.seq, role)
-                  : message?.type === 'undo'
-                    ? role === 'admin'
-                      ? session.undo(message.seq)
-                      : { ok: false as const, reason: 'only admin sends commands' }
-                    : { ok: false as const, reason: 'bad message' };
+              : message?.type === 'removeSet'
+                ? session.removeSet(message.setId, role)
+                : message?.type === 'setSound'
+                  ? session.setSound(message.on, role)
+                  : message?.type === 'newTest'
+                    ? session.newTest(message.seq, role)
+                    : message?.type === 'undo'
+                      ? role === 'admin'
+                        ? session.undo(message.seq)
+                        : { ok: false as const, reason: 'only admin sends commands' }
+                      : { ok: false as const, reason: 'bad message' };
         if (!outcome.ok) send(ws, { type: 'rejected', reason: outcome.reason });
       });
       send(ws, viewFor(role, session.state));

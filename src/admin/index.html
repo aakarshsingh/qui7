@@ -110,6 +110,9 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
 .group .teams { gap: 6px; }
 .group .team { padding: 0; border-top: 0; gap: 4px; }
 .group .team .choice { flex: 1; min-width: 0; }
+/* a question set: the pick box fills the row; Delete (an uploaded set only) after it */
+.set { display: flex; align-items: center; gap: 4px; }
+.set .choice { flex: 1; min-width: 0; }
 .add-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .add-row input { flex: 1; min-width: 150px; }
 .admin .add-row input.team-name { flex: 0 1 260px; text-transform: uppercase; letter-spacing: .02em; }
