@@ -20,6 +20,7 @@ import { boardMoves, everyScoreIn, sortBoard } from '../shared/board';
 import { currentOver, hasWides, reduce, replay, tallies, type GameState } from '../shared/game/reducer';
 import { nextAction, stageOf, undoLabel, unitIn } from '../shared/game/scenes';
 import { batchBusyMs, CARD_BUSY_MS, FLIP_MS, LAMP_WARM_MS, ROLL_MAX_MS, tossMs, waveBusyMs } from '../shared/motion';
+import type { QuestionSet } from '../shared/schema';
 import type { SeriesRow } from '../shared/scoring';
 import type { StoreView } from '../shared/views';
 import { TimeoutClock } from './clock';
@@ -29,6 +30,15 @@ import type { HistoryTest, Store } from './store';
 
 export type Role = 'admin' | 'game';
 export type Outcome = { ok: true } | { ok: false; reason: string };
+
+/** A question set as admin's preview shows it; only ever sent to the admin page that asked. */
+export interface SetPreview {
+  setId: string;
+  set: QuestionSet;
+  /** An uploaded set (data/tests/), whose words admin may edit; never a sample. */
+  editable: boolean;
+}
+export type PreviewOutcome = { ok: true; preview: SetPreview } | { ok: false; reason: string };
 
 export interface SessionOptions {
   logPath: string;
@@ -261,6 +271,41 @@ export class Session {
     if (!this.options.sets.remove(setId, backups, localStamp(this.now()))) return { ok: false, reason: 'no such uploaded question set' };
     this.changed(true);
     return { ok: true };
+  }
+
+  /**
+   * A question set for admin's preview, loaded or not: its overs and Super Ball
+   * as the set file holds them, and whether admin may edit it. Setup only.
+   */
+  previewSet(setId: unknown, role: Role): PreviewOutcome {
+    if (role !== 'admin') return { ok: false, reason: 'only admin previews question sets' };
+    if (typeof setId !== 'string') return { ok: false, reason: 'bad message' };
+    if (this.state.scene !== 'setup') return { ok: false, reason: 'question sets are previewed only while setting up' };
+    const set = this.options.sets.load(setId);
+    if (!set) return { ok: false, reason: 'no such question set' };
+    return { ok: true, preview: { setId, set, editable: this.options.sets.editable(setId) } };
+  }
+
+  /**
+   * An edit from admin's preview: one over's (or the Super Ball's) question text
+   * and small print, written to the uploaded set's file, while setting up. The
+   * old file is copied into `data/backups/sets/`. Outside the event log, so Undo
+   * never reaches it; when the set is the one loaded, it is loaded again so
+   * this Test plays the new words. Answers with the set as it now stands.
+   */
+  editSet(message: { setId?: unknown; part?: unknown; text?: unknown; smallPrint?: unknown }, role: Role): PreviewOutcome {
+    if (role !== 'admin') return { ok: false, reason: 'only admin edits question sets' };
+    const { setId, part, text, smallPrint } = message;
+    if (typeof setId !== 'string' || typeof part !== 'string') return { ok: false, reason: 'bad message' };
+    if (this.state.scene !== 'setup') return { ok: false, reason: 'question sets are edited only while setting up' };
+    const backups = join(dirname(dirname(this.log.path)), 'backups', 'sets');
+    const outcome = this.options.sets.edit(setId, part, text, smallPrint, backups, localStamp(this.now()));
+    if (!outcome.ok) return outcome;
+    if (setId === this.state.setId) {
+      const reloaded = this.command({ type: 'loadSet', setId, seq: this.state.seq }, 'admin');
+      if (!reloaded.ok) return { ok: false, reason: `saved, but not loaded again: ${reloaded.reason}` };
+    }
+    return this.previewSet(setId, role);
   }
 
   /** Admin's sound switch (T24): kept in the store, on to begin with; in memory on a server without one. */

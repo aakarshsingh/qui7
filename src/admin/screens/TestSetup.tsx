@@ -7,6 +7,7 @@
  * A question set can also be uploaded from a file (the way to get sets onto
  * a hosted server); the server checks it and the list updates by itself.
  * An uploaded set can be deleted (Delete, then Confirm delete), unless it is loaded.
+ * Every valid set has Preview, which opens it in the preview (screens/Preview) without loading it.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { alreadyPlayed, type AdminView, type StoreView } from '../../shared/views';
@@ -118,8 +119,22 @@ function Upload() {
 
 /** Deletes an uploaded set (src/admin/main.tsx sends it); the server moves the file to backups. */
 export type RemoveSet = (setId: string) => void;
+/** Asks the server for a set to preview (src/admin/main.tsx). */
+export type PreviewSet = (setId: string) => void;
 
-function QuestionSets({ view, store, press, removeSet }: { view: AdminView; store: StoreView; press: Press; removeSet: RemoveSet }) {
+function QuestionSets({
+  view,
+  store,
+  press,
+  removeSet,
+  previewSet,
+}: {
+  view: AdminView;
+  store: StoreView;
+  press: Press;
+  removeSet: RemoveSet;
+  previewSet: PreviewSet;
+}) {
   /** The set whose Delete was pressed, waiting for Confirm delete or Cancel. */
   const [confirming, setConfirming] = useState<string | null>(null);
   return (
@@ -141,6 +156,11 @@ function QuestionSets({ view, store, press, removeSet }: { view: AdminView; stor
             {set.sample ? <span class="tag">sample</span> : null}
             <span class={`meta ${set.ok ? '' : 'bad'}`}>{set.ok ? set.notes[0] : `Not valid: ${set.notes.slice(0, 2).join('; ')}`}</span>
           </label>
+          {set.ok ? (
+            <button type="button" class="link" aria-label={`Preview ${set.id}`} onClick={() => previewSet(set.id)}>
+              Preview
+            </button>
+          ) : null}
           {set.removable && view.setId !== set.id ? (
             confirming === set.id ? (
               <>
@@ -306,17 +326,19 @@ export function TestSetup({
   press,
   edit,
   removeSet,
+  previewSet,
 }: {
   view: AdminView;
   store: StoreView;
   press: Press;
   edit: Edit;
   removeSet: RemoveSet;
+  previewSet: PreviewSet;
 }) {
   return (
     <section class="panel" aria-label="Test setup">
       <h2>Test setup</h2>
-      <QuestionSets view={view} store={store} press={press} removeSet={removeSet} />
+      <QuestionSets view={view} store={store} press={press} removeSet={removeSet} previewSet={previewSet} />
       <Entries view={view} store={store} press={press} edit={edit} />
       <SeriesSwitch view={view} store={store} press={press} />
     </section>

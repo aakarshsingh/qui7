@@ -199,3 +199,10 @@
 - Deleting a set (fast path, 2026-12-12): admin's `removeSet` socket message, setup only, never the
   loaded set; `SetLibrary` deletes only from its `uploadDir` (sets listed `removable`) and moves the
   file to `data/backups/sets/`. Delete, then Confirm delete, on a `.set` row (not `.team`: tests count those).
+- Preview (fast path, 2026-12-12): every valid set row has Preview, which opens
+  `screens/Preview` without loading the set: the seven overs and the Super Ball in the
+  game's words, with the XI. Admin socket messages `previewSet` and `editSet` (setup only)
+  are answered with `setPreview` to that socket alone. `editSet` changes only `text` and
+  `smallPrint` of an uploaded set's file (`SetLibrary.edit`; samples are read-only), copies
+  the old file to `data/backups/sets/` first, and loads the set again if it is loaded.
+  Outside the log: Undo never reverts an edit. Enter never presses Next while the preview is open.

@@ -15,6 +15,7 @@
  * online or gets focus. A dropped link reconnects straight away.
  */
 import type { ClientMessage, ServerMessage } from '../server/http';
+import type { SetPreview } from '../server/session';
 import type { AdminView, GameView } from '../shared/views';
 
 export type Role = 'admin' | 'game';
@@ -27,6 +28,8 @@ export interface SocketHandlers<R extends Role> {
   onRejected?: (reason: string) => void;
   /** The server refused the admin key (or there was none); the link has stopped. */
   onKeyRefused?: () => void;
+  /** A question set for admin's preview, after a `previewSet` or an `editSet`. */
+  onPreview?: (preview: SetPreview) => void;
 }
 
 export interface ConnectOptions {
@@ -160,6 +163,11 @@ export function connect<R extends Role>(role: R, handlers: SocketHandlers<R>, op
       if (message.type === 'pong') return;
       if (message.type === 'rejected') {
         handlers.onRejected?.(message.reason);
+        return;
+      }
+      if (message.type === 'setPreview') {
+        const { type: _, ...preview } = message;
+        handlers.onPreview?.(preview);
         return;
       }
       if (message.type !== 'view' || message.role !== role) return;
