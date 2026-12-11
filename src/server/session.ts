@@ -247,6 +247,22 @@ export class Session {
     return outcome;
   }
 
+  /**
+   * Deletes an uploaded question set from admin, while setting up and never the
+   * loaded one. The file moves into `data/backups/sets/`, so a wrong delete can be
+   * put back by hand. Outside the event log: Undo never reaches it.
+   */
+  removeSet(setId: unknown, role: Role): Outcome {
+    if (role !== 'admin') return { ok: false, reason: 'only admin deletes question sets' };
+    if (typeof setId !== 'string') return { ok: false, reason: 'bad message' };
+    if (this.state.scene !== 'setup') return { ok: false, reason: 'question sets are deleted only while setting up' };
+    if (setId === this.state.setId) return { ok: false, reason: 'that set is loaded: pick another first' };
+    const backups = join(dirname(dirname(this.log.path)), 'backups', 'sets');
+    if (!this.options.sets.remove(setId, backups, localStamp(this.now()))) return { ok: false, reason: 'no such uploaded question set' };
+    this.changed(true);
+    return { ok: true };
+  }
+
   /** Admin's sound switch (T24): kept in the store, on to begin with; in memory on a server without one. */
   soundOn(): boolean {
     return this.options.store?.soundOn ?? this.soundWithoutStore;

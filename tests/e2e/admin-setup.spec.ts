@@ -4,7 +4,7 @@
  * the series switch. Pages are built into a temp folder and served by the
  * real server, with a temp data folder whose store may be seeded first.
  */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -52,9 +52,11 @@ interface ServeOptions {
   script?: (send: Send, state: () => GameState) => void;
   /** Fills the store before the server opens it. */
   seed?: (store: Store) => void;
+  /** Lists the data folder's tests/ too, where uploads land. */
+  uploads?: boolean;
 }
 
-async function serve({ script, seed }: ServeOptions = {}) {
+async function serve({ script, seed, uploads = false }: ServeOptions = {}) {
   const data = mkdtempSync(join(tmpdir(), 'qui7-data-'));
   dirs.push(data);
   if (seed) {
@@ -71,9 +73,10 @@ async function serve({ script, seed }: ServeOptions = {}) {
     }, () => s.state);
     s.close();
   }
-  const server = await startServer({ port: 0, dataDir: data, staticRoot: out, setDirs: [SAMPLE_DIR] });
+  const setDirs = uploads ? [join(data, 'tests'), SAMPLE_DIR] : [SAMPLE_DIR];
+  const server = await startServer({ port: 0, dataDir: data, staticRoot: out, setDirs });
   servers.push(server);
-  return { server, state: () => server.session.state };
+  return { server, data, state: () => server.session.state };
 }
 
 const setUp = (send: Send, series: string | null = null) => {
@@ -360,4 +363,35 @@ test('uploads several question sets at once: each file saved or refused on its o
   await expect(sets).toContainText('tests/test-5');
   await expect(sets).toContainText('tests/test-6');
   await expect(sets).not.toContainText('tests/broken');
+});
+
+test('deletes an uploaded question set after Confirm delete; Cancel keeps it; no Delete on a sample or the loaded set', async ({ page }) => {
+  const { server, data } = await serve({ uploads: true });
+  await page.goto(`${server.url}/admin/`);
+  await unlock(page);
+  const file = (n: number) => ({ name: `night-${n}.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...sample, test: n })) });
+  await page.getByLabel('Question set file').setInputFiles([file(1), file(2)]);
+  const row = (id: string) => page.locator(`.set[data-set="${id}"]`);
+  await expect(row('tests/night-1')).toBeVisible();
+  await expect(row('tests/night-2')).toBeVisible();
+  await expect(row(SET_ID).getByRole('button')).toHaveCount(0);
+
+  // The loaded set has no Delete.
+  await row('tests/night-2').getByRole('radio').check();
+  await expect(row('tests/night-2').getByRole('button')).toHaveCount(0);
+
+  // Delete asks first; Cancel keeps the set.
+  await page.getByRole('button', { name: 'Delete tests/night-1' }).click();
+  await expect(page.getByRole('button', { name: 'Confirm delete' })).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('button', { name: 'Confirm delete' })).toHaveCount(0);
+  await expect(row('tests/night-1')).toBeVisible();
+  expect(readdirSync(join(data, 'tests')).sort()).toEqual(['night-1.json', 'night-2.json']);
+
+  await page.getByRole('button', { name: 'Delete tests/night-1' }).click();
+  await page.getByRole('button', { name: 'Confirm delete' }).click();
+  await expect(row('tests/night-1')).toHaveCount(0);
+  await expect(row('tests/night-2')).toBeVisible();
+  expect(readdirSync(join(data, 'tests'))).toEqual(['night-2.json']);
+  expect(readdirSync(join(data, 'backups', 'sets'))).toEqual([expect.stringMatching(/-night-1\.json$/)]);
 });

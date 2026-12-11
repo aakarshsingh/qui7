@@ -196,3 +196,6 @@
 - Sockets: every `ws` needs an `error` listener, or one bad frame from any page ends the
   process. The next Test (16F10) renames the log into `data/backups/`; carried events are
   marked `carried`, and Undo stops above them. Static files for every page: `src/public/`.
+- Deleting a set (fast path, 2026-12-12): admin's `removeSet` socket message, setup only, never the
+  loaded set; `SetLibrary` deletes only from its `uploadDir` (sets listed `removable`) and moves the
+  file to `data/backups/sets/`. Delete, then Confirm delete, on a `.set` row (not `.team`: tests count those).

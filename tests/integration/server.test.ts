@@ -618,6 +618,55 @@ describe('the server', () => {
     game.ws.close();
   });
 
+  it('deletes an uploaded set from admin only, while setting up, never a sample or the loaded set; the file moves to backups', async () => {
+    await server.close();
+    const tests = join(dir, 'tests');
+    server = await startServer({ port: 0, dataDir: dir, setDirs: [tests, SAMPLE_DIR], staticRoot: resolve('src') });
+    const upload = (name: string) =>
+      fetch(`${server.url}/api/sets`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, set: sample }) });
+    expect((await upload('night-1')).status).toBe(200);
+    expect((await upload('night-2')).status).toBe(200);
+    const admin = await connect(server, 'admin');
+    const game = await connect(server, 'game');
+    await game.next((m) => m.type === 'view');
+    const listed = await admin.next((m) => m.type === 'view' && m.view.store.sets.length === 3);
+    expect(listed.view.store.sets.map((s: any) => [s.id, s.removable === true])).toEqual([
+      ['tests/night-1', true],
+      ['tests/night-2', true],
+      [SET_ID, false],
+    ]);
+    const refused = async (c: Client, setId: unknown) => {
+      c.ws.send(JSON.stringify({ type: 'removeSet', setId }));
+      return (await c.next((m) => m.type === 'rejected')).reason;
+    };
+    expect(await refused(game, 'tests/night-1')).toBe('only admin deletes question sets');
+    expect(await refused(admin, SET_ID)).toBe('no such uploaded question set');
+    expect(await refused(admin, 'tests/../sample/test-sample')).toBe('no such uploaded question set');
+    expect(await refused(admin, 'tests/nothing')).toBe('no such uploaded question set');
+    expect(await refused(admin, 7)).toBe('bad message');
+
+    admin.ws.send(JSON.stringify({ type: 'command', command: { type: 'loadSet', setId: 'tests/night-2', seq: listed.view.seq } }));
+    const loaded = await admin.next((m) => m.type === 'view' && m.view.setId === 'tests/night-2');
+    expect(await refused(admin, 'tests/night-2')).toBe('that set is loaded: pick another first');
+
+    admin.ws.send(JSON.stringify({ type: 'removeSet', setId: 'tests/night-1' }));
+    const after = await admin.next((m) => m.type === 'view' && m.view.store.sets.length === 2);
+    expect(after.view.seq, 'outside the log').toBe(loaded.view.seq);
+    expect(after.view.store.sets.map((s: any) => s.id)).toEqual(['tests/night-2', SET_ID]);
+    expect(readdirSync(tests)).toEqual(['night-2.json']);
+    expect(readdirSync(join(dir, 'backups', 'sets'))).toEqual([expect.stringMatching(/^\d{4}-\d\d-\d\d-\d{6}-night-1\.json$/)]);
+
+    // Past setup, nothing is deleted.
+    let seq = after.view.seq;
+    for (const body of [{ type: 'pickUnits', units: UNITS }, { type: 'setOrder' }]) {
+      admin.ws.send(JSON.stringify({ type: 'command', command: { ...body, seq } }));
+      seq = (await admin.next((m) => m.type === 'view' && m.view.seq > seq)).view.seq;
+    }
+    expect(await refused(admin, SET_ID)).toBe('question sets are deleted only while setting up');
+    admin.ws.close();
+    game.ws.close();
+  });
+
   it('survives a bad message from any page: one too big, or not a WebSocket frame at all (pentest 2026-12-10)', async () => {
     const closed = (c: Client) => new Promise((done) => c.ws.on('close', done));
     const big = await connect(server, 'game');

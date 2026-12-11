@@ -190,6 +190,11 @@ function edit(e: RosterEdit) {
   if (!link?.send({ type: 'roster', edit: e })) say('Not connected to the server.');
 }
 
+/** Deletes an uploaded question set; the server moves it to backups, outside the log. */
+function removeSet(setId: string) {
+  if (!link?.send({ type: 'removeSet', setId })) say('Not connected to the server.');
+}
+
 /** The next Test, or this one discarded (T25): outside the log, but answered like a press, at this seq. */
 function newTest() {
   const v = view.value;
@@ -223,7 +228,7 @@ function Screen({ v }: { v: AdminView }) {
   if (v.scene === 'setup' && v.store) {
     return (
       <main class="admin-main setup">
-        <TestSetup view={v} store={v.store} press={press} edit={edit} />
+        <TestSetup view={v} store={v.store} press={press} edit={edit} removeSet={removeSet} />
         <Roster roster={v.store.roster} edit={edit} />
       </main>
     );

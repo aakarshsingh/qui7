@@ -55,15 +55,16 @@ export const DEV_ORIGINS = ['127.0.0.1', 'localhost'].flatMap((host) =>
 export async function startServer(options: ServerOptions = {}): Promise<RunningServer> {
   const host = options.host ?? DEFAULTS.host;
   const dataDir = options.dataDir ?? DEFAULTS.dataDir;
-  const setDirs = options.setDirs ?? [join(dataDir, 'tests'), resolve('data/sample')];
+  const uploadDir = join(dataDir, 'tests');
+  const setDirs = options.setDirs ?? [uploadDir, resolve('data/sample')];
   const store = new Store(join(dataDir, 'store'));
-  const session = new Session({ logPath: join(dataDir, 'runs', 'current.jsonl'), sets: new SetLibrary(setDirs), store });
+  const session = new Session({ logPath: join(dataDir, 'runs', 'current.jsonl'), sets: new SetLibrary(setDirs, { uploadDir }), store });
   const { server, dropSockets } = createHttp({
     session,
     staticRoot: options.staticRoot ?? DEFAULTS.staticRoot,
     extraOrigins: options.extraOrigins,
     adminKey: options.adminKey ?? null,
-    uploadDir: join(dataDir, 'tests'),
+    uploadDir,
   });
 
   try {

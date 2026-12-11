@@ -6,6 +6,7 @@
  * off unless the host turns it on and names the series.
  * A question set can also be uploaded from a file (the way to get sets onto
  * a hosted server); the server checks it and the list updates by itself.
+ * An uploaded set can be deleted (Delete, then Confirm delete), unless it is loaded.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { alreadyPlayed, type AdminView, type StoreView } from '../../shared/views';
@@ -115,24 +116,55 @@ function Upload() {
   );
 }
 
-function QuestionSets({ view, store, press }: { view: AdminView; store: StoreView; press: Press }) {
+/** Deletes an uploaded set (src/admin/main.tsx sends it); the server moves the file to backups. */
+export type RemoveSet = (setId: string) => void;
+
+function QuestionSets({ view, store, press, removeSet }: { view: AdminView; store: StoreView; press: Press; removeSet: RemoveSet }) {
+  /** The set whose Delete was pressed, waiting for Confirm delete or Cancel. */
+  const [confirming, setConfirming] = useState<string | null>(null);
   return (
     <div class="group" role="radiogroup" aria-label="Question set">
       <h3>Question set</h3>
       {store.sets.length === 0 ? <span class="sub">No question sets found in data/tests/.</span> : null}
+      {/* Delete sits outside the label, so it never picks the set; only an uploaded set that isn't loaded has one */}
       {store.sets.map((set) => (
-        <label class="choice" key={set.id}>
-          <input
-            type="radio"
-            name="set"
-            checked={view.setId === set.id}
-            disabled={!set.ok}
-            onChange={() => press({ type: 'loadSet', setId: set.id })}
-          />
-          <span class="nm">{set.id}</span>
-          {set.sample ? <span class="tag">sample</span> : null}
-          <span class={`meta ${set.ok ? '' : 'bad'}`}>{set.ok ? set.notes[0] : `Not valid: ${set.notes.slice(0, 2).join('; ')}`}</span>
-        </label>
+        <div class="set" key={set.id} data-set={set.id}>
+          <label class="choice">
+            <input
+              type="radio"
+              name="set"
+              checked={view.setId === set.id}
+              disabled={!set.ok}
+              onChange={() => press({ type: 'loadSet', setId: set.id })}
+            />
+            <span class="nm">{set.id}</span>
+            {set.sample ? <span class="tag">sample</span> : null}
+            <span class={`meta ${set.ok ? '' : 'bad'}`}>{set.ok ? set.notes[0] : `Not valid: ${set.notes.slice(0, 2).join('; ')}`}</span>
+          </label>
+          {set.removable && view.setId !== set.id ? (
+            confirming === set.id ? (
+              <>
+                <button
+                  type="button"
+                  class="secondary danger armed"
+                  onClick={() => {
+                    setConfirming(null);
+                    removeSet(set.id);
+                  }}
+                >
+                  Confirm delete
+                </button>
+                <button type="button" class="link" onClick={() => setConfirming(null)}>
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button type="button" class="link" aria-label={`Delete ${set.id}`} onClick={() => setConfirming(set.id)}>
+                Delete
+              </button>
+            )
+          ) : null}
+        </div>
       ))}
       <Upload />
     </div>
@@ -268,11 +300,23 @@ function SeriesSwitch({ view, store, press }: { view: AdminView; store: StoreVie
   );
 }
 
-export function TestSetup({ view, store, press, edit }: { view: AdminView; store: StoreView; press: Press; edit: Edit }) {
+export function TestSetup({
+  view,
+  store,
+  press,
+  edit,
+  removeSet,
+}: {
+  view: AdminView;
+  store: StoreView;
+  press: Press;
+  edit: Edit;
+  removeSet: RemoveSet;
+}) {
   return (
     <section class="panel" aria-label="Test setup">
       <h2>Test setup</h2>
-      <QuestionSets view={view} store={store} press={press} />
+      <QuestionSets view={view} store={store} press={press} removeSet={removeSet} />
       <Entries view={view} store={store} press={press} edit={edit} />
       <SeriesSwitch view={view} store={store} press={press} />
     </section>
