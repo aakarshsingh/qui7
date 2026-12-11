@@ -191,12 +191,36 @@ effect(() => {
 addEventListener('click', wakeSound);
 addEventListener('keydown', wakeSound);
 
-function Holding() {
+/** Before play: the wordmark, then who plays and the seven themes as admin picks them, waiting on the order of play. */
+function Holding({ view: v }: { view: GameView }) {
+  const units = v.units;
+  const themes = v.themes ?? [];
+  const ready = units.length > 0 && themes.length > 0;
   return (
     <div class="scene holding" data-scene="setup">
       <div class="holding-card">
         <Wordmark class="big" />
-        <span class="holding-line">Play will start shortly</span>
+        {units.length > 0 && (
+          <div class="hold-group hold-units">
+            <span class="k">In this Test</span>
+            <div class="hold-list">
+              {units.map((u) => (
+                <span class="hold-unit" key={u.name}>{u.name}</span>
+              ))}
+            </div>
+          </div>
+        )}
+        {themes.length > 0 && (
+          <div class="hold-group hold-themes">
+            <span class="k">Seven overs</span>
+            <div class="hold-list">
+              {themes.map((t) => (
+                <span class="hold-theme" key={t}>{t}</span>
+              ))}
+            </div>
+          </div>
+        )}
+        <span class={ready ? 'holding-line ready' : 'holding-line'}>{ready ? 'Setting the order of play next' : 'Play will start shortly'}</span>
         {/* With admin's sound wanted: the click that lets it out, until it is out (T24). */}
         {soundState.value === 'on' ? (
           <span style={SOUND}>Sound is on.</span>
@@ -219,7 +243,7 @@ function Scene() {
   if (v.review) return <Review key={`${k}-review-${v.review.over.n}`} view={v} />;
   switch (holding.value ?? v.scene) {
     case 'setup':
-      return <Holding key={k} />;
+      return <Holding key={k} view={v} />;
     case 'order':
       return <SetOrder key={k} view={v} live={isLive} covered={noServer.value || undoCover.value || !!v.covers} />;
     case 'board':

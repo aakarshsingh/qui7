@@ -1010,6 +1010,16 @@ test('the between-overs screens: five teams, the widest name in front with its T
     return page;
   };
   await (await at('holding', () => {})).close();
+  // Teams picked and a set loaded: who plays and the seven themes, waiting on the order of play.
+  const waiting = await at('holding-ready', (send) => {
+    send({ type: 'loadSet', setId: 'sample/test-sample' } as Body);
+    send({ type: 'pickUnits', units: five });
+  });
+  await expect(waiting.locator('.hold-unit')).toHaveCount(5);
+  await expect(waiting.locator('.hold-theme')).toHaveCount(7);
+  await expect(waiting.locator('.holding-line')).toHaveText('Setting the order of play next');
+  expect(await bottomOf(waiting, '.holding-card > *'), 'all on the screen').toBeLessThanOrEqual(700);
+  await waiting.close();
   await (await at('order', (send) => setUp(send, false, five))).close();
   const afterTwo = await at('board', (send, state) => {
     setUp(send, false, five);
@@ -1072,7 +1082,7 @@ test('every page wears the Thala jersey as its favicon', async ({ page }) => {
   expect(svg).toContain('#ff9a3c');
 });
 
-test('the landing page: the rules, the game window and admin, on a laptop and a phone', async ({ browser }) => {
+test('the landing page: the rules and the game window, no admin link, on a laptop and a phone', async ({ browser }) => {
   const server = await serve(() => {});
   for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
     const page = await browser.newPage({ viewport: size });
@@ -1084,7 +1094,7 @@ test('the landing page: the rules, the game window and admin, on a laptop and a 
     await expect(page).toHaveTitle(/QUI7/);
     await expect(page.getByRole('link', { name: /How to play/ })).toHaveAttribute('href', '/rules/');
     await expect(page.getByRole('link', { name: /game window/i })).toHaveAttribute('href', '/game/');
-    await expect(page.getByRole('link', { name: /Admin/ })).toHaveAttribute('href', '/admin/');
+    await expect(page.locator('a[href^="/admin"]'), 'admin is reached by its link, not from here').toHaveCount(0);
     await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.svg');
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `fits ${size.width}`).toBeLessThanOrEqual(size.width);
     await page.getByRole('link', { name: /How to play/ }).click();

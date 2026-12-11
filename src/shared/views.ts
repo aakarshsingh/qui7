@@ -285,6 +285,8 @@ export function gameView(state: GameState, seriesRows: readonly SeriesRow[] | nu
           current: over ? over.n : null,
         }
       : null,
+    /** The set's seven themes while setting up, alphabetical: before the order of play nothing ties one to an over. */
+    themes: state.scene === 'setup' && state.set ? stillToPlay(Object.keys(state.set.questions)) : null,
     /** The locked themes, alphabetical, so the list says nothing of their overs; gone once the Powerplay is confirmed. */
     stillToPlay: state.order && !confirmed ? stillToPlay(state.order.overs.slice(TEA_AFTER)) : null,
     toss: state.toss,
