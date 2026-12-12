@@ -65,6 +65,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     extraOrigins: options.extraOrigins,
     adminKey: options.adminKey ?? null,
     uploadDir,
+    dataDir,
   });
 
   try {

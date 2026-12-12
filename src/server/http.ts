@@ -22,6 +22,7 @@ import type { GameState } from '../shared/game/reducer';
 import type { PastDetail } from '../shared/past';
 import { adminView, gameView, type AdminView, type GameView, type Popup } from '../shared/views';
 import { keyMatches } from './access';
+import { backupOf } from './backup';
 import type { Role, Session, SetPreview } from './session';
 import { saveSet } from './sets';
 import { GameWindows, type SoundState } from './windows';
@@ -87,6 +88,8 @@ export const KEY_REFUSED = 4401;
 /** Where admin uploads a question set, and the header carrying the admin key. */
 export const UPLOAD_PATH = '/api/sets';
 export const KEY_HEADER = 'x-qui7-admin-key';
+/** Where admin downloads the data folder (src/server/backup.ts). */
+export const BACKUP_PATH = '/api/backup';
 /** Biggest question set upload; a whole set is far bigger than a command. */
 export const MAX_UPLOAD_BYTES = 1024 * 1024;
 
@@ -98,6 +101,8 @@ export interface HttpOptions {
   extraOrigins?: string[];
   /** Needed on admin sockets when set (LAN mode or hosted); null or absent on the laptop alone. */
   adminKey?: string | null;
+  /** The data folder, for admin's Download backup; none without it. */
+  dataDir?: string | null;
   /** Where uploaded question sets are saved (the data folder's tests/); no uploads without it. */
   uploadDir?: string | null;
 }
@@ -134,11 +139,16 @@ export function createHttp({
   extraOrigins = [],
   adminKey = null,
   uploadDir = null,
+  dataDir = null,
 }: HttpOptions): { server: Server; dropSockets: () => void } {
   const pages = sirv(staticRoot, { dev: true, etag: true, extensions: ['html'] });
   const server = createServer((req, res) => {
     if (new URL(req.url ?? '/', 'http://localhost').pathname === UPLOAD_PATH) {
       uploadSet(req, res);
+      return;
+    }
+    if (new URL(req.url ?? '/', 'http://localhost').pathname === BACKUP_PATH) {
+      sendBackup(req, res);
       return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -190,6 +200,25 @@ export function createHttp({
 
   const reply = (res: ServerResponse, status: number, body: Record<string, unknown>) =>
     res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body));
+
+  /** POST /api/backup: the data folder for the host to keep. A POST, so a browser always says which site asks. */
+  function sendBackup(req: IncomingMessage, res: ServerResponse) {
+    if (req.method !== 'POST') {
+      res.writeHead(405, { allow: 'POST' }).end();
+      return;
+    }
+    if (!originAllowed(req, extraOrigins, adminKey !== null)) return reply(res, 403, { ok: false, reason: 'another site' });
+    const given = req.headers[KEY_HEADER];
+    if (adminKey !== null && !keyMatches(adminKey, typeof given === 'string' ? given : null)) return reply(res, 401, { ok: false, reason: 'key refused' });
+    if (!dataDir) return reply(res, 404, { ok: false, reason: 'this server has nothing to back up' });
+    let body: Buffer;
+    try {
+      body = backupOf(dataDir);
+    } catch {
+      return reply(res, 500, { ok: false, reason: 'the backup could not be made' });
+    }
+    res.writeHead(200, { 'content-type': 'application/gzip', 'content-length': body.length, 'cache-control': 'no-store' }).end(body);
+  }
 
   /**
    * POST /api/sets: checks the site, the key, the type and the size, then the set itself.

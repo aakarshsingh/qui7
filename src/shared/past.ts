@@ -20,6 +20,11 @@ export interface PastCall {
   rank: number | null;
   runs: number;
   drs: boolean;
+  /** What DRS saved, when it saved anything. */
+  saved?: number;
+  /** From the log, for admin: how long the team took, in seconds, and where a near miss stood on the list. */
+  secs?: number;
+  near?: number;
 }
 
 export interface PastOver {
@@ -38,6 +43,8 @@ export interface PastOver {
 
 export interface PastDetail {
   test: PastTest;
+  /** How many Tests were played before it. */
+  ordinal: number;
   overs: PastOver[];
 }
 
@@ -48,14 +55,19 @@ export interface SheetUnit {
   thalas: number;
 }
 
-const callOf = (unit: string, call: LockedCall, powerplay: boolean): PastCall => ({
-  unit,
-  text: call.text,
-  kind: call.result.kind,
-  rank: call.result.kind === 'rank' ? call.result.rank : null,
-  runs: runsFor(call, { powerplay }),
-  drs: call.drs,
-});
+const callOf = (unit: string, call: LockedCall, powerplay: boolean): PastCall => {
+  const runs = runsFor(call, { powerplay });
+  const saved = call.drs ? runs - runsFor({ ...call, drs: false }, { powerplay }) : 0;
+  return {
+    unit,
+    text: call.text,
+    kind: call.result.kind,
+    rank: call.result.kind === 'rank' ? call.result.rank : null,
+    runs,
+    drs: call.drs,
+    ...(saved > 0 ? { saved } : {}),
+  };
+};
 
 const fullOf = (q: Question | SuperBall) => ({
   family: 'family' in q ? q.family : null,

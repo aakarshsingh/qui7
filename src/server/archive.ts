@@ -10,7 +10,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { replay } from '../shared/game/reducer';
-import { pastOvers, type PastDetail, type PastTest } from '../shared/past';
+import { pastOvers, type PastCall, type PastDetail, type PastTest } from '../shared/past';
+import { XI } from '../shared/vocab';
 import { EventLog } from './log';
 import type { HistoryTest } from './store';
 
@@ -20,13 +21,26 @@ export const CLOSED = '-closed.jsonl';
 /** Works out a Test's history record from its replayed log; the session's own, so both always agree. */
 export type RecordOf = (log: EventLog) => HistoryTest | null;
 
-/** How long each over took, from its opening to its close, in whole minutes. */
-function overMinutes(log: EventLog): number[] {
-  const out: number[] = [];
+/** What only the log knows, by over: its length in whole minutes, how long each team took to answer, and a Wide's place on the list. */
+function timings(log: EventLog): { minutes: number | null; calls: Record<string, Pick<PastCall, 'secs' | 'near'>> }[] {
+  const out: ReturnType<typeof timings> = [];
   let opened = 0;
+  let turn = 0;
   for (const { at, event } of log.entries) {
-    if (event.type === 'overOpened') opened = at;
-    else if (event.type === 'overClosed') out.push(Math.max(1, Math.round((at - opened) / 60_000)));
+    const over = out.at(-1);
+    if (event.type === 'overOpened') {
+      out.push({ minutes: null, calls: {} });
+      opened = at;
+    } else if (event.type === 'superBallStarted') break;
+    else if (!over) continue;
+    else if (event.type === 'overClosed') over.minutes = Math.max(1, Math.round((at - opened) / 60_000));
+    else if (event.type === 'timeoutEnded') turn = at;
+    else if (event.type === 'answerLocked' || event.type === 'timedOut' || event.type === 'lockFixed') {
+      const secs = event.type === 'lockFixed' ? over.calls[event.unit]?.secs : Math.round((at - turn) / 1000);
+      const rank = event.type === 'timedOut' ? null : event.rank;
+      over.calls[event.unit] = { ...(secs === undefined ? {} : { secs }), ...(rank !== null && rank > XI ? { near: rank } : {}) };
+      if (event.type !== 'lockFixed') turn = at;
+    }
   }
   return out;
 }
@@ -88,15 +102,22 @@ export class Archive {
     return [...history, ...lost].map((t) => ({ ...t, log: logs.has(t.id) || t.id === current?.id })).sort((a, b) => when(b) - when(a));
   }
 
-  /** One Test over by over; null when its log isn't here or can't be read. */
-  open(test: PastTest, current: { id: string; log: EventLog } | null): PastDetail | null {
+  /** One Test over by over; null when its log isn't here or can't be read. `ordinal`: how many were played before it. */
+  open(test: PastTest, ordinal: number, current: { id: string; log: EventLog } | null): PastDetail | null {
     try {
       const path = this.logs().get(test.id);
       const log = test.id === current?.id ? current.log : path ? new EventLog(path) : null;
       if (!log) return null;
       const overs = pastOvers(replay(log.events), { full: true });
-      const minutes = overMinutes(log);
-      return { test, overs: overs.map((o) => (o.full && o.n ? { ...o, full: { ...o.full, minutes: minutes[o.n - 1] ?? null } } : o)) };
+      const told = timings(log);
+      return {
+        test,
+        ordinal,
+        overs: overs.map((o) => {
+          const t = o.n === null ? undefined : told[o.n - 1];
+          return t ? { ...o, full: { ...o.full!, minutes: t.minutes }, calls: o.calls.map((c) => ({ ...c, ...t.calls[c.unit] })) } : o;
+        }),
+      };
     } catch {
       return null;
     }

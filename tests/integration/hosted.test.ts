@@ -5,7 +5,8 @@
  * are uploaded through POST /api/sets, checked by the shared schema, and kept
  * in the data folder with the roster and the event log across a restart.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -260,6 +261,34 @@ describe('hosted, as Railway starts it', () => {
     const game = await open(third, 'game');
     const view = JSON.stringify(await game.next((m) => m.type === 'view'));
     expect(view, 'the game hears nothing of it').not.toMatch(/allowRepeats|repeatAllowed|family/);
+  });
+
+  it('Download backup: the key and this site only; unpacked into an empty folder, it is the same server again', async () => {
+    const first = await startHosted();
+    expect((await upload(first, { name: 'night-1', set: sample }, withKey)).status).toBe(200);
+    expect(first.session.roster({ op: 'saveEntry', name: '', players: ['Asha'] }, 'admin').ok).toBe(true);
+    expect(first.session.command({ type: 'loadSet', setId: 'tests/night-1', seq: first.session.state.seq }, 'admin')).toEqual({ ok: true });
+    const ask = (headers: Record<string, string>, method = 'POST') => fetch(`${first.url}/api/backup`, { method, headers });
+    expect((await ask({})).status).toBe(401);
+    expect((await ask({ ...withKey, origin: 'https://evil.example' })).status).toBe(403);
+    expect((await ask(withKey, 'GET')).status).toBe(405);
+    const res = await ask(withKey);
+    expect(res.status).toBe(200);
+    const pack = join(dir, 'pack.tar.gz');
+    writeFileSync(pack, Buffer.from(await res.arrayBuffer()));
+    const before = first.session.state;
+    await stop(first);
+
+    const old = dir;
+    dir = join(old, 'again');
+    mkdirSync(dir);
+    execFileSync('tar', ['-xzf', '../pack.tar.gz'], { cwd: dir });
+    const second = await startHosted();
+    expect(second.session.state).toEqual(before);
+    expect(second.session.storeView()!.roster.entries.map((e) => e.name)).toEqual(['ASHA']);
+    expect(second.session.storeView()!.sets.find((s) => s.id === 'tests/night-1')).toMatchObject({ ok: true });
+    await stop(second);
+    dir = old;
   });
 
   it('a restart on the same data folder keeps the roster, the log and the uploaded set', async () => {

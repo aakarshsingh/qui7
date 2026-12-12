@@ -8,7 +8,7 @@ import type { AdminView } from '../../shared/views';
 import { JerseyIcon } from '../../ui/icons';
 import { signed } from '../AnswerKey';
 import type { Press } from '../ControlBar';
-import { PastTestsPanel } from './PastTests';
+import { PastTestsPanel, type OpenPast } from './PastTests';
 import { ReviewRow, type SheetSwitch } from './Review';
 
 const Crown = () => (
@@ -18,7 +18,7 @@ const Crown = () => (
   </svg>
 );
 
-export function FinalScreen({ view, press, openPast, sheet }: { view: AdminView; press: Press; openPast: (id: string) => void; sheet: SheetSwitch }) {
+export function FinalScreen({ view, press, openPast, sheet }: { view: AdminView; press: Press; openPast: OpenPast; sheet: SheetSwitch }) {
   const result = view.result;
   const winner = result?.kind === 'win' ? result.winner : null;
   const closed = view.scene === 'closed';
@@ -57,6 +57,15 @@ export function FinalScreen({ view, press, openPast, sheet }: { view: AdminView;
               ? ''
               : 'Next closes play and saves the Test to history.'}
         </p>
+        {/* The Test just closed is the newest of the past ones */}
+        {closed && view.store?.past[0]?.log ? (
+          <div class="row">
+            <button type="button" class="primary" onClick={() => openPast(view.store!.past[0]!.id, 'card')}>
+              Make the result card
+            </button>
+            <span class="sub">One picture of the night, to share.</span>
+          </div>
+        ) : null}
         <ReviewRow view={view} press={press} sheet={sheet} />
       </section>
       {closed && view.store ? <PastTestsPanel tests={view.store.past} open={openPast} /> : null}

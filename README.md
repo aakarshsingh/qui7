@@ -103,6 +103,8 @@ Each Railway environment has its own volume, so upload sets in each one you use.
 
 **Past Tests.** Admin's first screen, and Close of play, list every Test this server has played, the newest first: the date, the result and the runs. **Open** shows one as its answer sheet, with each question's small print and, folded under it, the XI. It only reads what is already kept: the results in `data/store/qui7.json` and each Test's full log in `data/backups/`. If a log is gone, its result is still listed.
 
+**The result card.** At Close of play, **Make the result card** turns the Test into one tall picture for the group chat; **Card** beside any past Test does the same later. The app works out the facts by fixed rules: the runs over by over, the Thalas, each team's style, one award each, and the moment of the night. The lines are cricket puns that fit what happened, and they change from Test to Test. Reword anything, then **Download card**. It shows real answers, so don't send it to anyone who may still play that set. The picture is made in your browser; nothing is sent anywhere.
+
 ## Rehearsal checklist
 
 Do this once before the night, with a second device as the Zoom audience:
@@ -124,7 +126,7 @@ Everything private lives in `data/`:
 - `data/runs/current.jsonl`: tonight's Test, one line per step
 - `data/store/qui7.json`: the roster, the series and past Tests
 
-Copy the whole `data/` folder somewhere safe before and after a night. On Railway it is the service's volume (Railway's volume backups, or `railway ssh` and copy).
+**Download backup**, under Past Tests in admin, saves everything the server keeps in one `.tar.gz`: every Test, question set and team. Do it after each night. To use one, unpack it into an empty data folder and start the server there. It holds the answers, so keep it private. Or copy the whole `data/` folder somewhere safe before and after a night. On Railway it is the service's volume (Railway's volume backups, which need the Pro plan, or `railway ssh` and copy).
 
 ## Development
 

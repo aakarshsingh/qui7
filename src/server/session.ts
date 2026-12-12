@@ -450,8 +450,9 @@ export class Session {
   /** One played Test over by over, for the admin page that asked. It holds answers. */
   pastTest(id: unknown, role: Role): PastOutcome {
     if (role !== 'admin') return { ok: false, reason: 'only admin opens past Tests' };
-    const test = this.pastTests().find((t) => t.id === id);
-    const past = test ? this.archive.open(test, this.closedNow()) : null;
+    const tests = this.pastTests();
+    const at = tests.findIndex((t) => t.id === id);
+    const past = at < 0 ? null : this.archive.open(tests[at]!, tests.length - 1 - at, this.closedNow());
     return past ? { ok: true, past } : { ok: false, reason: 'that Test can\'t be opened' };
   }
 

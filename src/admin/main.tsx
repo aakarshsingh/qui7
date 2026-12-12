@@ -34,7 +34,7 @@ import { DrsReminder } from './DrsReminder';
 import { FinalScreen } from './screens/Final';
 import { Lock } from './screens/Lock';
 import { OverScreen } from './screens/Over';
-import { PastTestScreen, PastTestsPanel } from './screens/PastTests';
+import { PastTestScreen, PastTestsPanel, type PastTab } from './screens/PastTests';
 import { PowerplayScreen } from './screens/Powerplay';
 import { PreviewScreen } from './screens/Preview';
 import { ReviewRow } from './screens/Review';
@@ -58,6 +58,8 @@ const played = signal(0);
 const preview = signal<SetPreview | null>(null);
 /** The played Test open on screen; null when closed. */
 const past = signal<PastDetail | null>(null);
+/** What it opens as: its answer sheet or its result card. */
+let pastTab: PastTab = 'sheet';
 /** The server refused this device's admin key; the lock screen asks for it. */
 const keyRefused = signal(false);
 /** The key being tried was typed on the lock screen, so a refusal means it didn't match. */
@@ -226,7 +228,8 @@ function previewSet(setId: string) {
 }
 
 /** Opens a played Test: the server answers with it. */
-function openPast(id: string) {
+function openPast(id: string, tab: PastTab) {
+  pastTab = tab;
   if (!link?.send({ type: 'pastTest', id })) say('Not connected to the server.');
 }
 
@@ -279,7 +282,7 @@ function useEnterForNext() {
 }
 
 function Screen({ v }: { v: AdminView }) {
-  if (past.value) return <PastTestScreen detail={past.value} onClose={() => (past.value = null)} />;
+  if (past.value) return <PastTestScreen key={past.value.test.id} detail={past.value} first={pastTab} onClose={() => (past.value = null)} />;
   if (v.scene === 'setup' && v.store) {
     if (preview.value) return <PreviewScreen preview={preview.value} onClose={() => (preview.value = null)} onSave={saveWords} />;
     return (

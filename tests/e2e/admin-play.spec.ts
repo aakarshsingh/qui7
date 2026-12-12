@@ -666,6 +666,19 @@ test('a level final runs the Super Ball from admin; close of play writes history
   expect(history[0]!.set).toBe(SET_ID);
   expect(history[0]!.outcome).toEqual({ kind: 'win', winner: a, margin: 0, by: 'superBall' });
 
+  // The result card, from Close of play: reworded, then downloaded as a picture.
+  await page.getByRole('button', { name: 'Make the result card' }).click();
+  await expect(page.locator('.rc h1')).toHaveText(`${a} win the Super Ball`);
+  await page.getByLabel('Award').first().fill('Made-up Medal');
+  await expect(page.locator('.rc-award').first()).toContainText('Made-up Medal');
+  const [picture] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download card' }).click()]);
+  expect(picture.suggestedFilename()).toMatch(/^qui7-test-1-.*\.png$/);
+  const png = readFileSync(await picture.path());
+  expect([png.subarray(1, 4).toString(), png.readUInt32BE(16)]).toEqual(['PNG', 1080]);
+  expect(png.readUInt32BE(20)).toBeGreaterThanOrEqual(1920);
+  expect(png.length, 'not a blank picture').toBeGreaterThan(80_000);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+
   // Past Tests: here at once, and on admin's first screen once the next Test starts; it opens over by over.
   const past = page.getByRole('region', { name: 'Past Tests' });
   await expect(past.locator('.past-row')).toContainText(`${a} win the Super Ball`);

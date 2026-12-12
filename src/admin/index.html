@@ -146,6 +146,25 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
 .past-team:first-child b { background: var(--gold); }
 .past-team span { display: grid; font: 400 17px/1.2 var(--board-font); letter-spacing: .02em; }
 .past-team small { font: 13px var(--text-font); letter-spacing: 0; color: var(--cream-dim); }
+/* the result card: its words on the left, the card beside them, small */
+.past-open, .past-tabs { display: flex; gap: 8px; flex: none; }
+.past-tabs { margin-left: auto; }
+.past .backup { padding-top: 12px; border-top: 1px solid var(--line); }
+.card-screen { display: grid; grid-template-columns: minmax(300px, 1fr) auto; gap: 24px; align-items: start; margin-top: 14px; }
+.card-words { display: grid; gap: 14px; min-width: 0; }
+.card-words fieldset { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; min-width: 0; margin: 0; padding: 8px 12px 12px; border: 1px solid var(--line); }
+.card-words legend { padding: 0 6px; font: 400 17px var(--board-font); letter-spacing: .02em; text-transform: uppercase; color: var(--gold); }
+.card-words label { display: grid; gap: 3px; min-width: 0; font-size: 13px; color: var(--cream-dim); }
+.card-words .wide, .card-words textarea { grid-column: 1 / -1; }
+.card-words input, .card-words textarea { box-sizing: border-box; width: 100%; min-width: 0; }
+.card-words textarea { padding: 8px 10px; border: 1px solid var(--edge); background: var(--plate); color: var(--cream); font: 15px/1.4 var(--text-font); resize: vertical; }
+.card-frame { zoom: .44; border: 2px solid var(--line); }
+@media (max-width: 900px) {
+  .card-screen { grid-template-columns: minmax(0, 1fr); }
+  .card-frame { zoom: .28; justify-self: center; }
+  .past-test .row { flex-wrap: wrap; }
+  .past-tabs { margin-left: 0; }
+}
 /* on a phone the sheet keeps its columns and scrolls sideways */
 .sheet-wrap { overflow-x: auto; }
 .sheet-wrap .sheet { min-width: calc(420px + var(--teams) * 130px); }
