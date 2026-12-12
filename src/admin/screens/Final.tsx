@@ -8,7 +8,7 @@ import { runsText } from '../../shared/runs';
 import type { AdminView } from '../../shared/views';
 import { JerseyIcon } from '../../ui/icons';
 import type { Press } from '../ControlBar';
-import { PastTestsPanel, type OpenPast } from './PastTests';
+import { PastTestsPanel, type OpenPast, type SetTestSeries } from './PastTests';
 import { ReviewRow, type SheetSwitch } from './Review';
 
 const Crown = () => (
@@ -18,7 +18,7 @@ const Crown = () => (
   </svg>
 );
 
-export function FinalScreen({ view, press, openPast, sheet }: { view: AdminView; press: Press; openPast: OpenPast; sheet: SheetSwitch }) {
+export function FinalScreen({ view, press, openPast, setSeries, sheet }: { view: AdminView; press: Press; openPast: OpenPast; setSeries: SetTestSeries; sheet: SheetSwitch }) {
   const result = view.result;
   const winner = result?.kind === 'win' ? result.winner : null;
   const closed = view.scene === 'closed';
@@ -68,7 +68,7 @@ export function FinalScreen({ view, press, openPast, sheet }: { view: AdminView;
         ) : null}
         <ReviewRow view={view} press={press} sheet={sheet} />
       </section>
-      {closed && view.store ? <PastTestsPanel tests={view.store.past} open={openPast} /> : null}
+      {closed && view.store ? <PastTestsPanel tests={view.store.past} names={view.store.seriesNames} open={openPast} setSeries={setSeries} /> : null}
     </main>
   );
 }

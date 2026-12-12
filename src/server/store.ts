@@ -166,6 +166,15 @@ export class Store {
     });
   }
 
+  /**
+   * Counts a played Test towards a series after the event, or with null takes it out. A series
+   * already known by that name, however typed, is that series.
+   */
+  setTestSeries(test: HistoryTest, name: string | null): void {
+    const known = name === null ? undefined : this.seriesNames().find((s) => fold(s) === fold(name));
+    this.recordTest({ ...test, series: name === null ? null : (known ?? tidy(name)) });
+  }
+
   /** Takes a Test back out of history (its close of play was undone). */
   dropTest(id: string): void {
     if (!this.db.data.tests.some((t) => t.id === id)) return;

@@ -21,6 +21,7 @@ import { prefersReducedMotion } from '../../ui/morph';
 import { DrsBadge } from '../../ui/AnswersPanel';
 import { Fit } from '../../ui/Scorecard';
 import { Shutter } from '../../ui/Shutter';
+import { StillToPlay } from '../../ui/StillToPlay';
 import { SplitFlap } from '../../ui/SplitFlap';
 import { Tins } from '../../ui/Tins';
 import { clatter } from '../sound';
@@ -85,21 +86,12 @@ export function OrderOfPlay({ view, toss = false, covered = false }: { view: Gam
             </div>
           ))}
           {next === OVERS && view.drsInHand.length > 0 ? (
-            <div class="still-to-play last-drs">
+            <div class="last-drs">
               <span class="k">Last chance for DRS</span>
-              <span class="still">{view.drsInHand.join(', ')}</span>
+              <span>{view.drsInHand.join(', ')}</span>
             </div>
           ) : null}
-          {view.stillToPlay ? (
-            <div class="still-to-play">
-              <span class="k">Still to play</span>
-              {view.stillToPlay.map((theme) => (
-                <span class="still" key={theme}>
-                  {theme}
-                </span>
-              ))}
-            </div>
-          ) : null}
+          {view.stillToPlay ? <StillToPlay themes={view.stillToPlay} /> : null}
         </div>
       )}
     </div>
@@ -134,16 +126,7 @@ function TossBoard({ batting, live, covered, stillToPlay }: { batting: string[];
           ) : null}
         </div>
       ))}
-      {stillToPlay ? (
-        <div class="still-to-play">
-          <span class="k">Still to play</span>
-          {stillToPlay.map((theme) => (
-            <span class="still" key={theme}>
-              {theme}
-            </span>
-          ))}
-        </div>
-      ) : null}
+      {stillToPlay ? <StillToPlay themes={stillToPlay} /> : null}
     </div>
   );
 }

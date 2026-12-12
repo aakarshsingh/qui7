@@ -690,6 +690,18 @@ test('a level final runs the Super Ball from admin; close of play writes history
   await expect.poll(() => state().scene).toBe('setup');
   await page.reload();
   await openAdmin(page, server.url);
+  // Counted towards a series after the event, then taken out.
+  const kept = () => new Store(join(data, 'store')).tests[0]!.series;
+  await past.getByRole('button', { name: 'Count towards a series' }).click();
+  await past.getByLabel('Series for Test 1').fill('Winter Series');
+  await past.getByLabel('Series for Test 1').press('Enter');
+  await expect(past.getByRole('button', { name: 'In Winter Series: change' })).toBeVisible();
+  expect(kept()).toBe('Winter Series');
+  expect(state().scene, 'Enter saved the series and pressed nothing else').toBe('setup');
+  await past.getByRole('button', { name: 'In Winter Series: change' }).click();
+  await past.getByRole('button', { name: 'Take it out' }).click();
+  await expect(past.getByRole('button', { name: 'Count towards a series' })).toBeVisible();
+  expect(kept()).toBeNull();
   await past.getByRole('button', { name: /^Open Test 1/ }).click();
   const played = page.getByRole('region', { name: 'Test 1', exact: true });
   await expect(played.locator('.sheet tbody tr')).toHaveCount(OVERS + 1);

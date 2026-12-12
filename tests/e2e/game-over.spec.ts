@@ -107,8 +107,9 @@ test('the order of play and an over in three stages', async ({ page }) => {
       for (const theme of overs.slice(4)) await expect(slot).not.toContainText(theme);
     }
     const still = await page.locator('.still-to-play .still').allTextContents();
-    // Alphabetical, so it says nothing about which over is which (pentest 2026-12-10).
-    expect(still).toEqual([...overs.slice(4)].sort((a, b) => a.localeCompare(b)));
+    // A loose handful, sent alphabetically and shuffled here: nothing about which over is which (pentest 2026-12-10).
+    expect([...still].sort()).toEqual([...overs.slice(4)].sort());
+    await expect(page.locator('.still-to-play .k')).toHaveText('Still to play, in no order');
     // Before over 1: the batting order on the flap board, the toss winner on top with the bat; no tins (16F3).
     await expect(page.locator('.batting .brow')).toHaveCount(UNITS.length);
     expect(await page.locator('.batting .brow').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.unit))).toEqual(state().toss);

@@ -73,6 +73,25 @@ describe('the result card', () => {
     expect(units.at(-1)!.best, 'nothing scored, nothing claimed').toBeNull();
   });
 
+  it('never gives two the same style, and says who led early and who never lost a run (game 2)', () => {
+    const ranks = (list: (number | null)[]): Say[] => list.map((rank) => ({ rank }));
+    const card = cardOf(
+      played({
+        Asha: ranks([3, 2, 6, 4, 4, 5, 3]),
+        Bina: ranks([6, 5, 9, null, 7, 2, 2]),
+        Chitra: ranks([8, null, 5, 8, 7, 7, 4]),
+        Dev: ranks([null, 11, 10, 9, 6, 6, 5]),
+      }),
+    );
+    const styles = Object.fromEntries(card.units.map((u) => [u.label, u.style]));
+    expect(styles).toMatchObject({ Asha: 'Never in the red', Bina: 'The fast starter' });
+    expect(new Set(Object.values(styles)).size).toBe(4);
+    for (const same of [5, 2, null]) {
+      const alike = cardOf(played({ Asha: all(same), Bina: all(same), Chitra: all(same), Dev: all(same), Esha: all(same) }));
+      expect(new Set(alike.units.map((u) => u.style)).size, `all ${same}`).toBe(5);
+    }
+  });
+
   it('turns the lines round from one Test to the next', () => {
     const said = { Asha: all(5), Bina: all(2) };
     const lines = [0, 1, 2, 3].map((n) => unit(played(said, n), 'Bina').line);

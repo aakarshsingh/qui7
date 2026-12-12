@@ -27,12 +27,41 @@ const ARRIVE_MS = 300;
 /** What a team said stays on one line down to this size, then wraps. */
 const SAID_LINE_PX = 17;
 
-/** DRS still in hand: outlined and quiet. The call itself is a filled white board (`.drs`). */
-export const DrsBadge = () => (
-  <span class="drs-hand" title="DRS still in hand">
+/** DRS still in hand: outlined and quiet; `spent`, the same mark faded and struck through. The call itself is a filled white board (`.drs`). */
+export const DrsBadge = ({ spent = false }: { spent?: boolean }) => (
+  <span class={spent ? 'drs-spent' : 'drs-hand'} role="img" aria-label={spent ? 'DRS used' : 'DRS still in hand'} title={spent ? 'DRS used' : 'DRS still in hand'}>
     DRS
   </span>
 );
+
+/**
+ * The batting order across the top of the question, before and during the 77
+ * (game 2 feedback): who is first in, and whose DRS is still in hand. It stands
+ * still, so a glance is enough; a pop-up takes its place while it is up.
+ */
+export function BattingStrip({ order, drsInHand }: { order: readonly string[]; drsInHand: readonly string[] }) {
+  return (
+    <div class={`bat-strip ${order.length >= FULL_STRIP ? 'full' : ''}`} role="group" aria-label="Batting order">
+      <span class="k">Batting order</span>
+      {order.map((unit, i) => (
+        // A wide name gets a wider slot; the usual ones are all alike.
+        <div key={unit} class={`bat-slot ${i === 0 ? 'first' : ''}`} data-unit={unit} style={{ flexGrow: Math.max(9, breadth(unit)) }}>
+          <span class="bat-n">{i + 1}</span>
+          <span class="bat-who">
+            <Fit class="bat-name">{unit}</Fit>
+            {i === 0 ? <span class="bat-tag">First in</span> : null}
+          </span>
+          <DrsBadge spent={!drsInHand.includes(unit)} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** With five teams the strip drops its heading: the numbers say it, and the names need the room. */
+const FULL_STRIP = 5;
+/** About how wide a name is set, in ordinary letters. */
+const breadth = (name: string) => [...name].reduce((n, c) => n + (c === 'W' || c === 'M' ? 1.6 : c === 'I' ? 0.5 : 1), 0);
 
 export interface Chip {
   key: string;
@@ -94,6 +123,8 @@ export function AnswersPanel({ order, calls, unitIn, runs, swap = false, moving 
   }, [card]);
   const arrive = arrived.current.live && !settled ? 'arrive' : '';
   const tinsArrive = arrived.current.tins && !settled ? 'arrive' : '';
+  // Who follows the team in, in words, so nobody has to ask (game 2 feedback).
+  const nextIn = unitIn ? order.slice(order.indexOf(unitIn) + 1).find((u) => !calls[u]) : undefined;
 
   return (
     <div class={`answers-panel ${card ? 'scoring' : ''}`} ref={root} style={{ '--n': String(order.length), '--morph': `${CARD_MORPH_MS}ms` }}>
@@ -122,6 +153,7 @@ export function AnswersPanel({ order, calls, unitIn, runs, swap = false, moving 
               <span class="unit-line">
                 {unit === unitIn ? <BatIcon class="bat" title="In" /> : null}
                 <Fit class="unit-said" linePx={SAID_LINE_PX}>{call ? (call.timedOut ? 'Timed out' : call.text) : ''}</Fit>
+                {unit === unitIn ? <span class="turn-tag now">In now</span> : unit === nextIn ? <span class="turn-tag">Next</span> : null}
                 {call?.drs ? <span class="drs">DRS</span> : null}
                 <Jerseys count={thalas[unit] ?? 0} pop={(j) => live && j >= (earned.current![unit] ?? 0)} />
               </span>

@@ -20,7 +20,7 @@ import type { OverStage } from '../../shared/game/scenes';
 import { cardBeatMs, MARK_PAUSE_MS, ROW_INTERVAL_MS, SCORE_MS, SCORE_PAUSE_MS, SORT_BEAT_MS, SORT_MOVE_MS, SORT_STEP_MS, TIN_LANDS_MS } from '../../shared/motion';
 import type { GameView, RowView, TimedOutView, WideView } from '../../shared/views';
 import { OVERS, TEA_AFTER, THALA_RANK } from '../../shared/vocab';
-import { AnswersPanel, type Chip } from '../../ui/AnswersPanel';
+import { AnswersPanel, BattingStrip, type Chip } from '../../ui/AnswersPanel';
 import { BallIcon } from '../../ui/icons';
 import { useMorph } from '../../ui/morph';
 import { Scorecard, useFit } from '../../ui/Scorecard';
@@ -388,6 +388,7 @@ export function Over({ view, live, review = false, beatMs }: { view: GameView; l
       <div class="q-source" data-morph="source">
         Source: {q.source} · as of {q.asOf}
       </div>
+      {shown === 'question' && !view.popup ? <BattingStrip order={over.order} drsInHand={view.drsInHand} /> : null}
       {view.popup && shown !== 'card' ? <PopupCard key={view.popup.kind} popup={view.popup} powerplay={over.powerplay} /> : null}
       {moment ? <DrsMoment key={moment} unit={moment} /> : null}
       {flash > 0 ? <div class="flash on" key={flash} style={{ '--dur': `${FLASH_MS}ms` }} aria-hidden="true" /> : null}

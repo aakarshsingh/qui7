@@ -5,7 +5,7 @@
  * (src/shared/card.ts). No names, so nothing private is in here.
  */
 export type LineTag =
-  | 'cool' | 'slow' | 'quick' | 'twoThalas' | 'ppThala' | 'thala' | 'safe' | 'risky' | 'allIn' | 'steady'
+  | 'neverRed' | 'fastStart' | 'cool' | 'slow' | 'quick' | 'twoThalas' | 'ppThala' | 'thala' | 'safe' | 'risky' | 'allIn' | 'steady'
   | 'wides' | 'near' | 'drsSaved' | 'comeback' | 'photo' | 'close' | 'lap' | 'bigWin' | 'drsUnused' | 'always';
 
 export const CARD_LINES: Record<LineTag, readonly string[]> = {
@@ -23,6 +23,10 @@ export const CARD_LINES: Record<LineTag, readonly string[]> = {
   // Thalas and Wides.
   allIn: ['Swung hard. When it landed, it landed in the stands.', 'Highlights reel and bloopers reel, same innings.', 'Six or sitting down.'],
   steady: ['A bit of everything, like a good tiffin.', 'Read the pitch, picked the moments.'],
+  // Runs from every answer.
+  neverRed: ['Scored every single time. The minus sign never got a look-in.', 'Not one backward step all night.'],
+  // Ahead on its own after each of the first two overs.
+  fastStart: ['Out of the blocks before anyone had padded up.', 'Set the pace early and made them chase.'],
   wides: ["The umpire's arms are getting tired.", 'Kept the wicketkeeper honest.'],
   // A Wide that was number 12 or 13.
   near: ['A coat of varnish away from the stumps.', 'Beaten by the width of a bail.'],

@@ -233,6 +233,11 @@ function openPast(id: string, tab: PastTab) {
   if (!link?.send({ type: 'pastTest', id })) say('Not connected to the server.');
 }
 
+/** Counts a past Test towards a series, or takes it out; the list comes back with it. */
+function setTestSeries(id: string, name: string | null) {
+  if (!link?.send({ type: 'setTestSeries', id, name })) say('Not connected to the server.');
+}
+
 /** New words for one over (or the Super Ball) of an uploaded set; the server writes the file and answers with the set. */
 function saveWords(setId: string, part: string, text: string, smallPrint: string) {
   if (!link?.send({ type: 'editSet', setId, part, text, smallPrint })) say('Not connected to the server.');
@@ -290,14 +295,14 @@ function Screen({ v }: { v: AdminView }) {
         <TestSetup view={v} store={v.store} press={press} edit={edit} removeSet={removeSet} previewSet={previewSet} />
         <div class="setup-side">
           <Roster roster={v.store.roster} edit={edit} />
-          <PastTestsPanel tests={v.store.past} open={openPast} />
+          <PastTestsPanel tests={v.store.past} names={v.store.seriesNames} open={openPast} setSeries={setTestSeries} />
         </div>
       </main>
     );
   }
   if (v.scene === 'over' || v.scene === 'superBall') return <OverScreen view={v} press={press} popup={showPopup} />;
   if (v.scene === 'tea') return <PowerplayScreen view={v} press={press} sheet={sheet} />;
-  if (v.scene === 'final' || v.scene === 'closed') return <FinalScreen view={v} press={press} openPast={openPast} sheet={sheet} />;
+  if (v.scene === 'final' || v.scene === 'closed') return <FinalScreen view={v} press={press} openPast={openPast} setSeries={setTestSeries} sheet={sheet} />;
   return (
     <main class="admin-main">
       <section class="panel scene-card" aria-label={sceneName(v)}>

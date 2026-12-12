@@ -231,7 +231,7 @@ function Holding({ view: v }: { view: GameView }) {
         )}
         {themes.length > 0 && (
           <div class="hold-group hold-themes">
-            <span class="k">Seven overs</span>
+            <span class="k">Seven themes, in no order yet</span>
             <div class="hold-list">
               {themes.map((t) => (
                 <span class="hold-theme" key={t}>{t}</span>

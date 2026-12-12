@@ -476,6 +476,10 @@ test('Tea: the Powerplay is picked blind, then all three themes turn over', asyn
   await page.goto(`${server.url}/game/`);
   await expect(page.locator('[data-scene="tea"]')).toBeVisible();
   await expect(page.locator('.pp-leader')).toHaveText('GULLIES');
+  // Whose choice it is, and what it means, in words (game 2 feedback).
+  await expect(page.locator('.pp-title')).toContainText('The leaders’ privilege');
+  await expect(page.locator('.pp-title')).toContainText('GULLIES choose the Powerplay');
+  await expect(page.locator('.pp-title')).toContainText('Call 5, 6 or 7, blind');
   const overs = state().order!.overs;
   const locked = overs.slice(4);
   for (const n of [5, 6, 7]) {
@@ -484,8 +488,14 @@ test('Tea: the Powerplay is picked blind, then all three themes turn over', asyn
   }
   const still = await page.locator('.pp-still .still').allTextContents();
   expect([...still].sort()).toEqual([...locked].sort());
+  // Not under the numbers, where they read as their order: clear of all three tins, and they change places.
+  const tins = await page.locator('.pp-slot').evaluateAll((els) => Math.max(...els.map((e) => e.getBoundingClientRect().right)));
+  for (const left of await page.locator('.pp-still .still').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left))) expect(left).toBeGreaterThan(tins);
+  await expect.poll(() => page.locator('.pp-still .still').allTextContents(), { timeout: 6_000 }).not.toEqual(still);
 
   send({ type: 'pickPowerplay', over: 6 });
+  await expect(page.locator('.pp-title')).toContainText('GULLIES chose');
+  await expect(page.locator('.pp-title')).toContainText('Over 6 counts double');
   await expect(page.locator('.pp-slot[data-over="6"].pick .plate.hit')).toHaveCount(2);
   await expect(page.locator('.pp-slot[data-over="6"] .face').first()).toContainText('Double');
   for (const theme of locked) expect(await page.locator('.pp-slot').allTextContents()).not.toContain(theme);
@@ -1301,4 +1311,49 @@ test('the sample over on /rules: a typed country, with every country offered, tu
   await box.press('Enter');
   await expect(page.locator('.sg-hint')).toContainText('No country by that name');
   await expect(again).toHaveCount(0);
+});
+
+test('who is in: the batting order and DRS stand over the question, In now and Next beside the teams (game 2 feedback)', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { server, send, state } = await serve((send) => {
+    setUp(send);
+    send({ type: 'openOver' });
+  });
+  await page.goto(`${server.url}/game/`);
+  const order = currentOver(state())!.order;
+  const slots = page.locator('.bat-strip .bat-slot');
+  expect(await slots.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.unit))).toEqual(order);
+  await expect(page.locator('.bat-strip .first')).toContainText('First in');
+  await expect(page.locator('.bat-tag')).toHaveCount(1);
+  await expect(page.locator('.bat-strip .drs-hand')).toHaveCount(order.length);
+  // A pop-up takes its place, and gives it back.
+  server.session.setPopup({ kind: 'alphabet' }, 'admin');
+  await expect(page.locator('.bat-strip')).toHaveCount(0);
+  server.session.setPopup(null, 'admin');
+  await expect(slots).toHaveCount(order.length);
+
+  send({ type: 'timeoutEnd' });
+  await expect(page.locator('[data-stage="answers"]')).toBeVisible();
+  const tag = (unit: string) => page.locator(`.unit[data-unit="${unit}"] .turn-tag`);
+  await expect(tag(order[0]!)).toHaveText('In now');
+  await expect(tag(order[1]!)).toHaveText('Next');
+  await expect(page.locator('.turn-tag')).toHaveCount(2);
+  send({ type: 'lockAnswer', unit: order[0]!, text: 'One', rank: 1, drs: true });
+  await expect(tag(order[0]!)).toHaveCount(0);
+  await expect(tag(order[1]!)).toHaveText('In now');
+  await page.waitForTimeout(DRS_MOMENT_MS);
+  order.slice(1, -1).forEach((unit, i) => send({ type: 'lockAnswer', unit, text: `Call ${i}`, rank: i + 2, drs: false }));
+  await expect(tag(order.at(-1)!), 'the last one in has nobody after').toHaveText('In now');
+  await expect(page.locator('.turn-tag')).toHaveCount(1);
+  send({ type: 'lockAnswer', unit: order.at(-1)!, text: 'Last', rank: 6, drs: false });
+  await expect(page.locator('[data-stage="card"]')).toBeVisible({ timeout: CARD_BEAT_MS + 2_000 });
+  await expect(page.locator('.turn-tag')).toHaveCount(0);
+
+  while (server.session.busy()) await page.waitForTimeout(100);
+  while (nextAction(state())!.command === 'revealBatch') await pressWhenStill(server, page, { type: 'revealBatch' });
+  await pressWhenStill(server, page, { type: 'closeOver' });
+  await pressWhenStill(server, page, { type: 'openOver' });
+  await expect(page.locator(`.bat-slot[data-unit="${order[0]}"]`).getByRole('img', { name: 'DRS used' })).toBeVisible();
+  await expect(page.locator('.drs-spent')).toHaveCount(1);
+  await expect(page.locator('.bat-strip .drs-hand')).toHaveCount(order.length - 1);
 });

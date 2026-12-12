@@ -8,6 +8,7 @@ import { useState } from 'preact/hooks';
 import { resultText } from '../../game/scenes/Final';
 import type { PastDetail, PastTest } from '../../shared/past';
 import { runsText } from '../../shared/runs';
+import { SERIES_NAME_MAX } from '../../shared/vocab';
 import { AnswerSheet } from '../../ui/AnswerSheet';
 import { saveFile } from '../cardImage';
 import { CardScreen } from './CardScreen';
@@ -62,7 +63,57 @@ function Backup() {
   );
 }
 
-export function PastTestsPanel({ tests, open }: { tests: PastTest[]; open: OpenPast }) {
+/** Counts a past Test towards a series, or with null takes it out (src/admin/main.tsx). */
+export type SetTestSeries = (id: string, name: string | null) => void;
+
+/** Which series a past Test counts towards, decided or changed after the event. */
+function SeriesOf({ test, names, set }: { test: PastTest; names: string[]; set: SetTestSeries }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const save = (to: string | null) => {
+    set(test.id, to);
+    setOpen(false);
+  };
+  if (!open) {
+    return (
+      <button
+        type="button"
+        class="link"
+        onClick={() => {
+          // With one series so far, it is nearly always that one.
+          setName(test.series ?? (names.length === 1 ? names[0]! : ''));
+          setOpen(true);
+        }}
+      >
+        {test.series ? `In ${test.series}: change` : 'Count towards a series'}
+      </button>
+    );
+  }
+  return (
+    <form
+      class="row past-series"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (name.trim()) save(name.trim());
+      }}
+    >
+      <input type="text" aria-label={`Series for Test ${test.test}`} placeholder="Series name" list="past-series-names" maxLength={SERIES_NAME_MAX} value={name} onInput={(e) => setName(e.currentTarget.value)} />
+      <button type="submit" class="secondary">
+        Save
+      </button>
+      {test.series ? (
+        <button type="button" class="link" onClick={() => save(null)}>
+          Take it out
+        </button>
+      ) : null}
+      <button type="button" class="link" onClick={() => setOpen(false)}>
+        Cancel
+      </button>
+    </form>
+  );
+}
+
+export function PastTestsPanel({ tests, names, open, setSeries }: { tests: PastTest[]; names: string[]; open: OpenPast; setSeries: SetTestSeries }) {
   return (
     <section class="panel past" aria-label="Past Tests">
       <h2>Past Tests</h2>
@@ -78,8 +129,8 @@ export function PastTestsPanel({ tests, open }: { tests: PastTest[]; open: OpenP
               {standings(t)
                 .map((u) => `${u.name} ${runsText(u.runs, { plus: false })}`)
                 .join(' · ')}
-              {t.series ? ` · ${t.series}` : ''}
             </span>
+            <SeriesOf key={t.series ?? ''} test={t} names={names} set={setSeries} />
           </div>
           {t.log ? (
             <span class="past-open">
@@ -95,6 +146,11 @@ export function PastTestsPanel({ tests, open }: { tests: PastTest[]; open: OpenP
           )}
         </div>
       ))}
+      <datalist id="past-series-names">
+        {names.map((n) => (
+          <option key={n} value={n} />
+        ))}
+      </datalist>
       <Backup />
     </section>
   );

@@ -578,7 +578,7 @@ test('the Wides line names every team, however many', async ({ browser }) => {
   await page.close();
 });
 
-test('the answers stage: the same rows in batting order, no stripe or This over; the bat alone marks the team in', async ({ browser }) => {
+test('the answers stage: the same rows in batting order, no stripe or This over; the team in has the bat, the white edge and In now', async ({ browser }) => {
   const server = await serve((send, state) => {
     setUp(send, false, [...FIVE]);
     send({ type: 'toss' });
@@ -1067,6 +1067,25 @@ test('the between-overs screens: five teams, the widest name in front with its T
     await end.close();
   }
   await (await at('final-level', (send, state) => toFinal(send, state, level, false, five))).close();
+
+  // The question with the longest batting strip: five teams, every name whole.
+  const asked = await at('question', (send) => {
+    setUp(send, false, five);
+    send({ type: 'toss' });
+    send({ type: 'openOver' });
+  });
+  await expect(asked.locator('.bat-slot')).toHaveCount(5);
+  const clear = await asked.evaluate(() => [document.querySelector('.bat-strip')!.getBoundingClientRect().bottom, document.querySelector('.o-text')!.getBoundingClientRect().top]);
+  expect(clear[0], 'above the question').toBeLessThanOrEqual(clear[1]!);
+  // Each team's DRS at the right of its own board, clear of the name.
+  const sides = await asked.locator('.bat-slot').evaluateAll((els) =>
+    els.map((e) => {
+      const [box, name, drs] = [e, e.querySelector('.bat-name')!, e.querySelector('.drs-hand')!].map((x) => x.getBoundingClientRect());
+      return { clear: name!.right <= drs!.left + 0.5, inside: drs!.right <= box!.right, right: box!.right - drs!.right < 20 };
+    }),
+  );
+  expect(sides).toEqual(Array(5).fill({ clear: true, inside: true, right: true }));
+  await asked.close();
 
   // The answer sheet at its fullest: seven overs, five teams, the widest name; every line on one screen.
   const server = await serve((send, state) => toFinal(send, state, widestLeads(state), false, five));

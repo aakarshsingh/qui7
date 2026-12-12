@@ -555,7 +555,7 @@ function Kit() {
       <Section title="8 · Powerplay plates" note="At Tea the leaders pick 5, 6 or 7 blind; the pick turns yellow, then all three turn over." replay={false}>
         <Powerplay />
       </Section>
-      <Section title="9 · DRS, the pop-ups and the answer sheet" note="Outlined: DRS still in hand. Filled white: called on this answer. The pop-ups go up on admin's press, the sheet between overs." replay={false}>
+      <Section title="9 · DRS, the pop-ups and the answer sheet" note="Outlined: DRS still in hand. Filled white: called on this answer. Faded and struck: used. The pop-ups go up on admin's press, the sheet between overs." replay={false}>
         <NewParts />
       </Section>
       <Section title="10 · The over in three stages" note="Replay the over: the question at centre stage, then the teams hang in and lock, then the card morphs in." replay={false}>
@@ -586,7 +586,7 @@ function NewParts() {
   return (
     <>
       <p class="kit-two-marks">
-        <DrsBadge /> <span class="drs">DRS</span>
+        <DrsBadge /> <span class="drs">DRS</span> <DrsBadge spent />
       </p>
       {popups.map((p) => (
         <div class="kit-popup" key={p.kind}>

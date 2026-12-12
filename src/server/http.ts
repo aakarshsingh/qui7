@@ -54,6 +54,8 @@ export type ClientMessage =
   | { type: 'previewSet'; setId: string }
   /** A played Test, opened from Past Tests (admin); answered with `pastTest`. */
   | { type: 'pastTest'; id: string }
+  /** Counts a played Test towards a series, or with null takes it out (admin). */
+  | { type: 'setTestSeries'; id: string; name: string | null }
   /** New question text and small print for one over, by theme, or `superBall` (admin, setup only; uploaded sets). */
   | { type: 'editSet'; setId: string; part: string; text: string; smallPrint: string }
   /** Any page may ping; the server answers `pong` at once. */
@@ -351,6 +353,8 @@ export function createHttp({
               ? session.roster(message.edit, role)
               : message?.type === 'removeSet'
                 ? session.removeSet(message.setId, role)
+                : message?.type === 'setTestSeries'
+                  ? session.setTestSeries(message.id, message.name, role)
                 : message?.type === 'pastTest'
                   ? session.pastTest(message.id, role)
                 : message?.type === 'previewSet'

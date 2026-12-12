@@ -6,7 +6,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Session } from '../../src/server/session';
 import { SetLibrary } from '../../src/server/sets';
 import { Store, type HistoryTest } from '../../src/server/store';
@@ -165,6 +165,8 @@ describe('history', () => {
       store: s,
       now: () => (t += 60_000),
     });
+    /** The clock jumps on. */
+    const later = (ms: number) => void (t += ms);
     const send = (body: Body) => ok(session.command({ ...body, seq: session.state.seq }, 'admin'));
     ok(s.edit({ op: 'saveEntry', name: 'GULLIES', players: ['Asha', 'Bilal'] }));
     ok(s.edit({ op: 'saveEntry', name: 'YORKERS', players: ['Chitra'] }));
@@ -192,7 +194,7 @@ describe('history', () => {
       if (nextAction(session.state)!.command === 'showWides') send({ type: 'showWides' });
       send({ type: 'closeOver' });
     }
-    return { session, send };
+    return { session, send, later };
   }
 
   it('is written at close of play, survives a restart, and an undo of close of play takes it back', () => {
@@ -253,6 +255,47 @@ describe('history', () => {
     expect(inPast(again)).toEqual([{ ...now[0]!, log: false }]);
     expect(again.pastTest(now[0]!.id, 'admin')).toMatchObject({ ok: false });
     again.close();
+  });
+
+  it('counts a past Test towards a series after the event, and takes it out again (game 2)', () => {
+    let s = store();
+    const { session, send } = playToClose(s, null);
+    send({ type: 'closePlay' });
+    s.recordTest(test('t-1', 'Winter Series', [['YORKERS', ['Chitra'], 40], ['SWEEPER', ['Dev'], 5]], 'YORKERS'));
+    const id = s.tests.find((t) => t.id !== 't-1')!.id;
+    const runs = () => Object.fromEntries(s.seriesRows('Winter Series').map((r) => [r.player, r.runs]));
+    const before = runs();
+    expect(session.setTestSeries(id, 'Winter Series', 'game')).toMatchObject({ ok: false });
+    for (const bad of ['', '   ', 'x'.repeat(41), 7, undefined]) expect(session.setTestSeries(id, bad, 'admin')).toMatchObject({ ok: false });
+    expect(session.setTestSeries('t-nobody', 'Winter Series', 'admin')).toMatchObject({ ok: false });
+
+    const seq = session.state.seq;
+    ok(session.setTestSeries(id, '  winter   series ', 'admin'));
+    expect(session.state.seq, 'outside the log').toBe(seq);
+    const record = s.tests.find((t) => t.id === id)!;
+    expect(record.series, 'the series already known by that name').toBe('Winter Series');
+    const after = runs();
+    for (const u of record.units) for (const p of u.players) expect(after[p], p).toBe((before[p] ?? 0) + u.runs);
+    expect(session.storeView()!.past.find((t) => t.id === id)!.series).toBe('Winter Series');
+    session.close();
+
+    s = reopen(s);
+    expect(s.tests.find((t) => t.id === id)!.series, 'kept across a restart').toBe('Winter Series');
+    s.setTestSeries(s.tests.find((t) => t.id === id)!, null);
+    expect(runs()).toEqual(before);
+  });
+
+  it('dates a Test by the day it was played, though Close of play comes the next morning (game 2)', () => {
+    const s = store();
+    vi.useFakeTimers({ now: new Date(2026, 11, 12, 20, 0) });
+    try {
+      const { send, later } = playToClose(s, null);
+      later(13 * 3_600_000);
+      send({ type: 'closePlay' });
+      expect(s.tests[0]!.date).toBe('2026-12-12');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('warns about the players who already played a question set', () => {

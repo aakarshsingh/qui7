@@ -23,7 +23,7 @@ import { batchBusyMs, CARD_BUSY_MS, DRS_MOMENT_MS, FLIP_MS, LAMP_WARM_MS, superB
 import type { QuestionSet } from '../shared/schema';
 import type { SeriesRow } from '../shared/scoring';
 import type { Popup, StoreView } from '../shared/views';
-import { NOTE_MAX, VOLUME_DEFAULT, XI } from '../shared/vocab';
+import { NOTE_MAX, SERIES_NAME_MAX, VOLUME_DEFAULT, XI } from '../shared/vocab';
 import type { PastDetail, PastTest } from '../shared/past';
 import { Archive } from './archive';
 import { TimeoutClock } from './clock';
@@ -447,6 +447,22 @@ export class Session {
     return this.archive.list(store.tests, this.closedNow());
   }
 
+  /**
+   * Counts a played Test towards a series after the event, or with null takes it out (game 2 feedback).
+   * Only its history record changes, outside the log, so Undo never reaches it; the next Test of that
+   * series adds it up with the rest.
+   */
+  setTestSeries(id: unknown, name: unknown, role: Role): Outcome {
+    if (role !== 'admin') return { ok: false, reason: 'only admin changes a series' };
+    if (name !== null && (typeof name !== 'string' || !name.trim() || name.trim().length > SERIES_NAME_MAX)) return { ok: false, reason: 'the series needs a name' };
+    const test = this.pastTests().find((t) => t.id === id);
+    if (!test || !this.options.store) return { ok: false, reason: 'no such past Test' };
+    const { log: _, ...record } = test;
+    this.options.store.setTestSeries(record, name);
+    this.changed(true);
+    return { ok: true };
+  }
+
   /** One played Test over by over, for the admin page that asked. It holds answers. */
   pastTest(id: unknown, role: Role): PastOutcome {
     if (role !== 'admin') return { ok: false, reason: 'only admin opens past Tests' };
@@ -482,7 +498,8 @@ export class Session {
       id,
       test: set.test,
       set: setId,
-      date: localDate(at),
+      // The day it was played, not the day Close of play was pressed: that may be the morning after.
+      date: localDate(log.entries.find((e) => e.event.type === 'overOpened')?.at ?? at),
       series: series.on ? series.name : null,
       units: units.map((u) => ({
         entry: u.entry,

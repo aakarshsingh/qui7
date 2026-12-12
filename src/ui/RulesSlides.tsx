@@ -324,7 +324,7 @@ const drs: Slide = {
 const powerplay: Slide = {
   words: (
     <>
-      At Tea the leaders pick over 5, 6 or 7 as the Powerplay, without knowing its theme. It counts double for everyone: row {THALA_RANK} is worth{' '}
+      At Tea the leaders earn a privilege: they choose over 5, 6 or 7, blind, as the Powerplay. It counts double for everyone: row {THALA_RANK} is worth{' '}
       <One n={THALA * POWERPLAY_FACTOR} />, and the tail costs up to <One n={RUNS_TAIL[0]! * POWERPLAY_FACTOR} />.
     </>
   ),

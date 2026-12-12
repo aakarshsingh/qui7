@@ -5,6 +5,9 @@
 /* called on this answer: a filled white board, live; still in hand: an outline beside the name */
 .drs, .drs-hand { flex: none; padding: 1px 6px; border: 2px solid; font: 400 16px/1.2 var(--board-font); letter-spacing: .02em; }
 .drs { color: var(--g-ink); background: var(--g-lamp); border-color: var(--g-lamp); }
+/* spent: the same mark, faded, with a slash through it */
+.drs-spent { position: relative; flex: none; padding: 1px 6px; border: 2px solid; font: 400 16px/1.2 var(--board-font); letter-spacing: .02em; color: var(--g-done-ink); opacity: .75; }
+.drs-spent::after { content: ''; position: absolute; left: -4px; right: -4px; top: 50%; height: 2px; margin-top: -1px; background: currentColor; transform: rotate(-24deg); }
 .popup-k { display: block; margin-bottom: 8px; font: 400 var(--t-label)/1 var(--board-font); letter-spacing: .03em; text-transform: uppercase; color: var(--g-yellow); }
 .popup-tiles { display: flex; flex-wrap: wrap; gap: 4px; }
 .popup-group { min-width: 0; }

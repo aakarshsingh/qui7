@@ -28,6 +28,10 @@ interface Facts {
   near: number | null;
   drsSaved: number;
   drsUsed: boolean;
+  allIn: boolean;
+  risky: boolean;
+  safe: boolean;
+  /** Given once all are known, so no two are alike. */
   style: string;
   styleTag: LineTag;
 }
@@ -72,8 +76,6 @@ function factsOf({ test, overs }: PastDetail): Facts[] {
     const deep = shots.filter((s) => s.rank !== null && s.rank >= 4).length;
     const top = shots.filter((s) => s.rank !== null && s.rank <= 3).length;
     const half = shots.length / 2;
-    const [style, styleTag]: [string, LineTag] =
-      u.thalas >= 1 && wides >= 2 ? ['All or nothing', 'allIn'] : deep > half ? ['The risk-taker', 'risky'] : top > half ? ['Safe hands', 'safe'] : ['The all-rounder', 'steady'];
     const best = [...shots].sort((a, b) => b.runs - a.runs)[0] ?? null;
     const solo = u.players.length === 1 && u.players[0]!.toUpperCase() === u.name;
     return {
@@ -90,12 +92,47 @@ function factsOf({ test, overs }: PastDetail): Facts[] {
       near: shots.reduce<number | null>((n, s) => (s.near !== undefined && (n === null || s.near < n) ? s.near : n), null),
       drsSaved: shots.reduce((n, s) => n + (s.saved ?? 0), 0),
       drsUsed: shots.some((s) => s.drs),
-      style,
-      styleTag,
+      allIn: u.thalas >= 1 && wides >= 2,
+      risky: deep > half,
+      safe: top > half,
+      style: '',
+      styleTag: 'steady',
     };
   });
   const winner = test.outcome.kind === 'win' ? test.outcome.winner : null;
-  return facts.sort((a, b) => Number(b.name === winner) - Number(a.name === winner) || b.runs - a.runs || b.thalas - a.thalas);
+  facts.sort((a, b) => Number(b.name === winner) - Number(a.name === winner) || b.runs - a.runs || b.thalas - a.thalas);
+  giveStyles(facts, winner);
+  return facts;
+}
+
+/** How each team played: the first description that is true of it and nobody above it has taken, so no two on a card are alike. */
+function giveStyles(units: Facts[], winner: string | null): void {
+  const taken = new Set<string>();
+  const slowest = units.length > 1 ? most(units, (f) => f.pace) : null;
+  for (const f of units) {
+    const others = units.filter((u) => u !== f);
+    const ledAfter = (over: number) => others.length > 0 && others.every((u) => (f.path[over] ?? 0) > (u.path[over] ?? 0));
+    const last = f.shots.at(-1)?.runs ?? 0;
+    const styles: [string, LineTag, boolean][] = [
+      ['All or nothing', 'allIn', f.allIn],
+      ['Never in the red', 'neverRed', f.shots.length > 0 && f.shots.every((s) => s.runs > 0)],
+      ['The fast starter', 'fastStart', f.name !== winner && ledAfter(1) && ledAfter(2)],
+      ['The risk-taker', 'risky', f.risky],
+      ['Safe hands', 'safe', f.safe],
+      ['The fightback', 'comeback', f.low <= -5 && f.runs > 0],
+      ['The slow burner', 'slow', f === slowest && f.name !== winner],
+      ['The finisher', 'steady', last > 0 && others.every((u) => last > (u.shots.at(-1)?.runs ?? 0))],
+      ['The all-rounder', 'steady', true],
+      ['The entertainer', 'steady', true],
+      ['The wildcard', 'steady', true],
+      ['The team player', 'steady', true],
+      ['The crowd’s pick', 'steady', true],
+    ];
+    const [style, tag] = styles.find(([name, , is]) => is && !taken.has(name))!;
+    taken.add(style);
+    f.style = style;
+    f.styleTag = tag;
+  }
 }
 
 /** The one with the most of something, if it counts for anything; the higher-placed on a tie. */
@@ -105,15 +142,15 @@ const most = (units: Facts[], of: (f: Facts) => number | null, from = -Infinity)
     return n !== null && n >= from && (top === null || n > of(top)!) ? f : top;
   }, null);
 
-/** The awards, the first to fit winning; each goes once, and a team has one. */
-function awards(units: Facts[], winner: string | null): Map<string, string> {
+/** The awards, the first to fit winning; each goes once, and a team has one. `players`: how many the winners are. */
+function awards(units: Facts[], winner: string | null, players: number): Map<string, string> {
   const out = new Map<string, string>();
   const slowest = units.length > 1 ? most(units, (f) => f.pace) : null;
   const quickest = units.length > 1 ? most(units, (f) => (f.pace === null ? null : -f.pace)) : null;
   const powerplay = (f: Facts) => f.shots.find((s) => s.powerplay)?.runs ?? null;
   const list: [string, (free: Facts[]) => Facts | null | undefined][] = [
     ['Captain Cool', (free) => free.find((f) => f.name === winner && f === slowest)],
-    ['Player of the Match', (free) => free.find((f) => f.name === winner)],
+    [players > 1 ? 'Players of the Match' : 'Player of the Match', (free) => free.find((f) => f.name === winner)],
     ['Comeback Star', (free) => most(free.filter((f) => f.low <= -5 && f.runs > 0), (f) => f.runs - f.low)],
     ['Quickest Draw', (free) => free.find((f) => f === quickest)],
     ['Thala Club', (free) => most(free, (f) => f.thalas, 2)],
@@ -187,7 +224,7 @@ export function cardOf(detail: PastDetail): CardModel {
   const units = factsOf(detail);
   const winner = test.outcome.kind === 'win' ? test.outcome.winner : null;
   const margin = units.length > 1 ? units[0]!.runs - units[1]!.runs : null;
-  const given = awards(units, winner);
+  const given = awards(units, winner, test.units.find((u) => u.name === winner)?.players.length ?? 1);
   const used = new Set<string>();
   const themes = new Map(overs.map((o) => [o.n, o.theme]));
   const first = units[0];

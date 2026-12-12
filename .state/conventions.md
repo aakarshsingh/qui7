@@ -217,6 +217,10 @@
   now. Pop-up tiles are claret (`styles/marks.css`); exceptions the architect approved: the stripe on the result card, and the score
   tins in Past Tests. Nothing on the game is seen under 15px, the scaled sample over included. A solo player "wins", a team
   "win": use `verb()` in `src/shared/words.ts`. A total has no plus, in admin too.
+- Game 2 feedback (2026-12-13): `BattingStrip` stands over the question, still, and a pop-up takes its place; `.turn-tag` says In now
+  and Next. Themes still to play are `ui/StillToPlay`: a shuffled handful, never in a row or column beside 5, 6, 7, which the room
+  read as their order. `setTestSeries` gives a past Test a series (history only, outside the log). A Test is dated by its first
+  over, not by Close of play. No two teams on a result card share a style (`giveStyles`).
 - Result card (2026-12-12): `src/shared/card.ts` makes the words from a `PastDetail` (pure; lines in `cardLines.ts`, each under the
   thing that must be true), `ui/ResultCard` draws it with its own colours, and `admin/cardImage.ts` makes the PNG through an SVG
   `foreignObject`, fonts written in. Test 1 must keep its approved card. `POST /api/backup` (`src/server/backup.ts`) is admin only.
