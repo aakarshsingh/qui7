@@ -25,6 +25,8 @@ export interface SetSummary {
   /** An uploaded set (data/tests/), which admin may delete; never a sample. */
   removable?: boolean;
   sample?: boolean;
+  /** A family plays twice in it, and the host allowed that. */
+  repeatAllowed?: boolean;
 }
 
 /** One Test already played: which set, when, and the players' names. */

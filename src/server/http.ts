@@ -10,7 +10,9 @@
  * POST /api/sets uploads a question set (JSON `{ name, set }`, up to 1 MB),
  * with the admin key in the `x-qui7-admin-key` header when the server has one.
  * It is checked by the shared schema and saved to the data folder; a refusal
- * names the over and field, never an answer. Admin pages get the new list.
+ * names the over and field, never an answer. When a family played twice is the
+ * only problem the answer is 409 with `repeat: true`: the host may send the set
+ * again with `allowRepeats: true` in it. Admin pages get the new list.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import sirv from 'sirv';
@@ -203,6 +205,7 @@ export function createHttp({
         return reply(res, 400, { ok: false, problems: ['not valid JSON'] });
       }
       const outcome = saveSet(uploadDir, body?.name, body?.set);
+      if (!outcome.ok && outcome.repeat) return reply(res, 409, { ok: false, repeat: true, problems: outcome.problems });
       if (!outcome.ok) return reply(res, 400, { ok: false, problems: outcome.problems });
       reply(res, 200, { ok: true, id: outcome.id });
       toAdmins();

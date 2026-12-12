@@ -158,6 +158,18 @@ export const SuperBallSchema = z
   .strictObject({ theme: text, ...listShape })
   .superRefine((q, ctx) => checkList(q, ctx));
 
+/** Each over whose family another over already plays, by theme. Each family plays once per Test unless the host allows a repeat. */
+export function repeatedFamilies(questions: Record<string, { family: Family }>): { family: Family; theme: string; other: string }[] {
+  const out: { family: Family; theme: string; other: string }[] = [];
+  const families = new Map<Family, string>();
+  for (const [theme, { family }] of Object.entries(questions)) {
+    const other = families.get(family);
+    if (other !== undefined) out.push({ family, theme, other });
+    families.set(family, theme);
+  }
+  return out;
+}
+
 /**
  * One Test's question set. Overs are keyed by theme: the order of play is
  * set on the night, so the file holds no order.
@@ -166,6 +178,8 @@ export const QuestionSetSchema = z
   .strictObject({
     /** True only for plainly marked test data. */
     sample: z.boolean().optional(),
+    /** The host's OK for a family played twice; it lives in the file, since a set is checked again each time it is read. Excuses nothing else. */
+    allowRepeats: z.boolean().optional(),
     test: z.int().min(1),
     date: z.iso.date({ error: 'must be a date like 2026-12-31' }),
     questions: z.record(text, QuestionSchema),
@@ -180,19 +194,23 @@ export const QuestionSetSchema = z
         message: `must have exactly ${OVERS} overs, one per theme (found ${overs.length})`,
       });
     }
-    const families = new Map<Family, string>();
-    for (const [theme, q] of Object.entries(set.questions)) {
-      const other = families.get(q.family);
-      if (other !== undefined) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['questions', theme, 'family'],
-          message: `${q.family} is already used by "${other}"; each family plays once per Test`,
-        });
-      }
-      families.set(q.family, theme);
+    if (set.allowRepeats) return;
+    for (const { family, theme, other } of repeatedFamilies(set.questions)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['questions', theme, 'family'],
+        message: `${family} is already used by "${other}"; each family plays once per Test`,
+      });
     }
   });
+
+/** Whether a refused set has nothing wrong but a repeated family, so the host may allow it (`allowRepeats`). */
+export function onlyRepeats(raw: unknown): boolean {
+  if (typeof raw !== 'object' || raw === null || QuestionSetSchema.safeParse(raw).success) return false;
+  const { allowRepeats } = raw as { allowRepeats?: unknown };
+  if (allowRepeats !== undefined && allowRepeats !== false) return false;
+  return QuestionSetSchema.safeParse({ ...raw, allowRepeats: true }).success;
+}
 
 export type ListEntry = z.infer<typeof ListEntrySchema>;
 export type Question = z.infer<typeof QuestionSchema>;
