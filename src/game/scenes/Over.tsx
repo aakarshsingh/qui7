@@ -26,7 +26,7 @@ import { useMorph } from '../../ui/morph';
 import { Scorecard, useFit } from '../../ui/Scorecard';
 import { Timeout } from '../../ui/Timeout';
 import { clank, crowd, flip, tap } from '../sound';
-import { DrsMoment, Letters, useDrsMoment } from './Extras';
+import { DrsMoment, PopupCard, useDrsMoment } from './Extras';
 
 /** Time's up: the flash over the screen, and when the scatter starts under it. */
 const FLASH_MS = 800;
@@ -64,11 +64,11 @@ function Balls({ order, now, double }: { order: Order; now: number; double: numb
 /**
  * The stage on screen. It follows the view's stage, except that a change
  * seen live waits for its moment: the scatter starts under the time's-up
- * flash, and the card waits a beat after the last lock, and its DRS moment
- * (`lastDrs`). `entered` says
+ * flash, and the card waits a beat after the last lock (`beatMs`), and its DRS
+ * moment. `entered` says
  * which stages arrived live, so their pieces hang in.
  */
-function useShownStage(stage: OverStage, live: boolean, lastDrs: boolean) {
+function useShownStage(stage: OverStage, live: boolean, beatMs: number) {
   const [shown, setShown] = useState(stage);
   const [flash, setFlash] = useState(0);
   const entered = useRef({ answers: false, card: false });
@@ -91,7 +91,7 @@ function useShownStage(stage: OverStage, live: boolean, lastDrs: boolean) {
       const t = setTimeout(() => {
         entered.current.card = true;
         setShown('card');
-      }, cardBeatMs(lastDrs));
+      }, beatMs);
       return () => clearTimeout(t);
     }
     setShown(stage); // going back (an undo) is drawn at once
@@ -304,10 +304,11 @@ function useBoard(batting: string[], runs: Record<string, number>, thalas: Recor
   return { totals: b.totals, swap: b.swap, order: b.sorting?.order ?? (done ? sortBoard(batting, runs, thalas) : batting), moving: b.sorting?.moving ?? null };
 }
 
-export function Over({ view, live, review = false }: { view: GameView; live: boolean; review?: boolean }) {
+/** `beatMs`: the wait before the card; the sample over has none, since the host's Next brings it. */
+export function Over({ view, live, review = false, beatMs }: { view: GameView; live: boolean; review?: boolean; beatMs?: number }) {
   const over = view.over!;
   const q = over.question;
-  const { shown, flash, entered } = useShownStage(view.overStage!, live, lastDrs(over));
+  const { shown, flash, entered } = useShownStage(view.overStage!, live, beatMs ?? cardBeatMs(lastDrs(over)));
   const { flipped, turned } = useFlipped(over.revealed, live, over.rows);
   const moment = useDrsMoment(over.calls, live);
   const lampsLive = useCameOnLive(over.lit, live);
@@ -387,7 +388,7 @@ export function Over({ view, live, review = false }: { view: GameView; live: boo
       <div class="q-source" data-morph="source">
         Source: {q.source} · as of {q.asOf}
       </div>
-      {view.letters && shown !== 'card' ? <Letters /> : null}
+      {view.popup && shown !== 'card' ? <PopupCard key={view.popup.kind} popup={view.popup} powerplay={over.powerplay} /> : null}
       {moment ? <DrsMoment key={moment} unit={moment} /> : null}
       {flash > 0 ? <div class="flash on" key={flash} style={{ '--dur': `${FLASH_MS}ms` }} aria-hidden="true" /> : null}
     </div>

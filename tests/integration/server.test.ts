@@ -178,20 +178,23 @@ describe('the session', () => {
     expect(superBallMs(11, 2, true)).toBeGreaterThan(superBallMs(11, 1, false));
   });
 
-  it('the Scrabble letters: admin only, while an over is being answered, gone with the card, never in the log', () => {
+  it('a pop-up: admin only, while an over is being answered, gone with the card, never in the log', () => {
     const t = { now: 1_000 };
     const s = session(() => (t.now += 60_000));
-    expect(s.setLetters(true, 'game')).toMatchObject({ ok: false });
-    expect(s.setLetters(true, 'admin'), 'not while setting up').toMatchObject({ ok: false });
+    expect(s.setPopup({ kind: 'letters' }, 'game')).toMatchObject({ ok: false });
+    expect(s.setPopup({ kind: 'letters' }, 'admin'), 'not while setting up').toMatchObject({ ok: false });
     toOver(s);
-    expect(s.lettersUp(), 'never by itself').toBe(false);
+    expect(s.popupUp(), 'never by itself').toBeNull();
     const seq = s.state.seq;
-    expect(s.setLetters(true, 'admin')).toEqual({ ok: true });
-    expect([s.lettersUp(), s.state.seq]).toEqual([true, seq]);
+    expect(s.setPopup({ kind: 'letters' }, 'admin')).toEqual({ ok: true });
+    expect([s.popupUp(), s.state.seq]).toEqual([{ kind: 'letters' }, seq]);
+    expect(s.setPopup({ kind: 'note', text: '  Acting   mayors count ' }, 'admin')).toEqual({ ok: true });
+    expect(s.popupUp(), 'one at a time, tidied').toEqual({ kind: 'note', text: 'Acting mayors count' });
+    for (const bad of [{ kind: 'note', text: '  ' }, { kind: 'answers' }, 'ladder', undefined]) expect(s.setPopup(bad, 'admin')).toMatchObject({ ok: false, reason: 'bad message' });
     send(s, { type: 'timeoutEnd' });
-    expect(s.lettersUp(), 'still up for the answers').toBe(true);
+    expect(s.popupUp(), 'still up for the answers').not.toBeNull();
     for (const unit of currentOver(s.state)!.order) send(s, { type: 'timeOut', unit });
-    expect(s.lettersUp()).toBe(false);
+    expect(s.popupUp()).toBeNull();
   });
 
   it('the answer sheet: admin only, between overs, closed overs only, gone with the next over, never in the log', () => {
@@ -208,7 +211,7 @@ describe('the session', () => {
     const seq = s.state.seq;
     expect(s.setSheet(true, 'admin')).toEqual({ ok: true });
     expect(s.state.seq).toBe(seq);
-    const { sheet } = gameView(s.state, null, true, 60, false, s.sheetUp());
+    const { sheet } = gameView(s.state, null, true, 60, null, s.sheetUp());
     expect(sheet!.overs.map((o) => o.n)).toEqual([1]);
     expect(JSON.stringify(sheet), 'no family, small print or XI').not.toMatch(/family|smallPrint|"xi"/);
     for (const a of answers) expect(JSON.stringify(sheet)).not.toContain(JSON.stringify(a));

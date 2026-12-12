@@ -13,7 +13,20 @@ import { OVERS, TEA_AFTER, TOP_ORDER, XI } from '../vocab';
 export const RULE_SLIDES = ['The game', 'An over', 'Runs', 'DRS', 'A Test', 'Tea and the Powerplay', 'Thalas and ties'] as const;
 
 /** How admin names a slide: "Rules 4 of 7: DRS". */
-export const slideLabel = (slide: number) => `Rules ${slide} of ${RULE_SLIDES.length}: ${RULE_SLIDES[slide - 1]}`;
+/**
+ * After the rules, on the game: one sample over played through on its real
+ * screens, a Next at a time (first-game feedback 7; src/shared/sample.ts). The
+ * host can stop before it, or leave from any step. /rules has it to play instead.
+ */
+export const SAMPLE_STEPS = ['The question', 'The 77', 'The answers', 'A DRS call', 'The reveal', 'The runs'] as const;
+/** Every slide the host's Next walks through. */
+export const SLIDES = RULE_SLIDES.length + SAMPLE_STEPS.length;
+
+const slideName = (slide: number) => `Rules ${slide} of ${RULE_SLIDES.length}: ${RULE_SLIDES[slide - 1]}`;
+export const slideLabel = (slide: number) => {
+  const step = slide - RULE_SLIDES.length;
+  return step > 0 ? `Sample over ${step} of ${SAMPLE_STEPS.length}: ${SAMPLE_STEPS[step - 1]}` : slideName(slide);
+};
 
 export type { Scene };
 
@@ -111,7 +124,7 @@ function sceneCommands(state: GameState): CommandType[] {
       return canOpen ? ['openOver', 'showConditions'] : ['showConditions'];
     }
     case 'conditions':
-      return (state.slide ?? 1) < RULE_SLIDES.length ? ['nextSlide', 'hideConditions'] : ['hideConditions'];
+      return (state.slide ?? 1) < SLIDES ? ['nextSlide', 'hideConditions'] : ['hideConditions'];
     case 'over': {
       const over = currentOver(state)!;
       const stage = overStage(over);
@@ -168,7 +181,7 @@ export function nextAction(state: GameState): NextAction | null {
       return { command: 'openOver', label: `Start over ${state.overs.length + 1}` };
     case 'conditions': {
       const slide = state.slide ?? 1;
-      return slide < RULE_SLIDES.length
+      return slide < SLIDES
         ? { command: 'nextSlide', label: slideLabel(slide + 1) }
         : { command: 'hideConditions', label: 'Back to the order of play' };
     }

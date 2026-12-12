@@ -79,6 +79,9 @@ function superBallWinner(state: GameState): string | undefined {
  */
 export type GameSound = 'none' | 'off' | 'on' | 'blocked';
 
+/** A card admin puts up on the game while an over is being answered: never by itself, one at a time. */
+export type Popup = { kind: 'letters' } | { kind: 'ladder' } | { kind: 'alphabet' } | { kind: 'note'; text: string };
+
 /** A connected game window: its number and when it first opened; `show`: the one that plays the sound, and whose sound is `gameSound`. */
 export interface GameWindowView {
   n: number;
@@ -96,7 +99,7 @@ export function adminView(
   undoable = true,
   volume: number = VOLUME_DEFAULT,
   gameWindows: readonly GameWindowView[] = [],
-  letters = false,
+  popup: Popup | null = null,
   sheet = false,
 ) {
   return {
@@ -107,8 +110,8 @@ export function adminView(
     soundWanted,
     volume,
     gameWindows,
-    /** The Scrabble letters are up on the game. */
-    letters,
+    /** The pop-up on the game now. */
+    popup,
     /** The answer sheet is up on the game. */
     sheet,
     // The last event stays on the server (it can be a whole question set); Undo gets its name instead.
@@ -286,7 +289,7 @@ function reviewView(state: GameState, n: number) {
  * The series table by player, given only on the final and close of play while
  * the Test counts towards a series: the one place player names reach the game.
  */
-export function gameView(state: GameState, seriesRows: readonly SeriesRow[] | null = null, sound = true, volume: number = VOLUME_DEFAULT, letters = false, sheet = false) {
+export function gameView(state: GameState, seriesRows: readonly SeriesRow[] | null = null, sound = true, volume: number = VOLUME_DEFAULT, popup: Popup | null = null, sheet = false) {
   const confirmed = state.powerplay?.confirmed === true;
   const atEnd = state.scene === 'final' || state.scene === 'closed';
   const over = state.scene === 'over' ? currentOver(state) : null;
@@ -298,8 +301,8 @@ export function gameView(state: GameState, seriesRows: readonly SeriesRow[] | nu
     sound,
     /** 0 to 100, from admin. */
     volume,
-    /** Admin has put the Scrabble letters up. */
-    letters,
+    /** The pop-up admin has put up. */
+    popup,
     /** The answer sheet, when admin has it up: closed overs only, all of it already seen by the room. */
     sheet: sheet ? answerSheet(state) : null,
     /** The teams with their DRS still in hand (first-game feedback 6). */

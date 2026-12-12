@@ -20,7 +20,7 @@ import sirv from 'sirv';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { GameState } from '../shared/game/reducer';
 import type { PastDetail } from '../shared/past';
-import { adminView, gameView, type AdminView, type GameView } from '../shared/views';
+import { adminView, gameView, type AdminView, type GameView, type Popup } from '../shared/views';
 import { keyMatches } from './access';
 import type { Role, Session, SetPreview } from './session';
 import { saveSet } from './sets';
@@ -67,8 +67,8 @@ export type ClientMessage =
   | { type: 'setVolume'; volume: number }
   /** Which game window is the show window, by its number. */
   | { type: 'setShowWindow'; n: number }
-  /** Admin puts the Scrabble letters up on the game, or takes them down; never in the event log. */
-  | { type: 'setLetters'; on: boolean }
+  /** Admin puts a pop-up up on the game, or with null takes it down; never in the event log. */
+  | { type: 'setPopup'; popup: Popup | null }
   /** The answer sheet, the same way. */
   | { type: 'setSheet'; on: boolean }
   /** Play a sound now, in the show window. */
@@ -180,12 +180,12 @@ export function createHttp({
   /** A page's view. Only the show window gets the sound. */
   const viewFor = (role: Role, state: GameState, ws?: WebSocket): ServerMessage => {
     if (role === 'admin') {
-      const view = adminView(state, session.storeView(), session.heldLabel(), session.turnSince(), windows.sound(), session.soundOn(), session.undoable(), session.volume(), windows.list(), session.lettersUp(), session.sheetUp());
+      const view = adminView(state, session.storeView(), session.heldLabel(), session.turnSince(), windows.sound(), session.soundOn(), session.undoable(), session.volume(), windows.list(), session.popupUp(), session.sheetUp());
       return { type: 'view', role, view, now: Date.now() };
     }
     const show = ws !== undefined && windows.show() === ws;
     if (ws) told.set(ws, show);
-    return { type: 'view', role, view: gameView(state, session.seriesRows(), show && session.soundOn(), session.volume(), session.lettersUp(), session.sheetUp()), now: Date.now() };
+    return { type: 'view', role, view: gameView(state, session.seriesRows(), show && session.soundOn(), session.volume(), session.popupUp(), session.sheetUp()), now: Date.now() };
   };
 
   const reply = (res: ServerResponse, status: number, body: Record<string, unknown>) =>
@@ -332,8 +332,8 @@ export function createHttp({
                       ? session.setSound(message.on, role)
                       : message?.type === 'setVolume'
                       ? session.setVolume(message.volume, role)
-                      : message?.type === 'setLetters'
-                      ? session.setLetters(message.on, role)
+                      : message?.type === 'setPopup'
+                      ? session.setPopup(message.popup, role)
                       : message?.type === 'setSheet'
                       ? session.setSheet(message.on, role)
                       : message?.type === 'newTest'

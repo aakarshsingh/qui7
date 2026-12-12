@@ -22,8 +22,8 @@ import { nextAction, stageOf, undoLabel, unitIn } from '../shared/game/scenes';
 import { batchBusyMs, CARD_BUSY_MS, DRS_MOMENT_MS, FLIP_MS, LAMP_WARM_MS, superBallMs, tossMs, waveBusyMs } from '../shared/motion';
 import type { QuestionSet } from '../shared/schema';
 import type { SeriesRow } from '../shared/scoring';
-import type { StoreView } from '../shared/views';
-import { VOLUME_DEFAULT, XI } from '../shared/vocab';
+import type { Popup, StoreView } from '../shared/views';
+import { NOTE_MAX, VOLUME_DEFAULT, XI } from '../shared/vocab';
 import type { PastDetail, PastTest } from '../shared/past';
 import { Archive } from './archive';
 import { TimeoutClock } from './clock';
@@ -149,8 +149,8 @@ export class Session {
   private soundWithoutStore = true;
   private volumeWithoutStore: number = VOLUME_DEFAULT;
   private showWithoutStore: string | null = null;
-  /** Admin has the Scrabble letters up on the game (first-game feedback 4); never by itself, and gone once the card comes. */
-  private letters = false;
+  /** The pop-up admin has on the game (first-game feedback 4); never by itself, and gone once the card comes. */
+  private popup: Popup | null = null;
   /** Admin has the answer sheet up on the game; gone with the next over, or an over's review. */
   private sheet = false;
   private log: EventLog;
@@ -386,7 +386,7 @@ export class Session {
     return this.sheet;
   }
 
-  /** The answer sheet on the game, put up or taken down by admin: outside the event log, like the letters. */
+  /** The answer sheet on the game, put up or taken down by admin: outside the event log, like the pop-ups. */
   setSheet(on: unknown, role: Role): Outcome {
     if (role !== 'admin') return { ok: false, reason: 'only admin shows the answer sheet' };
     if (typeof on !== 'boolean') return { ok: false, reason: 'bad message' };
@@ -396,22 +396,23 @@ export class Session {
     return { ok: true };
   }
 
-  /** Whether the Scrabble letters may go up now: while an over's question or answers are on. */
-  private lettersAllowed(): boolean {
+  /** Whether a pop-up may go up now: while an over's question or answers are on. */
+  private popupAllowed(): boolean {
     const stage = stageOf(this.state);
     return this.state.scene === 'over' && (stage === 'question' || stage === 'answers');
   }
 
-  lettersUp(): boolean {
-    return this.letters;
+  popupUp(): Popup | null {
+    return this.popup;
   }
 
-  /** The Scrabble letters, put up or taken down by admin: outside the event log, like the sound. */
-  setLetters(on: unknown, role: Role): Outcome {
-    if (role !== 'admin') return { ok: false, reason: 'only admin shows the letters' };
-    if (typeof on !== 'boolean') return { ok: false, reason: 'bad message' };
-    if (on && !this.lettersAllowed()) return { ok: false, reason: 'the letters go up only while an over is being answered' };
-    this.letters = on;
+  /** A pop-up on the game, put up, or with null taken down, by admin: outside the event log, like the sound. */
+  setPopup(raw: unknown, role: Role): Outcome {
+    if (role !== 'admin') return { ok: false, reason: 'only admin shows a pop-up' };
+    const popup = raw === null ? null : popupOf(raw);
+    if (popup === undefined) return { ok: false, reason: 'bad message' };
+    if (popup && !this.popupAllowed()) return { ok: false, reason: 'pop-ups go up only while an over is being answered' };
+    this.popup = popup;
     this.changed();
     return { ok: true };
   }
@@ -590,11 +591,20 @@ export class Session {
   }
 
   private changed(storeOnly = false): void {
-    if (!this.lettersAllowed()) this.letters = false;
+    if (!this.popupAllowed()) this.popup = null;
     if (!this.sheetAllowed()) this.sheet = false;
     if (!storeOnly) this.clock.sync(this.state);
     for (const listener of this.listeners) listener(this.state, { storeOnly });
   }
+}
+
+/** A pop-up as a page may send it; undefined for anything else. */
+function popupOf(raw: unknown): Popup | undefined {
+  const { kind, text } = (raw ?? {}) as { kind?: unknown; text?: unknown };
+  if (kind === 'letters' || kind === 'ladder' || kind === 'alphabet') return { kind };
+  if (kind !== 'note' || typeof text !== 'string') return undefined;
+  const line = text.trim().replace(/\s+/g, ' ').slice(0, NOTE_MAX);
+  return line ? { kind, text: line } : undefined;
 }
 
 /** The scenes the answer sheet may cover: the ones between overs. */

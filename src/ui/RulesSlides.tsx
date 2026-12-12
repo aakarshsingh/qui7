@@ -20,7 +20,7 @@ import { HANG_MS } from './Plate';
 import { Shutter } from './Shutter';
 import { Rail, Tin, Tins } from './Tins';
 
-const CSS = `
+export const SLIDE_CSS = `
 .playing-conditions, .rp-slide { container-type: inline-size; }
 .slide, .slide * { box-sizing: border-box; }
 .slide { display: flex; flex-direction: column; padding: 24px 32px 22px; font: 400 var(--t-row)/1.15 var(--board-font); letter-spacing: .02em; color: var(--g-white); }
@@ -389,7 +389,7 @@ export function RulesSlide({ slide, animate = false, linked = false }: { slide: 
   const themes = order.current;
   return (
     <>
-      <style>{CSS}</style>
+      <style>{SLIDE_CSS}</style>
       <section class="slide" data-slide={n} aria-label={`Rules ${n} of ${RULE_SLIDES.length}: ${RULE_SLIDES[n - 1]}`}>
         <h2 class="slide-title">{RULE_SLIDES[n - 1]}</h2>
         <p class="slide-words">{words}</p>

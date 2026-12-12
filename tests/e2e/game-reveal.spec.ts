@@ -18,6 +18,7 @@ import { currentOver, tallies, type GameState } from '../../src/shared/game/redu
 import { nextAction, RULE_SLIDES } from '../../src/shared/game/scenes';
 import { CLANK_S, FLIP_S, KNOCK_S, LOCK_S, TICK_S } from '../../src/game/sound';
 import { PP_HOLD_MS } from '../../src/game/scenes/Powerplay';
+import { SAMPLE_QUESTION } from '../../src/shared/sample';
 import { batchBusyMs, CARD_BEAT_MS, CARD_BUSY_MS, DRS_MOMENT_MS, FLAP_SETTLE_MS, FLIP_MS, MARK_PAUSE_MS, ROW_INTERVAL_MS, SCORE_MS, SCORE_PAUSE_MS, SORT_STEP_MS, superBallMs } from '../../src/shared/motion';
 import { standings } from '../../src/shared/scoring';
 
@@ -635,10 +636,13 @@ test('Rules: the same seven slides in Playing conditions and on /rules, offline,
       if (size.width === 390) onPage.push((await page.locator('body').textContent())!);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow, `no sideways scroll at ${size.width}px, slide ${n}`).toBeLessThanOrEqual(0);
-      if (n < RULE_SLIDES.length) await next.click();
+      await next.click();
     }
+    // Last, a sample over to play; Next has nowhere to go.
+    await expect(page.locator('.slide .slide-title')).toHaveText('A sample over');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     await expect(next).toBeDisabled();
-    const last = RULE_SLIDES.length;
+    const last = RULE_SLIDES.length + 1;
     await page.keyboard.press('ArrowLeft');
     await expect(page.locator(`.slide[data-slide="${last - 1}"]`)).toBeVisible();
     await back.click();
@@ -1131,16 +1135,16 @@ test('DRS in hand shows beside every name until it is called, and at Tea and bef
   });
   await page.goto(`${server.url}/game/`);
   await expect(page.locator('[data-stage="question"]')).toBeVisible();
-  await expect(page.locator('.letters')).toHaveCount(0);
-  expect(server.session.setLetters(true, 'admin').ok).toBe(true);
-  await expect(page.locator('.letters .letter')).toHaveCount(26);
-  await expect(page.locator('.letters'), 'the groups only, never the points').not.toContainText(/\d/);
-  expect(server.session.setLetters(false, 'admin').ok).toBe(true);
-  await expect(page.locator('.letters')).toHaveCount(0);
-  server.session.setLetters(true, 'admin');
+  await expect(page.locator('.popup')).toHaveCount(0);
+  expect(server.session.setPopup({ kind: 'letters' }, 'admin').ok).toBe(true);
+  await expect(page.locator('.popup .letter')).toHaveCount(26);
+  await expect(page.locator('.popup'), 'the groups only, never the points').not.toContainText(/\d/);
+  expect(server.session.setPopup(null, 'admin').ok).toBe(true);
+  await expect(page.locator('.popup')).toHaveCount(0);
+  server.session.setPopup({ kind: 'letters' }, 'admin');
   send({ type: 'timeoutEnd' });
   await expect(page.locator('[data-stage="answers"]')).toBeVisible();
-  await expect(page.locator('.letters')).toBeVisible();
+  await expect(page.locator('.popup')).toBeVisible();
 
   const order = currentOver(state())!.order;
   await expect(page.locator('.unit .drs-hand')).toHaveCount(order.length);
@@ -1152,7 +1156,7 @@ test('DRS in hand shows beside every name until it is called, and at Tea and bef
   await page.waitForTimeout(DRS_MOMENT_MS - 400);
   await expect(page.locator('[data-stage="answers"]')).toHaveCount(1);
   await expect(page.locator('[data-stage="card"]')).toBeVisible({ timeout: CARD_BEAT_MS + 2_000 });
-  await expect(page.locator('.letters')).toHaveCount(0);
+  await expect(page.locator('.popup')).toHaveCount(0);
   await expect(page.locator(`.unit[data-unit="${last}"] .drs`)).toHaveCount(1);
   await expect(page.locator(`.unit[data-unit="${last}"] .drs-hand`)).toHaveCount(0);
   await expect(page.locator('.unit .drs-hand')).toHaveCount(order.length - 1);
@@ -1205,4 +1209,56 @@ test('the crowd: a tap a lock, a gasp for DRS, a drum roll before a called row, 
   await pressWhenStill(server, page, { type: 'showWides' });
   await page.waitForTimeout(300);
   expect(await since(16)).toEqual(['flip', 'flip', 'flip', 'ooh']);
+});
+
+test('the sample over on the game: Next steps through the question, the 77, the answers, DRS, the reveal and the runs; a Next mid-reveal draws the rest (first-game feedback 7)', async ({ page }) => {
+  test.setTimeout(90_000);
+  const { server, send, state } = await serve((send) => {
+    setUp(send);
+    send({ type: 'showConditions' });
+    for (let n = 1; n < RULE_SLIDES.length; n += 1) send({ type: 'nextSlide' });
+  });
+  await page.goto(`${server.url}/game/`);
+  const step = (n: number) => page.locator(`.sample-over[data-step="${n}"]`);
+  send({ type: 'nextSlide' });
+  await expect(step(1).locator('.q-text')).toContainText(SAMPLE_QUESTION.text);
+  await expect(step(1).locator('.timeout-n .tins')).toHaveAttribute('aria-label', '77');
+  send({ type: 'nextSlide' });
+  await expect(step(2).locator('.timeout-n .tins')).toHaveAttribute('aria-label', /^7[0-6]$/);
+  send({ type: 'nextSlide' });
+  await expect(step(3).locator('.unit-said')).toHaveText(['India', 'Japan', 'Brazil', '']);
+  send({ type: 'nextSlide' });
+  await expect(step(4).locator('.drs-moment')).toContainText('SWEEPER');
+  send({ type: 'nextSlide' });
+  await expect(step(5).locator('.sc-row .plate.lamp.lit')).toHaveCount(3, { timeout: 5_000 });
+  await expect(step(5).locator('.sc-row[data-rank="1"] .plate.hit')).toHaveCount(1, { timeout: CARD_BUSY_MS + MARK_PAUSE_MS + 1_000 });
+  expect(await page.locator('.sc-answer').count(), 'a row at a time').toBeLessThan(11);
+  send({ type: 'nextSlide' });
+  await expect(step(6).locator('.sc-answer')).toHaveCount(11);
+  await expect(step(6).locator('.sc-wides-list')).toContainText('Japan');
+  expect(await page.locator('.unit').evaluateAll((els) => els.map((e) => [(e as HTMLElement).dataset.unit, e.querySelector('.tins')!.getAttribute('aria-label')]))).toEqual([['BOUNCER', '10'], ['GULLIES', '1'], ['SWEEPER', '0'], ['YORKERS', '−2']]);
+  expect(nextAction(state())).toEqual({ command: 'hideConditions', label: 'Back to the order of play' });
+  send({ type: 'hideConditions' });
+  await expect(page.locator('[data-scene="board"]')).toBeVisible();
+});
+
+test('the sample over on /rules: an answer turns the list over and says what it is worth, DRS or not (first-game feedback 7)', async ({ page }) => {
+  const { server } = await serve(() => {});
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${server.url}/rules#${RULE_SLIDES.length + 1}`);
+  const said = page.getByRole('status').filter({ hasText: /\S/ }).last();
+  const play = async (country: string, drs = false) => {
+    if (drs) await page.getByLabel(/^Call DRS/).check();
+    await page.getByRole('button', { name: country, exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Try another answer' })).toBeVisible({ timeout: 8_000 });
+    const text = (await said.textContent())!;
+    await page.getByRole('button', { name: 'Try another answer' }).click();
+    return text;
+  };
+  expect(await play('Brazil')).toMatch(/^\+10.*Thala/);
+  expect(await play('India')).toMatch(/^\+1.*pays the least/);
+  expect(await play('Russia')).toMatch(/^−5.*tail/);
+  expect(await play('Russia', true)).toMatch(/^0.*DRS made it 0/);
+  expect(await play('Japan')).toMatch(/^−2.*number 12.*Wide/);
+  expect(await page.locator('.sg-drs input').isChecked(), 'DRS is asked afresh').toBe(false);
 });

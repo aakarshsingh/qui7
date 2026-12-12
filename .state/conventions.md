@@ -212,7 +212,10 @@
 - Reveal (first-game feedback, 2026-12-12): rows turn `ROW_INTERVAL_MS` apart and a called one waits `MARK_PAUSE_MS`
   more; the Super Ball turns row by row (`superBallMs`). A DRS lock holds presses for `DRS_MOMENT_MS`, so a test that
   locks straight after one is refused as `held`: wait it out. `cardBeatMs` moves the card and its knock together.
-  `.drs-hand` is DRS in hand, `.drs` the call. The Scrabble letters (`setLetters`) live in memory, outside the log.
+  `.drs-hand` is DRS in hand, `.drs` the call. The pop-ups (`setPopup`, one at a time) live in memory, outside the log.
+- Sample over (2026-12-12): slides past `RULE_SLIDES` are `SAMPLE_STEPS`; `src/shared/sample.ts` makes each step's view with the
+  real `gameView`, and `SampleOver` feeds it to the live `Over`. /rules plays `ui/SampleGame` instead. It is the one real list in the
+  repo (countries by population, the architect's exception), so it can never be a Test's question.
 - Past Tests (2026-12-12): `src/server/archive.ts` joins the store's history to the `-closed` logs by id (`t-` and the
   log's first time), read only. Don't add fields to `HistorySchema`: it is strict, so an older server would refuse the
   store. `src/shared/past.ts` turns a state into overs, for the result card too; `full` (family, small print,

@@ -712,8 +712,11 @@ test('Playing conditions: Next steps through the slides and back; Undo steps bac
     await expect(next).toHaveText(label);
     await next.click();
   }
-  await expect(next).toHaveText('Back to the order of play');
+  // The sample over comes next; the host who doesn't want it goes back from here, or from any step of it.
+  await expect(next).toHaveText('Sample over 1 of 6: The question');
   await next.click();
+  await expect(game.locator('.sample-over[data-step="1"]')).toBeVisible();
+  await page.locator('.admin-main').getByRole('button', { name: 'Back to the order of play' }).click();
   await expect.poll(() => state().scene).toBe('board');
   await expect(next).toHaveText('Start over 1');
   await expect(game.locator('[data-scene="board"]')).toBeVisible();

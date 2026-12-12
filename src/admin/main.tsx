@@ -28,6 +28,7 @@ import type { PastDetail } from '../shared/past';
 import type { AdminView } from '../shared/views';
 import { OVERS } from '../shared/vocab';
 import { ControlBar, nextReady, pressNext, sceneName, type Press } from './ControlBar';
+import type { PopupSwitch } from './Popups';
 import type { SoundCheckSend } from './SoundCheck';
 import { DrsReminder } from './DrsReminder';
 import { FinalScreen } from './screens/Final';
@@ -246,8 +247,8 @@ function sound(on: boolean) {
   if (!link?.send({ type: 'setSound', on })) say('Not connected to the server.');
 }
 
-/** The Scrabble letters on the game, up or down: outside the log too. */
-const letters = (on: boolean) => void (link?.send({ type: 'setLetters', on }) || say('Not connected to the server.'));
+/** The pop-ups on the game: outside the log too. */
+const showPopup: PopupSwitch = (popup) => void (link?.send({ type: 'setPopup', popup }) || say('Not connected to the server.'));
 
 /** The answer sheet on the game, the same way. */
 const sheet = (on: boolean) => void (link?.send({ type: 'setSheet', on }) || say('Not connected to the server.'));
@@ -291,7 +292,7 @@ function Screen({ v }: { v: AdminView }) {
       </main>
     );
   }
-  if (v.scene === 'over' || v.scene === 'superBall') return <OverScreen view={v} press={press} letters={letters} />;
+  if (v.scene === 'over' || v.scene === 'superBall') return <OverScreen view={v} press={press} popup={showPopup} />;
   if (v.scene === 'tea') return <PowerplayScreen view={v} press={press} sheet={sheet} />;
   if (v.scene === 'final' || v.scene === 'closed') return <FinalScreen view={v} press={press} openPast={openPast} sheet={sheet} />;
   return (

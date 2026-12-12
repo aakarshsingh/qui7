@@ -21,6 +21,7 @@ import { render, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { connect } from '../client/socket';
 import { cardBeatMs, superBallMs } from '../shared/motion';
+import { RULE_SLIDES } from '../shared/game/scenes';
 import type { GameView } from '../shared/views';
 import { startSoundscape } from './soundscape';
 import { Final, SuperBall } from './scenes/Final';
@@ -30,6 +31,7 @@ import { PlayingConditions } from './scenes/PlayingConditions';
 import { Powerplay, PP_HOLD_MS } from './scenes/Powerplay';
 import { RainStopsPlay, type CoverKind } from './scenes/RainStopsPlay';
 import { Review } from './scenes/Review';
+import { SampleOver } from './scenes/SampleOver';
 import { SetOrder, Wordmark } from './scenes/SetOrder';
 import { Sheet } from './scenes/Sheet';
 import { crowd, heard, hush, knock, setVolume, soundState, testSound, wakeSound, wantSound } from './sound';
@@ -267,7 +269,11 @@ function Scene() {
     case 'board':
       return <OrderOfPlay key={k} view={v} toss={tossLive.value} covered={noServer.value || undoCover.value || !!v.covers} />;
     case 'conditions':
-      return <PlayingConditions key={k} slide={v.slide ?? 1} live={isLive} />;
+      return (v.slide ?? 1) > RULE_SLIDES.length ? (
+        <SampleOver key={`${k}-sample`} step={v.slide! - RULE_SLIDES.length} live={isLive} />
+      ) : (
+        <PlayingConditions key={k} slide={v.slide ?? 1} live={isLive} />
+      );
     case 'over':
       return <Over key={`${k}-${v.over!.n}`} view={v} live={isLive} />;
     case 'tea':

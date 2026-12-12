@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { decide, type Command } from '../../src/shared/game/commands';
 import type { GameEvent } from '../../src/shared/game/events';
 import { currentOver, initialState, reduce, replay, tallies, type GameState } from '../../src/shared/game/reducer';
-import { allowedCommands, nextAction, RULE_SLIDES, undoLabel } from '../../src/shared/game/scenes';
+import { allowedCommands, nextAction, RULE_SLIDES, SLIDES, undoLabel } from '../../src/shared/game/scenes';
 import { QuestionSetSchema, type QuestionSet } from '../../src/shared/schema';
 
 // ---------------------------------------------------------------- driver
@@ -566,8 +566,15 @@ describe('Playing conditions as slides (Phase 14A)', () => {
       'Rules 5 of 7: A Test',
       'Rules 6 of 7: Tea and the Powerplay',
       'Rules 7 of 7: Thalas and ties',
+      // Then one over played through, for anyone new (first-game feedback 7).
+      'Sample over 1 of 6: The question',
+      'Sample over 2 of 6: The 77',
+      'Sample over 3 of 6: The answers',
+      'Sample over 4 of 6: A DRS call',
+      'Sample over 5 of 6: The reveal',
+      'Sample over 6 of 6: The runs',
     ]);
-    expect(d.state.slide).toBe(RULE_SLIDES.length);
+    expect(d.state.slide).toBe(SLIDES);
     expect(d.try({ type: 'nextSlide' }).ok).toBe(false);
     expect(nextAction(d.state)).toEqual({ command: 'hideConditions', label: 'Back to the order of play' });
     d.send({ type: 'hideConditions' });

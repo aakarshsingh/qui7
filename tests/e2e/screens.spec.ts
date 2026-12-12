@@ -251,7 +251,8 @@ for (const [name, script] of Object.entries(SCENES)) {
 }
 
 test('screens: /rules', async ({ browser }) => {
-  test.setTimeout(120_000); // 6 slides at 3 sizes, each waiting for its pieces to hang in
+  const titles = [...RULE_SLIDES, 'A sample over'];
+  test.setTimeout(120_000); // 8 slides at 3 sizes, each waiting for its pieces to hang in
   for (const size of [{ width: 1920, height: 1080 }, { width: 1280, height: 650 }, { width: 390, height: 844 }]) {
     const page = await browser.newPage({ viewport: size });
     const server = servers[0] ?? (await serve(() => {}));
@@ -259,18 +260,18 @@ test('screens: /rules', async ({ browser }) => {
     const answers = [...Object.values<any>(sample.questions).flatMap((q) => [...q.ranks, ...q.nearMisses]), ...sample.superBall.ranks]
       .map((r) => r.answer)
       .filter((a) => !PUBLIC_TEXT.includes(a));
-    for (let n = 1; n <= RULE_SLIDES.length; n += 1) {
+    for (let n = 1; n <= titles.length; n += 1) {
       await expect(page.locator(`.slide[data-slide="${n}"]`)).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(2_500); // the pieces hang in, one after another
       const text = await page.evaluate(() => document.body.textContent ?? '');
       expect(answers.filter((a) => text.includes(a))).toEqual([]);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('How it works');
-      await expect(page.getByRole('status'), 'a slide change is announced').toHaveText(`Slide ${n} of ${RULE_SLIDES.length}: ${RULE_SLIDES[n - 1]}`);
+      await expect(page.getByRole('status'), 'a slide change is announced').toHaveText(`Slide ${n} of ${titles.length}: ${titles[n - 1]}`);
       await expectWordsFit(page, `/rules ${n} at ${size.width}px`, '.rules-page');
       if (size.width > 390) expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), `/rules ${n} fits a ${size.height}px window`).toBeLessThanOrEqual(0);
       await page.screenshot({ path: join(SHOTS, `rules-${n}-${size.width}.png`), fullPage: true });
-      if (n < RULE_SLIDES.length) await page.getByRole('button', { name: 'Next' }).click();
+      if (n < titles.length) await page.getByRole('button', { name: 'Next' }).click();
     }
     await page.close();
   }

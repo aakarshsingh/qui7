@@ -1,14 +1,18 @@
 /**
  * What admin or a team puts over an over for a moment: the DRS call, full
- * screen, as it is made (first-game feedback 6), and the Scrabble letters in
- * two groups, rare and common, on admin's press only (first-game feedback 4).
+ * screen, as it is made (first-game feedback 6), and the pop-ups, on admin's
+ * press only (first-game feedback 4): the Scrabble letters in two groups, what
+ * each row pays, the alphabet with its numbers, or the host's own line.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DRS_MOMENT_MS } from '../../shared/motion';
-import type { CallView } from '../../shared/views';
-import { COMMON_LETTERS, RARE_LETTERS } from '../../shared/vocab';
+import { runsText } from '../../shared/runs';
+import type { CallView, Popup } from '../../shared/views';
+import { COMMON_LETTERS, POWERPLAY_FACTOR, RARE_LETTERS, RUNS_TAIL, RUNS_TOP, THALA_RANK, WIDE_RUNS } from '../../shared/vocab';
 import { Fit } from '../../ui/Scorecard';
 import { crowd } from '../sound';
+
+const ALPHABET = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 
 /** The team whose DRS call was just locked in view, for DRS_MOMENT_MS; a Fix makes no moment. */
 export function useDrsMoment(calls: Record<string, CallView>, live: boolean): string | null {
@@ -41,9 +45,9 @@ export function DrsMoment({ unit }: { unit: string }) {
 }
 
 const Group = ({ name, letters }: { name: string; letters: string }) => (
-  <div class="letter-group">
-    <span class="letters-k">{name}</span>
-    <div class="letter-tiles">
+  <div class="popup-group">
+    <span class="popup-k">{name}</span>
+    <div class="popup-tiles">
       {[...letters].map((l) => (
         <span key={l} class="letter">
           {l}
@@ -53,11 +57,49 @@ const Group = ({ name, letters }: { name: string; letters: string }) => (
   </div>
 );
 
-export function Letters() {
+/** One rung of the ladder: the row, and what it pays this over. */
+const Rung = ({ row, pays }: { row: string; pays: number }) => (
+  <span class={`rung ${pays < 0 ? 'down' : ''} ${row === String(THALA_RANK) ? 'thala' : ''}`}>
+    <small>{row}</small>
+    {runsText(pays)}
+  </span>
+);
+
+/** The pop-up admin has put up. */
+export function PopupCard({ popup, powerplay }: { popup: Popup; powerplay: boolean }) {
+  const by = powerplay ? POWERPLAY_FACTOR : 1;
   return (
-    <div class="letters" role="note" aria-label="Scrabble letters">
-      <Group name="Rare: high scorers" letters={RARE_LETTERS} />
-      <Group name="Common: low scorers" letters={COMMON_LETTERS} />
+    <div class={`popup ${popup.kind}`} role="note">
+      {popup.kind === 'letters' ? (
+        <>
+          <Group name="Rare: high scorers" letters={RARE_LETTERS} />
+          <Group name="Common: low scorers" letters={COMMON_LETTERS} />
+        </>
+      ) : popup.kind === 'ladder' ? (
+        <div class="popup-group">
+          <span class="popup-k">What each row pays{powerplay ? ', doubled' : ''}</span>
+          <div class="popup-tiles">
+            {[...RUNS_TOP, ...RUNS_TAIL].map((pays, i) => (
+              <Rung key={i} row={String(i + 1)} pays={pays * by} />
+            ))}
+            <Rung row="Wide" pays={WIDE_RUNS * by} />
+          </div>
+        </div>
+      ) : popup.kind === 'alphabet' ? (
+        <div class="popup-group">
+          <span class="popup-k">A to Z</span>
+          <div class="popup-tiles">
+            {ALPHABET.map((l, i) => (
+              <span key={l} class="letter">
+                {l}
+                <small>{i + 1}</small>
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <p class="popup-note">{popup.text}</p>
+      )}
     </div>
   );
 }

@@ -20,6 +20,7 @@ import { BatIcon, JerseyIcon } from '../../ui/icons';
 import { AnswerEntry } from '../AnswerEntry';
 import { AnswerKey, signed, type KeyList } from '../AnswerKey';
 import type { Press } from '../ControlBar';
+import { Popups, type PopupSwitch } from '../Popups';
 
 /**
  * The steps after the card is up, in order; Next names each one. The card
@@ -156,8 +157,8 @@ function Runs({ view, revealing }: { view: AdminView; revealing: boolean }) {
   );
 }
 
-/** `letters`: puts the Scrabble letters up on the game, or takes them down (first-game feedback 4). */
-export function OverScreen({ view, press, letters }: { view: AdminView; press: Press; letters: (on: boolean) => void }) {
+/** `popup`: puts a pop-up up on the game, or takes it down (first-game feedback 4). */
+export function OverScreen({ view, press, popup }: { view: AdminView; press: Press; popup: PopupSwitch }) {
   const set = view.set!;
   const sb = view.scene === 'superBall' ? view.superBall! : null;
   const over = sb ? null : view.overs.at(-1)!;
@@ -259,11 +260,6 @@ export function OverScreen({ view, press, letters }: { view: AdminView; press: P
       <div class="side">
         <section class="panel" aria-label="Lock-ins">
           <h3>Lock-ins</h3>
-          {stage === 'question' || stage === 'answers' ? (
-            <button type="button" class="secondary letters-toggle" aria-pressed={view.letters} onClick={() => letters(!view.letters)}>
-              {view.letters ? 'Hide the Scrabble letters' : 'Show the Scrabble letters'}
-            </button>
-          ) : null}
           <Batting
             order={order}
             calls={calls}
@@ -273,6 +269,11 @@ export function OverScreen({ view, press, letters }: { view: AdminView; press: P
             fix={(unit) => setFixing({ unit, was: JSON.stringify(calls[unit]) })}
           />
         </section>
+        {stage === 'question' || stage === 'answers' ? (
+          <section class="panel">
+            <Popups view={view} show={popup} />
+          </section>
+        ) : null}
         <Runs view={view} revealing={revealing} />
       </div>
     </main>

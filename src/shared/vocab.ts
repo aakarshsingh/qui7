@@ -74,6 +74,9 @@ export interface Unit {
   name: string;
 }
 
+/** The host's own note on the game: a line or two. */
+export const NOTE_MAX = 100;
+
 /**
  * The Scrabble letters admin can put up (first-game feedback 4): rare ones
  * score 4 or more, common ones less. Only the two groups, never the points.
