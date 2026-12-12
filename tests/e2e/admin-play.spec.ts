@@ -575,7 +575,9 @@ test('Tea: the leaders, the toss, the pick and the confirm; the Powerplay double
   await expect.poll(() => state().powerplay!.leader).not.toBeNull();
   const leader = state().powerplay!.leader!;
   await expect(tea.locator('.leaders')).toContainText(`${leader} won the toss`);
-  await expect(next).toHaveText(`${leader} pick 5, 6 or 7`);
+  // A solo player picks, a team pick: the toss decides which.
+  const picks = state().units.find((u) => u.name === leader)!.kind === 'solo' ? 'picks' : 'pick';
+  await expect(next).toHaveText(`${leader} ${picks} 5, 6 or 7`);
 
   // Admin sees the themes behind 5–7.
   const themes = state().order!.overs;
