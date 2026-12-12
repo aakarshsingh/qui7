@@ -17,7 +17,7 @@ import { JSONFileSync } from 'lowdb/node';
 import { HistorySchema, RosterSchema, describeIssues, type Entry, type History, type Player, type Roster } from '../shared/schema';
 import { seriesTable, type SeriesRow } from '../shared/scoring';
 import { alreadyPlayed, type Played, type SetSummary, type StoreView } from '../shared/views';
-import { UNIT_NAME_MAX } from '../shared/vocab';
+import { UNIT_NAME_MAX, VOLUME_DEFAULT } from '../shared/vocab';
 import { replaceFile } from './files';
 
 export type HistoryTest = History['tests'][number];
@@ -29,6 +29,10 @@ interface Data {
   tests: HistoryTest[];
   /** Admin's sound switch (T24); absent in older files, which read as on. */
   sound?: boolean;
+  /** The game's volume, 0 to 100; absent reads as VOLUME_DEFAULT. */
+  volume?: number;
+  /** The show window's id (src/server/windows.ts), so it stays the one through a restart. */
+  showWindow?: string;
 }
 
 /**
@@ -200,6 +204,26 @@ export class Store {
   setSound(on: boolean): void {
     this.db.update((data) => {
       data.sound = on;
+    });
+  }
+
+  get volume(): number {
+    return this.db.data.volume ?? VOLUME_DEFAULT;
+  }
+
+  setVolume(volume: number): void {
+    this.db.update((data) => {
+      data.volume = volume;
+    });
+  }
+
+  get showWindow(): string | null {
+    return this.db.data.showWindow ?? null;
+  }
+
+  setShowWindow(id: string): void {
+    this.db.update((data) => {
+      data.showWindow = id;
     });
   }
 

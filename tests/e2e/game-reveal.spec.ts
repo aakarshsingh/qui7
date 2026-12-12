@@ -694,6 +694,117 @@ test('the game follows admin\'s sound switch, through a reload; admin says when 
   await expect(shows).toHaveText('No game window');
 });
 
+test('only the show window plays: a second one stays silent, admin can choose it; Test sound, the volume and the light (first-game feedback 3)', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  const { server, send } = await serve((send) => {
+    send({ type: 'loadSet', setId: 'sample/test-sample' } as Body);
+    send({ type: 'pickUnits', units: UNITS });
+  });
+  const admin = await context.newPage();
+  await admin.goto(`${server.url}/admin/`);
+  await admin.getByRole('button', { name: 'Unlock' }).click();
+  await admin.getByRole('button', { name: 'No', exact: true }).click();
+  const shows = admin.locator('.control-bar .game-sound');
+  const check = admin.getByRole('group', { name: 'Sound check' });
+  const testSound = check.getByRole('button', { name: 'Test sound' });
+  await expect(check).toContainText('tick Share sound');
+  await expect(testSound).toBeDisabled();
+
+  await page.addInitScript(fakeAudio, LENGTHS);
+  await page.goto(`${server.url}/game/`);
+  await wakeAudio(page);
+  await expect(shows).toHaveText('Sound on');
+  await expect(check.getByLabel('Show window')).toHaveCount(0);
+  const other = await context.newPage();
+  await other.addInitScript(fakeAudio, LENGTHS);
+  await other.goto(`${server.url}/game/`);
+  await wakeAudio(other);
+
+  await test.step('Test sound plays in the first window only, and admin\'s light blinks', async () => {
+    await expect(check.getByLabel('Show window')).toBeVisible();
+    await admin.evaluate(() => {
+      const w = window as unknown as { blinks: number };
+      w.blinks = 0;
+      const light = document.querySelector('.sound-light')!;
+      new MutationObserver(() => (w.blinks += light.classList.contains('lit') ? 1 : 0)).observe(light, { attributes: true });
+    });
+    await testSound.click();
+    await expect.poll(() => sounds(page)).toEqual(['knock', 'clank', 'clank']);
+    expect(await sounds(other)).toEqual([]);
+    expect(await admin.evaluate(() => (window as unknown as { blinks: number }).blinks)).toBeGreaterThan(0);
+  });
+
+  await test.step('a reload keeps it the show window', async () => {
+    await page.reload();
+    await wakeAudio(page);
+    await expect(shows).toHaveText('Sound on');
+    expect(await other.evaluate(() => (window as unknown as { audio?: unknown }).audio), 'no audio in the other').toBeUndefined();
+  });
+
+  await test.step('admin chooses the other: it plays, the first goes silent', async () => {
+    await check.getByLabel('Show window').selectOption('2');
+    // It was clicked earlier, so the browser lets its sound out at once.
+    await expect.poll(() => other.evaluate(() => (window as unknown as { audio?: { state: string } }).audio?.state)).toBe('running');
+    await expect(shows).toHaveText('Sound on');
+    send({ type: 'setOrder' });
+    await expect.poll(() => sounds(other)).toEqual(['clatter']);
+    expect(await sounds(page)).toEqual([]);
+  });
+
+  await test.step('the volume is kept by the server', async () => {
+    const volume = check.getByLabel('Volume');
+    await admin.locator('.control-bar').getByRole('button', { name: /^Check sound/ }).click(); // folded away once play is set up
+    await volume.fill('80');
+    await expect.poll(() => server.session.volume()).toBe(80);
+  });
+  await admin.close();
+  await other.close();
+});
+
+test('a sound the browser held back is dropped, never played late on top of the next ones (first-game feedback 3)', async ({ page }) => {
+  const { server, send } = await serve((send) => {
+    send({ type: 'loadSet', setId: 'sample/test-sample' } as Body);
+    send({ type: 'pickUnits', units: UNITS });
+  });
+  await page.goto(`${server.url}/game/`);
+  await expect(page.locator('[data-scene="setup"]')).toBeVisible();
+  // The browser's own rule: a resume asked for before any click is answered only by that click.
+  await page.addInitScript(() => {
+    const w = window as unknown as { started: number; AudioContext: typeof AudioContext };
+    w.started = 0;
+    const Real = w.AudioContext;
+    w.AudioContext = class extends Real {
+      private free = false;
+      private waiting: (() => void)[] = [];
+      constructor() {
+        super();
+        addEventListener('pointerdown', (e) => {
+          if (!e.isTrusted) return;
+          this.free = true;
+          this.waiting.splice(0).forEach((go) => go());
+        }, true);
+      }
+      override get state() {
+        return this.free ? super.state : 'suspended';
+      }
+      override resume() {
+        return this.free ? super.resume() : new Promise<void>((ok) => this.waiting.push(() => super.resume().then(ok)));
+      }
+      override createBufferSource() {
+        w.started += 1;
+        return super.createBufferSource();
+      }
+    };
+  });
+  await page.reload();
+  await expect(page.locator('[data-scene="setup"]')).toBeVisible();
+  send({ type: 'setOrder' });
+  await page.waitForTimeout(1_000);
+  await wakeAudio(page);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => (window as unknown as { started: number }).started)).toBe(0);
+});
+
 test('a clank in every over that scores, the Powerplay or not; a suspended audio is woken for it (T10)', async ({ page }) => {
   test.setTimeout(90_000);
   const { server, send, state } = await serve((send, state) => {
@@ -913,7 +1024,7 @@ test('the result knocks; a review there, Close of play and an undo do not (16F1)
   expect(await sounds(page)).toEqual(['knock']);
 });
 
-test('the clatter stops when the covers go on, and reduced motion is silent (16F1)', async ({ page }) => {
+test('the clatter stops when the covers go on; with reduced motion it is short, not silent (16F1, first-game feedback 3)', async ({ page }) => {
   test.setTimeout(60_000);
   const { server, send } = await serve((send) => {
     send({ type: 'loadSet', setId: 'sample/test-sample' } as Body);
@@ -954,7 +1065,7 @@ test('the clatter stops when the covers go on, and reduced motion is silent (16F
     send({ type: 'coversOff' });
   });
 
-  await test.step('with reduced motion, the board is drawn still and silent', async () => {
+  await test.step('with reduced motion, the board is drawn still, with a short clatter', async () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     while (server.session.busy()) await page.waitForTimeout(100);
     expect(server.session.undo(server.session.state.seq).ok).toBe(true); // Resume play
@@ -962,12 +1073,13 @@ test('the clatter stops when the covers go on, and reduced motion is silent (16F
     expect(server.session.undo(server.session.state.seq).ok).toBe(true); // the toss
     expect(server.session.undo(server.session.state.seq).ok).toBe(true); // the order
     await expect(page.locator('[data-scene="setup"]')).toBeVisible();
+    await expect(page.locator('[data-cover]')).toHaveCount(0, { timeout: 4_000 }); // the Third umpire has gone
     const before = (await sounds(page)).length;
     send({ type: 'setOrder' });
     await page.waitForTimeout(500);
     send({ type: 'toss' });
     await expect(page.locator('[data-scene="board"]')).toBeVisible();
     await page.waitForTimeout(500);
-    expect((await sounds(page)).slice(before)).toEqual([]);
+    expect((await sounds(page)).slice(before)).toEqual(['clatter', 'knock', 'clatter']);
   });
 });

@@ -12,14 +12,16 @@
  * It is checked by the shared schema and saved to the data folder; a refusal
  * names the over and field, never an answer. Admin pages get the new list.
  */
+import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import sirv from 'sirv';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { GameState } from '../shared/game/reducer';
-import { adminView, gameView, type AdminView, type GameView, type GameSound } from '../shared/views';
+import { adminView, gameView, type AdminView, type GameView } from '../shared/views';
 import { keyMatches } from './access';
 import type { Role, Session, SetPreview } from './session';
 import { saveSet } from './sets';
+import { GameWindows, type SoundState } from './windows';
 
 /** Server → page. */
 export type ServerMessage =
@@ -29,7 +31,11 @@ export type ServerMessage =
   /** The answer to a page's `ping`: the link is alive. */
   | { type: 'pong' }
   /** A question set for admin's preview, sent only to the admin page that asked or edited. */
-  | ({ type: 'setPreview' } & SetPreview);
+  | ({ type: 'setPreview' } & SetPreview)
+  /** To the show window: admin's Test sound. */
+  | { type: 'testSound' }
+  /** To admin: the show window just played a sound, for the light. */
+  | { type: 'played' };
 
 /** Page → server. A roster edit is a `RosterEdit` (src/server/store.ts), checked by the store. */
 export type ClientMessage =
@@ -46,13 +52,19 @@ export type ClientMessage =
   | { type: 'ping' }
   /** The game window's sound, for admin to show (T13); never in the event log. */
   | { type: 'sound'; state: SoundState }
+  /** The show window just played a sound. */
+  | { type: 'played' }
   /** Admin's sound switch (T24); kept in the store, never in the event log. */
   | { type: 'setSound'; on: boolean }
+  /** The game's volume, 0 to 100, kept the same way. */
+  | { type: 'setVolume'; volume: number }
+  /** Which game window is the show window, by its number. */
+  | { type: 'setShowWindow'; n: number }
+  /** Play a sound now, in the show window. */
+  | { type: 'testSound' }
   /** The next Test, or this one discarded (T25): admin only, at the current seq, outside the event log. */
   | { type: 'newTest'; seq: number };
 
-/** A game window's sound: off, on, or on but blocked by the browser. */
-export type SoundState = 'on' | 'off' | 'blocked';
 const SOUND_STATES: readonly string[] = ['on', 'off', 'blocked'];
 
 /** Biggest message a page may send; commands are small. */
@@ -128,27 +140,42 @@ export function createHttp({
   });
 
   const sockets = new Map<WebSocket, Role>();
-  /** Each game window's sound, as it last said. */
-  const sounds = new Map<WebSocket, SoundState>();
-  /** What admin shows: any window on is on; else any blocked is blocked; else off; none with no game window. */
-  const gameSound = (): GameSound => {
-    const all = [...sounds.values()];
-    if (all.length === 0) return 'none';
-    return all.includes('on') ? 'on' : all.includes('blocked') ? 'blocked' : 'off';
+  /** The game windows and the one that plays the sound. */
+  const windows = new GameWindows<WebSocket>(session.showWindow);
+  /** Whether each game window was last told it is the show window. */
+  const told = new WeakMap<WebSocket, boolean>();
+  const toAdmins = (message: ServerMessage = viewFor('admin', session.state)) => {
+    const text = JSON.stringify(message);
+    for (const [ws, role] of sockets) if (role === 'admin') ws.send(text);
   };
-  const toAdmins = () => {
-    const fresh = JSON.stringify(viewFor('admin', session.state));
-    for (const [ws, role] of sockets) if (role === 'admin') ws.send(fresh);
+  let grace: ReturnType<typeof setTimeout> | undefined;
+  /** A game window came, went or was chosen: admin hears, and any window whose part changed. */
+  const windowsChanged = () => {
+    const show = windows.show();
+    for (const [ws, role] of sockets) {
+      if (role === 'game' && told.get(ws) !== (ws === show)) send(ws, viewFor('game', session.state, ws));
+    }
+    toAdmins();
+    // Others are open but the show window has gone: look again once it has had its time to come back.
+    clearTimeout(grace);
+    const wait = windows.waitMs();
+    if (wait !== null) grace = setTimeout(windowsChanged, wait + 50).unref();
   };
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
   // A socket's or the server's error must never reach the process: anyone with the game link can send a bad frame (pentest 2026-12-10).
   wss.on('error', () => {});
 
   const send = (ws: WebSocket, message: ServerMessage) => ws.send(JSON.stringify(message));
-  const viewFor = (role: Role, state: GameState): ServerMessage =>
-    role === 'admin'
-      ? { type: 'view', role, view: adminView(state, session.storeView(), session.heldLabel(), session.turnSince(), gameSound(), session.soundOn(), session.undoable()), now: Date.now() }
-      : { type: 'view', role, view: gameView(state, session.seriesRows(), session.soundOn()), now: Date.now() };
+  /** A page's view. Only the show window gets the sound. */
+  const viewFor = (role: Role, state: GameState, ws?: WebSocket): ServerMessage => {
+    if (role === 'admin') {
+      const view = adminView(state, session.storeView(), session.heldLabel(), session.turnSince(), windows.sound(), session.soundOn(), session.undoable(), session.volume(), windows.list());
+      return { type: 'view', role, view, now: Date.now() };
+    }
+    const show = ws !== undefined && windows.show() === ws;
+    if (ws) told.set(ws, show);
+    return { type: 'view', role, view: gameView(state, session.seriesRows(), show && session.soundOn(), session.volume()), now: Date.now() };
+  };
 
   const reply = (res: ServerResponse, status: number, body: Record<string, unknown>) =>
     res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body));
@@ -210,12 +237,10 @@ export function createHttp({
   }
 
   session.onChange((state, { storeOnly }) => {
-    const messages = new Map<Role, string>();
-    for (const [ws, role] of sockets) {
-      if (storeOnly && role !== 'admin') continue;
-      if (!messages.has(role)) messages.set(role, JSON.stringify(viewFor(role, state)));
-      ws.send(messages.get(role)!);
-    }
+    // One admin view for every admin page; the game's differ by window (only one has the sound).
+    toAdmins(viewFor('admin', state));
+    if (storeOnly) return;
+    for (const [ws, role] of sockets) if (role === 'game') send(ws, viewFor('game', state, ws));
   });
 
   server.on('upgrade', (req, socket, head) => {
@@ -229,7 +254,8 @@ export function createHttp({
       socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
       return;
     }
-    const key = new URL(req.url ?? '/', 'http://localhost').searchParams.get('key');
+    const params = new URL(req.url ?? '/', 'http://localhost').searchParams;
+    const key = params.get('key');
     if (role === 'admin' && adminKey !== null && !keyMatches(adminKey, key)) {
       // Completing the upgrade lets the page read the close code and ask for the key.
       wss.handleUpgrade(req, socket, head, (ws) => ws.close(KEY_REFUSED, 'key refused'));
@@ -238,14 +264,16 @@ export function createHttp({
     wss.handleUpgrade(req, socket, head, (ws) => {
       sockets.set(ws, role);
       if (role === 'game') {
-        sounds.set(ws, 'off');
-        toAdmins();
+        // The page's own id, the same after a reload; one that gives none is a new window each time.
+        windows.add(ws, params.get('window')?.slice(0, 64) || randomUUID());
+        told.set(ws, windows.show() === ws);
+        windowsChanged();
       }
       // Too big, or not a WebSocket frame: drop that page, keep the night (pentest 2026-12-10).
       ws.on('error', () => ws.terminate());
       ws.on('close', () => {
         sockets.delete(ws);
-        if (sounds.delete(ws)) toAdmins();
+        if (windows.remove(ws)) windowsChanged();
       });
       ws.on('message', (data) => {
         let message: ClientMessage;
@@ -258,11 +286,22 @@ export function createHttp({
         if (message?.type === 'ping') return send(ws, { type: 'pong' });
         if (message?.type === 'sound') {
           if (role !== 'game' || !SOUND_STATES.includes(message.state)) return send(ws, { type: 'rejected', reason: 'bad message' });
-          if (sounds.get(ws) !== message.state) {
-            sounds.set(ws, message.state);
-            toAdmins();
-          }
+          if (windows.setSound(ws, message.state)) toAdmins();
           return;
+        }
+        if (message?.type === 'played') {
+          if (windows.show() === ws) toAdmins({ type: 'played' });
+          return;
+        }
+        if (message?.type === 'testSound' || message?.type === 'setShowWindow') {
+          if (role !== 'admin') return send(ws, { type: 'rejected', reason: 'only admin sets up the sound' });
+          if (message.type === 'setShowWindow') {
+            if (!windows.choose(message.n)) return send(ws, { type: 'rejected', reason: 'that game window has gone' });
+            return windowsChanged();
+          }
+          const show = windows.show();
+          if (!show) return send(ws, { type: 'rejected', reason: 'no game window is open' });
+          return send(show, { type: 'testSound' });
         }
         const outcome =
           message?.type === 'command'
@@ -277,6 +316,8 @@ export function createHttp({
                     ? session.editSet(message, role)
                     : message?.type === 'setSound'
                       ? session.setSound(message.on, role)
+                      : message?.type === 'setVolume'
+                      ? session.setVolume(message.volume, role)
                       : message?.type === 'newTest'
                         ? session.newTest(message.seq, role)
                         : message?.type === 'undo'
@@ -287,7 +328,7 @@ export function createHttp({
         if (!outcome.ok) send(ws, { type: 'rejected', reason: outcome.reason });
         else if ('preview' in outcome && outcome.preview) send(ws, { type: 'setPreview', ...(outcome.preview as SetPreview) });
       });
-      send(ws, viewFor(role, session.state));
+      send(ws, viewFor(role, session.state, ws));
     });
   });
 
@@ -295,6 +336,8 @@ export function createHttp({
   const dropSockets = () => {
     for (const ws of sockets.keys()) ws.terminate();
     sockets.clear();
+    windows.clear();
+    clearTimeout(grace);
     wss.close();
   };
   return { server, dropSockets };

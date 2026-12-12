@@ -298,6 +298,7 @@ test('a picked team follows its edit, and removed teams leave room: three remove
 
   // An edit reaches the Test by itself.
   await team('BINAA').getByRole('button', { name: 'Edit' }).click();
+  await expect(players, 'loaded into the form').toHaveValue('Binaa');
   await players.fill('Esha');
   await players.press('Enter');
   await expect.poll(inTest).toEqual(['ASHAA', 'ESHA', 'CHITRAA']);

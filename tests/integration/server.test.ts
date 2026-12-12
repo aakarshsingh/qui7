@@ -556,6 +556,34 @@ describe('the server', () => {
     again.ws.close();
   });
 
+  it('gives the sound to one game window, and takes the choice, the volume and Test sound from admin only', async () => {
+    const admin = await connect(server, 'admin');
+    const host = await connect(server, 'game');
+    expect((await host.next((m) => m.type === 'view')).view.sound).toBe(true);
+    const player = await connect(server, 'game');
+    expect((await player.next((m) => m.type === 'view')).view.sound).toBe(false);
+    // A player's window can say what it likes: the show window's word counts.
+    player.ws.send(JSON.stringify({ type: 'sound', state: 'on' }));
+    host.ws.send(JSON.stringify({ type: 'sound', state: 'blocked' }));
+    const v = await admin.next((m) => m.type === 'view' && m.view.gameSound === 'blocked');
+    expect(v.view.gameWindows.map((w: any) => [w.n, w.show])).toEqual([[1, true], [2, false]]);
+    for (const body of [{ type: 'testSound' }, { type: 'setShowWindow', n: 2 }, { type: 'setVolume', volume: 5 }]) {
+      player.ws.send(JSON.stringify(body));
+      expect((await player.next((m) => m.type === 'rejected')).reason).toContain('only admin');
+    }
+    admin.ws.send(JSON.stringify({ type: 'testSound' }));
+    await host.next((m) => m.type === 'testSound');
+    expect(player.messages.some((m: any) => m.type === 'testSound')).toBe(false);
+    admin.ws.send(JSON.stringify({ type: 'setShowWindow', n: 2 }));
+    await player.next((m) => m.type === 'view' && m.view.sound === true);
+    await host.next((m) => m.type === 'view' && m.view.sound === false);
+    admin.ws.send(JSON.stringify({ type: 'setVolume', volume: 300 }));
+    expect(await admin.next((m) => m.type === 'rejected')).toMatchObject({ reason: 'bad message' });
+    admin.ws.send(JSON.stringify({ type: 'setVolume', volume: 85 }));
+    await player.next((m) => m.type === 'view' && m.view.volume === 85);
+    for (const p of [admin, host, player]) p.ws.close();
+  });
+
   it('drives a Test from admin; the game gets only the redacted view', async () => {
     const admin = await connect(server, 'admin');
     const game = await connect(server, 'game');

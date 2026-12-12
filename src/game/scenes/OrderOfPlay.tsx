@@ -13,7 +13,7 @@
 import { Fragment } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { battingOrder } from '../../shared/game/batting';
-import { FLAP_ROW_MS, FLAP_SETTLE_MS } from '../../shared/motion';
+import { FLAP_ROW_MS, FLAP_SETTLE_MS, FLAP_STILL_MS } from '../../shared/motion';
 import type { GameView } from '../../shared/views';
 import { OVERS, TEA_AFTER } from '../../shared/vocab';
 import { BatIcon, Jerseys } from '../../ui/icons';
@@ -105,7 +105,7 @@ function TossBoard({ batting, live, covered, stillToPlay }: { batting: string[];
   // One clatter for the names, cut short by the covers or by leaving early (as on the order of play).
   const stopClatter = useRef(() => {});
   useEffect(() => {
-    if (animate && !covered) stopClatter.current = clatter((batting.length - 1) * FLAP_ROW_MS + FLAP_SETTLE_MS);
+    if (live && !covered) stopClatter.current = clatter(animate ? (batting.length - 1) * FLAP_ROW_MS + FLAP_SETTLE_MS : FLAP_STILL_MS);
     return () => stopClatter.current();
   }, []);
   useEffect(() => {

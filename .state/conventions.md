@@ -129,7 +129,7 @@
   `LowSync`, written by `replaceFile` in `server/files`, which retries a rename Windows refuses; not lowdb 8, which needs Node 26, and not
   `JSONFileSyncPreset`, which goes in-memory under `NODE_ENV=test`). They stay
   outside the event log: roster edits are their own socket message, so Undo
-  never touches them. History keeps player names, so past results outlive
+  never touches them; in setup a picked team's edit also writes a `unitsPicked` event, so the Test follows. History keeps player names, so past results outlive
   the roster. Check pages against the real server with `npm run serve:dev`
   plus `npm run dev`.
 - Admin connects only after the share check and drops the socket and view
@@ -188,6 +188,9 @@
 - Sound (16F1, 16F8, 16F9): admin's `setSound` is the one switch, kept in the store, outside
   the log; the game follows the view's `sound` and wakes Chrome's audio on a click or key.
   A sound as long as an animation returns a stop: cut it on unmount and under covers. The
+  Only the show window gets `sound` (`src/server/windows.ts`: the first page id to connect, kept in the store;
+  admin can choose another), so game views differ per socket. `played` and `testSound` messages sit outside the log.
+  A sound that can't start within `LATE_MS` is dropped; sounds never depend on reduced motion. The
   e2e fake audio runs only after a trusted click or key (Playwright's evaluate counts as a
   gesture) and tells sounds apart by burst length (`CLANK_S`, `KNOCK_S`).
 - One answer, one team (16F7, T22): `decide` refuses a held row, and the schema a name

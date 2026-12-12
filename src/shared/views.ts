@@ -12,7 +12,7 @@ import { currentOver, hasWides, tallies } from './game/reducer';
 import { allowedCommands, nextAction, stageOf, undoLabel, unitIn } from './game/scenes';
 import type { ListEntry, Question, Roster } from './schema';
 import { runsFor, standings, type SeriesRow } from './scoring';
-import { POWERPLAY_FACTOR, RUNS_TAIL, RUNS_TOP, TEA_AFTER, XI } from './vocab';
+import { POWERPLAY_FACTOR, RUNS_TAIL, RUNS_TOP, TEA_AFTER, VOLUME_DEFAULT, XI } from './vocab';
 
 // ---------------------------------------------------------------- the store, for admin
 
@@ -74,6 +74,13 @@ function superBallWinner(state: GameState): string | undefined {
  */
 export type GameSound = 'none' | 'off' | 'on' | 'blocked';
 
+/** A connected game window: its number and when it first opened; `show`: the one that plays the sound, and whose sound is `gameSound`. */
+export interface GameWindowView {
+  n: number;
+  since: number;
+  show: boolean;
+}
+
 export function adminView(
   state: GameState,
   store: StoreView | null = null,
@@ -82,6 +89,8 @@ export function adminView(
   gameSound: GameSound = 'none',
   soundWanted = true,
   undoable = true,
+  volume: number = VOLUME_DEFAULT,
+  gameWindows: readonly GameWindowView[] = [],
 ) {
   return {
     ...state,
@@ -89,6 +98,8 @@ export function adminView(
     turnSince,
     gameSound,
     soundWanted,
+    volume,
+    gameWindows,
     // The last event stays on the server (it can be a whole question set); Undo gets its name instead.
     last: null,
     store,
@@ -264,7 +275,7 @@ function reviewView(state: GameState, n: number) {
  * The series table by player, given only on the final and close of play while
  * the Test counts towards a series: the one place player names reach the game.
  */
-export function gameView(state: GameState, seriesRows: readonly SeriesRow[] | null = null, sound = true) {
+export function gameView(state: GameState, seriesRows: readonly SeriesRow[] | null = null, sound = true, volume: number = VOLUME_DEFAULT) {
   const confirmed = state.powerplay?.confirmed === true;
   const atEnd = state.scene === 'final' || state.scene === 'closed';
   const over = state.scene === 'over' ? currentOver(state) : null;
@@ -272,8 +283,10 @@ export function gameView(state: GameState, seriesRows: readonly SeriesRow[] | nu
   return {
     seq: state.seq,
     scene: state.scene,
-    /** Admin's sound switch (T24): the game plays its sounds while it is on. */
+    /** This window plays the sounds: admin's switch is on (T24) and it is the show window. */
     sound,
+    /** 0 to 100, from admin. */
+    volume,
     /** Bad light's covers are on. (Rain stops play, a lost connection, is the page's own business.) */
     covers: state.covers,
     /** The rules slide on show in Playing conditions (Phase 14A); null elsewhere. */

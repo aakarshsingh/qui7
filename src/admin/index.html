@@ -44,7 +44,7 @@ body { min-height: 100vh; }
 button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggestions, .pp-picks, .entry-foot, .entry-actions { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 
 /* the control bar */
-.control-bar { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: auto 1fr; grid-template-areas: "where actions" "strip strip"; align-items: center; gap: 6px 18px; padding: 8px 18px; background: var(--plate); border-bottom: 2px solid var(--line); }
+.control-bar { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: auto 1fr; grid-template-areas: "where actions" "strip strip" "check check"; align-items: center; gap: 6px 18px; padding: 8px 18px; background: var(--plate); border-bottom: 2px solid var(--line); }
 .control-bar .where { grid-area: where; display: flex; flex-direction: column; gap: 2px; min-width: 150px; }
 .control-bar .where .sub { font-size: 13px; color: var(--cream-dim); }
 .control-bar .scene-name { font: 400 18px/1.1 var(--board-font); letter-spacing: .02em; }
@@ -64,11 +64,20 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
 .control-bar .strip-toggle { display: none; }
 .control-bar .next { min-width: 220px; }
 /* the game window's sound (T13): quiet when on, faint when off, salmon when the browser blocks it */
-.game-sound { font: 400 13px var(--board-font); letter-spacing: .02em; text-transform: uppercase; color: var(--cream-dim); white-space: nowrap; }
-.game-sound[data-state='none'], .game-sound[data-state='off'] { color: var(--cream-faint); }
-.game-sound[data-state='blocked'] { color: var(--tail-ink); }
+.admin .game-sound { min-height: 0; padding: 2px 0; border: 0; background: none; cursor: pointer; text-decoration: underline dotted 1px; text-underline-offset: 4px; font: 400 13px var(--board-font); letter-spacing: .02em; text-transform: uppercase; color: var(--cream-dim); white-space: nowrap; }
+.admin .game-sound[data-state='none'], .admin .game-sound[data-state='off'] { color: var(--cream-faint); }
+.admin .game-sound[data-state='blocked'] { color: var(--tail-ink); }
 /* a step done on the screen below: still says what it is, plainly */
 .admin .control-bar .next.waiting { background: transparent; color: var(--cream); border: 1px dashed var(--edge); opacity: 1; }
+/* blinks each time the show window plays a sound */
+.sound-light { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--plate-edge); }
+.sound-light.lit { background: var(--gold); box-shadow: 0 0 6px var(--gold); }
+/* the sound check: Test sound, the volume, which window is shared, and the one thing the app can't see */
+.sound-check { grid-area: check; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 14px; }
+.sound-check label { display: inline-flex; align-items: center; gap: 8px; }
+.sound-check input[type=range] { width: 130px; accent-color: var(--gold); }
+.sound-check select { min-height: 34px; padding: 4px 8px; border: 1px solid var(--edge); background: var(--plate); color: var(--cream); font: 14px var(--text-font); }
+.sound-check .sub { font-size: 13px; color: var(--cream-dim); }
 .conn { width: 11px; height: 11px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 2px var(--plate-edge); }
 .conn[data-status=open] { background: #3fb36b; }
 .conn[data-status=connecting] { background: var(--gold); }
@@ -287,7 +296,7 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
 /* a phone: one column, the control bar folded, Next pinned at the bottom, 44 px targets */
 @media (max-width: 640px) {
   /* the scene on its own line; the tools (light, sound, Discard Test, Lock admin) on the next, so neither squeezes the other */
-  .control-bar { grid-template-columns: minmax(0, 1fr); grid-template-areas: "where" "tools" "strip"; gap: 6px 10px; padding: 8px 12px; }
+  .control-bar { grid-template-columns: minmax(0, 1fr); grid-template-areas: "where" "tools" "strip" "check"; gap: 6px 10px; padding: 8px 12px; }
   .control-bar .where { flex-direction: row; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; }
   .control-bar .where .wm { display: none; }
   .control-bar .scene-name { font-size: 16px; overflow: hidden; text-overflow: ellipsis; }
@@ -297,7 +306,7 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
   .control-bar .tools { grid-area: tools; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
   .control-bar .tools button { padding-left: 10px; padding-right: 10px; }
   /* the game window's sound on a line of its own under the buttons, in full: "click the game window once" (T24) */
-  .control-bar .game-sound { order: 1; flex: 1 0 100%; font-size: 11px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; }
+  .control-bar .game-sound { order: 1; text-align: left; flex: 1 0 100%; font-size: 11px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; }
   .control-bar .drive { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; align-items: stretch; gap: 8px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: var(--plate); border-top: 2px solid var(--line); }
   .control-bar .drive button { flex: none; padding-left: 10px; padding-right: 10px; }
   .control-bar .drive .next { flex: 1 1 auto; min-width: 0; white-space: normal; line-height: 1.2; }

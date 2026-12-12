@@ -23,6 +23,7 @@ import { batchBusyMs, CARD_BUSY_MS, FLIP_MS, LAMP_WARM_MS, ROLL_MAX_MS, tossMs, 
 import type { QuestionSet } from '../shared/schema';
 import type { SeriesRow } from '../shared/scoring';
 import type { StoreView } from '../shared/views';
+import { VOLUME_DEFAULT } from '../shared/vocab';
 import { TimeoutClock } from './clock';
 import { EventLog } from './log';
 import type { SetLibrary } from './sets';
@@ -132,6 +133,8 @@ export class Session {
   private held: Held | null = null;
   private heldTimer: ReturnType<typeof setTimeout> | null = null;
   private soundWithoutStore = true;
+  private volumeWithoutStore: number = VOLUME_DEFAULT;
+  private showWithoutStore: string | null = null;
   private log: EventLog;
   private readonly now: () => number;
   private readonly random: () => number;
@@ -338,6 +341,29 @@ export class Session {
     this.changed();
     return { ok: true };
   }
+
+  /** The game's volume, 0 to 100, kept as the switch is. */
+  volume(): number {
+    return this.options.store?.volume ?? this.volumeWithoutStore;
+  }
+
+  setVolume(volume: unknown, role: Role): Outcome {
+    if (role !== 'admin') return { ok: false, reason: 'only admin sets the volume' };
+    if (typeof volume !== 'number' || !(volume >= 0 && volume <= 100)) return { ok: false, reason: 'bad message' };
+    if (this.options.store) this.options.store.setVolume(Math.round(volume));
+    else this.volumeWithoutStore = Math.round(volume);
+    this.changed();
+    return { ok: true };
+  }
+
+  /** The show window's id (src/server/windows.ts), kept through a restart. */
+  readonly showWindow = {
+    get: (): string | null => this.options.store?.showWindow ?? this.showWithoutStore,
+    set: (id: string): void => {
+      if (this.options.store) this.options.store.setShowWindow(id);
+      else this.showWithoutStore = id;
+    },
+  };
 
   /** The roster, question sets (listed only while setting up) and past Tests, for admin; null without a store. */
   storeView(): StoreView | null {

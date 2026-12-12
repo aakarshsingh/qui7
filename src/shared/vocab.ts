@@ -73,3 +73,6 @@ export interface Unit {
   /** Up to 16 characters, shown on the game. */
   name: string;
 }
+
+/** The game's volume out of 100 until admin changes it: each sound at its designed loudness, with room to go louder. */
+export const VOLUME_DEFAULT = 60;

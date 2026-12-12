@@ -26,6 +26,7 @@ import type { SetPreview } from '../server/session';
 import type { RosterEdit } from '../server/store';
 import type { AdminView } from '../shared/views';
 import { ControlBar, nextReady, pressNext, sceneName, type Press } from './ControlBar';
+import type { SoundCheckSend } from './SoundCheck';
 import { FinalScreen } from './screens/Final';
 import { Lock } from './screens/Lock';
 import { OverScreen } from './screens/Over';
@@ -46,6 +47,8 @@ const status = signal<Status>('closed');
 /** The state number a press went out from, until the server answers. */
 const waitingOn = signal<number | null>(null);
 const notice = signal<string | null>(null);
+/** Counts the sounds the show window has played, for the light in the bar. */
+const played = signal(0);
 /** The question set open in the preview, as the server last sent it; null when closed. */
 const preview = signal<SetPreview | null>(null);
 /** The server refused this device's admin key; the lock screen asks for it. */
@@ -124,6 +127,7 @@ function unlock() {
         say(reason);
       }),
     onPreview: (p) => (preview.value = p),
+    onPlayed: () => (played.value += 1),
     onKeyRefused: () => {
       keepKey(null);
       lock();
@@ -225,6 +229,13 @@ function sound(on: boolean) {
   if (!link?.send({ type: 'setSound', on })) say('Not connected to the server.');
 }
 
+/** The sound check: the volume, the show window and Test sound, outside the log too. */
+const soundCheck: SoundCheckSend = {
+  volume: (volume) => void (link?.send({ type: 'setVolume', volume }) || say('Not connected to the server.')),
+  show: (n) => void (link?.send({ type: 'setShowWindow', n }) || say('Not connected to the server.')),
+  test: () => void (link?.send({ type: 'testSound' }) || say('Not connected to the server.')),
+};
+
 /** Enter presses Next, unless the host is typing, on another button, or in the preview. */
 function useEnterForNext() {
   useEffect(() => {
@@ -291,7 +302,7 @@ function App() {
     <div class="app">
       {v ? (
         <>
-          <ControlBar view={v} status={status.value} waiting={waitingOn.value !== null} press={press} undo={undo} lock={lock} sound={sound} newTest={newTest} />
+          <ControlBar view={v} status={status.value} waiting={waitingOn.value !== null} press={press} undo={undo} lock={lock} sound={sound} soundCheck={soundCheck} played={played.value} newTest={newTest} />
           <Screen v={v} />
         </>
       ) : (
