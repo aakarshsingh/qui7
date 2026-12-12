@@ -4,7 +4,7 @@
  * letters, what each row pays, the alphabet with its numbers, or a line the
  * host types. All go when the card arrives.
  */
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import type { AdminView, Popup } from '../shared/views';
 import { NOTE_MAX } from '../shared/vocab';
 
@@ -22,8 +22,11 @@ export function Popups({ view, show }: { view: AdminView; show: PopupSwitch }) {
   const [note, setNote] = useState(up?.kind === 'note' ? up.text : '');
   const text = note.trim();
   const noteUp = up?.kind === 'note' && up.text === text;
+  const box = useRef<HTMLInputElement>(null);
+  /** With nothing typed, the button asks for the words rather than standing greyed out. */
   const put = () => {
     if (text) show(noteUp ? null : { kind: 'note', text });
+    else box.current?.focus();
   };
   return (
     <div class="group popups" role="group" aria-label="Pop-ups">
@@ -37,6 +40,7 @@ export function Popups({ view, show }: { view: AdminView; show: PopupSwitch }) {
       </div>
       <div class="row">
         <input
+          ref={box}
           type="text"
           aria-label="Your note"
           placeholder="Your own note, for a ruling or a hint"
@@ -49,7 +53,7 @@ export function Popups({ view, show }: { view: AdminView; show: PopupSwitch }) {
             put();
           }}
         />
-        <button type="button" class={noteUp ? 'primary' : 'secondary'} aria-pressed={noteUp} disabled={!text} onClick={put}>
+        <button type="button" class={noteUp ? 'primary' : 'secondary'} aria-pressed={noteUp} onClick={put}>
           {noteUp ? 'Hide note' : 'Show note'}
         </button>
       </div>
