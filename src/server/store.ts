@@ -120,7 +120,11 @@ export class Store {
         if (roster.entries.some((e) => e.id !== id && e.name === name)) return `${name} is already on the roster`;
         const members = names.map((n) => {
           const known = roster.players.find((p) => fold(p.name) === fold(n));
-          if (known) return known.id;
+          if (known) {
+            // Spelled anew in one of their own entries ("asha" → "Asha"): the new spelling is kept.
+            if (id !== undefined && entry(id)!.members.includes(known.id)) known.name = n;
+            return known.id;
+          }
           const added = { id: `p-${randomUUID().slice(0, 8)}`, name: n };
           roster.players.push(added);
           return added.id;

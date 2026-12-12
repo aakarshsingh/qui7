@@ -6,7 +6,7 @@
  * engine stays pure.
  *
  * With a store, it also takes roster edits (outside the event log, so Undo
- * never touches them), writes the Test to history at close of play (and takes
+ * never touches them; a team already picked follows its edit while setting up), writes the Test to history at close of play (and takes
  * it back if close of play is undone), and works out the series table.
  *
  * `newTest` moves this Test's log into `data/backups/` and opens the next one,
@@ -15,7 +15,7 @@
 import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { decide, type Command, type Env } from '../shared/game/commands';
-import type { GameEvent } from '../shared/game/events';
+import type { GameEvent, UnitInfo } from '../shared/game/events';
 import { boardMoves, everyScoreIn, sortBoard } from '../shared/board';
 import { currentOver, hasWides, reduce, replay, tallies, type GameState } from '../shared/game/reducer';
 import { nextAction, stageOf, undoLabel, unitIn } from '../shared/game/scenes';
@@ -247,14 +247,30 @@ export class Session {
     return { ok: true };
   }
 
-  /** A roster edit from admin. */
+  /**
+   * A roster edit from admin. While setting up, a picked team follows it: renamed, its new name
+   * and players go into this Test; removed, it leaves.
+   */
   roster(edit: unknown, role: Role): Outcome {
     if (role !== 'admin') return { ok: false, reason: 'only admin sends commands' };
     const store = this.options.store;
     if (!store) return { ok: false, reason: 'no roster on this server' };
     const outcome = store.edit(edit);
-    if (outcome.ok) this.changed(true);
+    if (!outcome.ok) return outcome;
+    const units = this.state.scene === 'setup' ? this.unitsNow(store) : this.state.units;
+    if (JSON.stringify(units) === JSON.stringify(this.state.units)) this.changed(true);
+    else this.apply({ type: 'unitsPicked', units });
     return outcome;
+  }
+
+  /** The teams picked for this Test as the roster has them now, without any that have left it. */
+  private unitsNow(store: Store): UnitInfo[] {
+    const { players, entries } = store.roster;
+    const names = new Map(players.map((p) => [p.id, p.name]));
+    return this.state.units.flatMap((u): UnitInfo[] => {
+      const e = entries.find((x) => x.id === u.entry);
+      return e ? [{ entry: e.id, name: e.name, kind: e.kind, players: e.members.map((m) => names.get(m) ?? m) }] : [];
+    });
   }
 
   /**

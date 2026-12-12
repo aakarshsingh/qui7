@@ -195,23 +195,34 @@ function Entries({ view, store, press, edit }: { view: AdminView; store: StoreVi
   const { roster } = store;
   const picked = view.units.map((u) => u.entry);
   const [chosen, setChosen] = useState<string[]>(picked);
-  // Follow the server when its pick changes (another press, or a reload).
-  useEffect(() => setChosen(view.units.map((u) => u.entry)), [picked.join()]);
+  const was = useRef(picked);
+  // Follow the server when its pick changes (another press, or a reload); but a team only removed
+  // from the roster leaves the boxes ticked since as they are.
+  useEffect(() => {
+    const gone = was.current.filter((id) => !picked.includes(id));
+    const onlyRemoved = gone.length > 0 && gone.every((id) => !roster.entries.some((e) => e.id === id)) && picked.every((id) => was.current.includes(id));
+    was.current = picked;
+    if (!onlyRemoved) setChosen(picked);
+  }, [picked.join()]);
 
   const names = new Map(roster.players.map((p) => [p.id, p.name]));
   /** A solo player under their own name: the name says it all. */
   const ownName = (e: (typeof roster.entries)[number]) => e.members.length === 1 && (names.get(e.members[0]!) ?? '').toUpperCase() === e.name;
   const entries = roster.entries.filter((e) => chosen.includes(e.id));
-  const full = chosen.length >= MAX_UNITS;
+  // Only teams still on the roster count: one removed while ticked must not fill a place.
+  const full = entries.length >= MAX_UNITS;
   const players = entries.flatMap((e) => e.members.map((m) => names.get(m) ?? m));
   const repeats = view.setId ? alreadyPlayed(store.played, view.setId, players) : [];
-  const same = entries.length === picked.length && entries.every((e) => picked.includes(e.id));
+  const playersOf = (e: (typeof entries)[number]) => e.members.map((m) => names.get(m) ?? m);
+  /** Already in this Test, under this name and with these players. */
+  const inTest = (e: (typeof entries)[number]) => view.units.some((u) => u.entry === e.id && u.name === e.name && u.players.join() === playersOf(e).join());
+  const same = entries.length === picked.length && entries.every(inTest);
 
   const toggle = (id: string, on: boolean) => setChosen(on ? [...chosen, id] : chosen.filter((c) => c !== id));
   const use = () =>
     press({
       type: 'pickUnits',
-      units: entries.map((e) => ({ entry: e.id, name: e.name, kind: e.kind, players: e.members.map((m) => names.get(m) ?? m) })),
+      units: entries.map((e) => ({ entry: e.id, name: e.name, kind: e.kind, players: playersOf(e) })),
     });
 
   return (
@@ -241,7 +252,7 @@ function Entries({ view, store, press, edit }: { view: AdminView; store: StoreVi
         })}
       </div>
       <span class="cap-note">
-        {chosen.length} picked · at most {MAX_UNITS} in a Test (4 is the sweet spot)
+        {entries.length} picked · at most {MAX_UNITS} in a Test (4 is the sweet spot)
       </span>
       {repeats.length > 0 ? (
         <div class="repeat" role="alert">

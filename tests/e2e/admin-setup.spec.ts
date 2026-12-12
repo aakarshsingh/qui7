@@ -282,6 +282,42 @@ test('Test setup: a set, 1 to 5 entries, the repeat warning and the series switc
   await expect.poll(() => state().series).toEqual({ on: false, name: null });
 });
 
+test('a picked team follows its edit, and removed teams leave room: three removed, three added again, all three picked', async ({ page }) => {
+  const { server, state } = await serve({
+    seed: (store) => ['Ashaa', 'Binaa', 'Chitraa'].forEach((p) => store.edit({ op: 'saveEntry', name: '', players: [p] })),
+  });
+  await page.goto(`${server.url}/admin/`);
+  await unlock(page);
+  const setup = page.getByRole('region', { name: 'Test setup' });
+  const players = page.getByRole('region', { name: 'Roster' }).getByLabel('Players');
+  const team = (n: string) => setup.locator(`.team[data-entry="${n}"]`);
+  const inTest = () => state().units.map((u) => u.name);
+  for (const n of ['ASHAA', 'BINAA', 'CHITRAA']) await setup.getByLabel(n).check();
+  await setup.getByRole('button', { name: 'Use these 3' }).click();
+  await expect.poll(inTest).toEqual(['ASHAA', 'BINAA', 'CHITRAA']);
+
+  // An edit reaches the Test by itself.
+  await team('BINAA').getByRole('button', { name: 'Edit' }).click();
+  await players.fill('Esha');
+  await players.press('Enter');
+  await expect.poll(inTest).toEqual(['ASHAA', 'ESHA', 'CHITRAA']);
+  await expect(setup.getByLabel('ESHA')).toBeChecked();
+
+  // All three removed and added again: none of the old ones counts, and all three can be ticked at once.
+  for (const n of ['ASHAA', 'ESHA', 'CHITRAA']) {
+    await team(n).getByRole('button', { name: 'Remove' }).click();
+    await expect(team(n)).toHaveCount(0);
+  }
+  await expect(setup.locator('.cap-note')).toContainText('0 picked');
+  for (const [p, n] of [['Asha', 'ASHA'], ['Bina', 'BINA'], ['Chitra', 'CHITRA']] as const) {
+    await players.fill(p);
+    await players.press('Enter');
+    await setup.getByLabel(n).check();
+  }
+  await setup.getByRole('button', { name: 'Use these 3' }).click();
+  await expect.poll(inTest).toEqual(['ASHA', 'BINA', 'CHITRA']);
+});
+
 test('a double click on Next sends one command, and Enter presses Next', async ({ page }) => {
   const { server, state } = await serve({ script: (send) => setUp(send) });
   const commands: string[] = [];
