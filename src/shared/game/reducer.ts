@@ -3,7 +3,7 @@
  * I/O, timers or randomness. Seeds and times arrive inside events.
  */
 import type { QuestionSet } from '../schema';
-import {
+import { canCallDrs,
   powerplayLeader,
   runsFor,
   testResult,
@@ -158,6 +158,9 @@ export function tallies(state: GameState, { shownOnly = false } = {}): Tally[] {
 /** Every call a unit has made this Test, Super Ball aside. */
 export const callsOf = (state: GameState, unit: string): LockedCall[] =>
   state.overs.flatMap((o) => (o.calls[unit] ? [o.calls[unit]] : []));
+
+/** The teams that haven't called DRS yet, in pick order. */
+export const drsInHand = (state: GameState): string[] => state.units.map((u) => u.name).filter((name) => canCallDrs(callsOf(state, name)));
 
 const REVEALED = [3, 7, 11] as const;
 

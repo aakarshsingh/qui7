@@ -12,7 +12,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { build } from 'vite';
 import type { Command } from '../../src/shared/game/commands';
 import { currentOver } from '../../src/shared/game/reducer';
-import { CARD_BUSY_MS } from '../../src/shared/motion';
+import { CARD_BUSY_MS, DRS_MOMENT_MS } from '../../src/shared/motion';
 import { startServer, type RunningServer } from '../../src/server/index';
 
 type Body = Command extends infer C ? (C extends Command ? Omit<C, 'seq'> : never) : never;
@@ -197,6 +197,7 @@ test('the order of play and an over in three stages', async ({ page }) => {
       drs: el.querySelectorAll('.drs').length,
     }));
     expect(both).toEqual({ said: 'First call', drs: 1 });
+    await page.waitForTimeout(DRS_MOMENT_MS); // the DRS moment; presses wait for it
     await expect(page.locator(`.unit[data-unit="${order[1]}"] .bat`)).toHaveCount(1);
     await expect(page.locator(`.unit[data-unit="${order[1]}"] .unit-said`)).toHaveText('');
     await reloadStill(page, 'answers');

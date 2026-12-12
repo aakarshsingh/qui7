@@ -1066,6 +1066,19 @@ test('the between-overs screens: five teams, the widest name in front with its T
     await end.close();
   }
   await (await at('final-level', (send, state) => toFinal(send, state, level, false, five))).close();
+
+  // The answer sheet at its fullest: seven overs, five teams, the widest name; every line on one screen.
+  const server = await serve((send, state) => toFinal(send, state, widestLeads(state), false, five));
+  const page = await openGame(browser, server);
+  expect(server.session.setSheet(true, 'admin').ok).toBe(true);
+  await expect(page.locator('.sheet tbody tr')).toHaveCount(7);
+  await page.screenshot({ path: join(SHOTS, 'widest-sheet.png') });
+  expect(await bottomOf(page, '.sheet tfoot td')).toBeLessThanOrEqual(720);
+  const wide = await page.locator('.sheet').evaluate((el) => [...el.querySelectorAll('th, td')].filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => c.textContent));
+  expect(wide, 'nothing runs out of its column').toEqual([]);
+  expect(server.session.setSheet(false, 'admin').ok).toBe(true);
+  await expect(page.locator('[data-scene="final"]')).toBeVisible();
+  await page.close();
 });
 
 test('every page wears the Thala jersey as its favicon', async ({ page }) => {

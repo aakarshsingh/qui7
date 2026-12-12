@@ -18,6 +18,7 @@ import type { GameView } from '../../shared/views';
 import { OVERS, TEA_AFTER } from '../../shared/vocab';
 import { BatIcon, Jerseys } from '../../ui/icons';
 import { prefersReducedMotion } from '../../ui/morph';
+import { DrsBadge } from '../../ui/AnswersPanel';
 import { Fit } from '../../ui/Scorecard';
 import { Shutter } from '../../ui/Shutter';
 import { SplitFlap } from '../../ui/SplitFlap';
@@ -77,11 +78,18 @@ export function OrderOfPlay({ view, toss = false, covered = false }: { view: Gam
               <span class="board">
                 <Fit class="nm">{s.name}</Fit>
                 <Jerseys count={s.thalas} />
+                {next <= OVERS && view.drsInHand.includes(s.name) ? <DrsBadge /> : null}
                 {s.name === firstIn ? <BatIcon class="bat" title="Bats first" /> : null}
               </span>
               <Tins value={s.runs} />
             </div>
           ))}
+          {next === OVERS && view.drsInHand.length > 0 ? (
+            <div class="still-to-play last-drs">
+              <span class="k">Last chance for DRS</span>
+              <span class="still">{view.drsInHand.join(', ')}</span>
+            </div>
+          ) : null}
           {view.stillToPlay ? (
             <div class="still-to-play">
               <span class="k">Still to play</span>

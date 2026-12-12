@@ -20,16 +20,17 @@ import { batch, effect, signal } from '@preact/signals';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { connect } from '../client/socket';
-import { CARD_BEAT_MS } from '../shared/motion';
+import { cardBeatMs, superBallMs } from '../shared/motion';
 import type { GameView } from '../shared/views';
 import { Final, SuperBall } from './scenes/Final';
 import { OrderOfPlay } from './scenes/OrderOfPlay';
-import { Over } from './scenes/Over';
+import { lastDrs, Over } from './scenes/Over';
 import { PlayingConditions } from './scenes/PlayingConditions';
 import { Powerplay, PP_HOLD_MS } from './scenes/Powerplay';
 import { RainStopsPlay, type CoverKind } from './scenes/RainStopsPlay';
 import { Review } from './scenes/Review';
 import { SetOrder, Wordmark } from './scenes/SetOrder';
+import { Sheet } from './scenes/Sheet';
 import { heard, knock, setVolume, soundState, testSound, wakeSound, wantSound } from './sound';
 
 const STAGE_W = 1280;
@@ -40,7 +41,7 @@ const UNDO_COVER_MS = 2_500;
 const COVER_FADE_MS = 400;
 /** Without the server for this long, the covers go on. */
 const NO_SERVER_MS = 2_000;
-/** After the Super Ball reveal, its rows stay up this long before the result. */
+/** After the Super Ball's last row, the card stays up this long before the result. */
 const SUPER_BALL_HOLD_MS = 4_000;
 
 const view = signal<GameView | null>(null);
@@ -89,7 +90,8 @@ function onView(v: GameView, isLive: boolean) {
     } else if (isLive && from === 'tea' && v.scene === 'board' && v.powerplay?.confirmed) {
       hold('tea', PP_HOLD_MS);
     } else if (isLive && from === 'superBall' && v.scene === 'final') {
-      hold('superBall', SUPER_BALL_HOLD_MS);
+      const { rows, wides } = v.superBall!;
+      hold('superBall', superBallMs(rows.length, rows.filter((r) => r.lit).length, wides.length > 0) + SUPER_BALL_HOLD_MS);
     } else if (holding.value && (v.scene !== from || review !== null)) {
       hold(null); // the host moved on: stop holding
     }
@@ -129,7 +131,7 @@ effect(() => {
   if (stage !== drawnStage) {
     clearTimeout(cardTimer);
     const cameToCard = v.overStage === 'card' && (drawnStage === `${n}:answers` || drawnStage === `${n}:question`);
-    if (seen && cameToCard) cardTimer = setTimeout(knockIfSeen, CARD_BEAT_MS);
+    if (seen && cameToCard) cardTimer = setTimeout(knockIfSeen, cardBeatMs(lastDrs(v.over!)));
   }
   if (seen && drawnScene !== null && scene !== drawnScene && KNOCKS.has(scene)) knockIfSeen();
   drawnScene = scene;
@@ -246,6 +248,7 @@ function Scene() {
   const k = epoch.value;
   // Until the first view arrives, the plain ground: a reload shouldn't flash a holding card.
   if (!v) return <div class="scene blank" aria-hidden="true" />;
+  if (v.sheet) return <Sheet key={`${k}-sheet`} view={v} />;
   if (v.review) return <Review key={`${k}-review-${v.review.over.n}`} view={v} />;
   switch (holding.value ?? v.scene) {
     case 'setup':

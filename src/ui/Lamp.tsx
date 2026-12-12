@@ -11,19 +11,22 @@ export function Lamp({
   state,
   animate = false,
   delayMs = 0,
+  about = false,
   children,
 }: {
   state: LampState;
   /** Warm up (on) or turn yellow (hit) when this state arrives live. */
   animate?: boolean;
   delayMs?: number;
+  /** The next row to turn. */
+  about?: boolean;
   children?: ComponentChildren;
 }) {
   const tone = state === 'on' ? 'lit' : state === 'hit' ? 'hit' : 'plain';
   const motion = animate ? (state === 'on' ? 'warm' : state === 'hit' ? 'to-gold' : '') : '';
   const style = animate ? { '--dur': `${LAMP_WARM_MS}ms`, '--delay': `${delayMs}ms` } : undefined;
   return (
-    <div class={`plate lamp ${tone} ${motion}`} style={style}>
+    <div class={`plate lamp ${tone} ${about ? 'about' : motion}`} style={style}>
       {children}
     </div>
   );

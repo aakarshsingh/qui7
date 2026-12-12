@@ -132,6 +132,23 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
 .upload-notes .repeat { padding: 6px 10px; }
 .upload-notes .asks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .upload-notes .asks span { flex: 1 1 260px; min-width: 0; }
+/* Past Tests: a ruled list, each with Open; and one opened, over by over */
+.setup-side { display: grid; gap: 22px; align-content: start; min-width: 0; }
+.past-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.past-row > div { display: grid; gap: 3px; min-width: 0; }
+.past-row b { font: 400 17px var(--board-font); letter-spacing: .02em; }
+.past-row .past-result { color: var(--gold); font: 400 15px var(--board-font); letter-spacing: .02em; }
+.past-test .row h2 { margin: 0; }
+.past-teams { display: flex; flex-wrap: wrap; gap: 10px; }
+.past-team { display: flex; align-items: center; gap: 12px; padding: 8px 14px 8px 8px; border: 1px solid var(--line); }
+.past-team:first-child { border-color: var(--gold); }
+.past-team b { min-width: 36px; padding: 6px 8px; text-align: center; font: 400 24px/1 var(--board-font); color: var(--g-tin-ink); background: var(--g-tin); }
+.past-team:first-child b { background: var(--gold); }
+.past-team span { display: grid; font: 400 17px/1.2 var(--board-font); letter-spacing: .02em; }
+.past-team small { font: 13px var(--text-font); letter-spacing: 0; color: var(--cream-dim); }
+/* on a phone the sheet keeps its columns and scrolls sideways */
+.sheet-wrap { overflow-x: auto; }
+.sheet-wrap .sheet { min-width: calc(420px + var(--teams) * 130px); }
 .link { background: none; border: none; color: var(--cream-dim); text-decoration: underline; cursor: pointer; padding: 2px 4px; font-size: 13px; }
 
 /* a question set's preview: the over as the game words it, on the game's ground, then the XI */
@@ -256,6 +273,12 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
 .suggestions .rk { font: 400 15px var(--board-font); min-width: 22px; color: var(--gold); }
 .suggestions li.wide { color: var(--cream-dim); }
 .suggestions li.wide .rk { color: var(--cream-faint); }
+/* DRS, asked of the team in: big enough never to be forgotten; filled once called */
+.admin .drs-call { box-sizing: border-box; padding: 1px 12px; border: 2px solid var(--gold); color: var(--gold); font-size: 18px; line-height: 1.2; }
+.admin .drs-call.on { color: #1a0a0c; background: var(--gold); }
+.drs-reminder { margin: 0; padding: 8px 12px; border-left: 4px solid var(--gold); color: var(--cream); }
+.drs-reminder strong { font: 400 1em var(--board-font); color: var(--gold); }
+.letters-toggle { align-self: start; margin-bottom: 8px; }
 .entry-foot { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; min-height: 24px; }
 .will-score { font-size: 14px; color: var(--cream); }
 .will-score .ws-where { color: var(--cream-dim); }

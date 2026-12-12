@@ -17,7 +17,7 @@ import { Fragment } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { boardMoves, everyScoreIn, sortBoard } from '../../shared/board';
 import type { OverStage } from '../../shared/game/scenes';
-import { CARD_BEAT_MS, ROW_INTERVAL_MS, SCORE_MS, SCORE_PAUSE_MS, SORT_BEAT_MS, SORT_MOVE_MS, SORT_STEP_MS, TIN_LANDS_MS } from '../../shared/motion';
+import { cardBeatMs, MARK_PAUSE_MS, ROW_INTERVAL_MS, SCORE_MS, SCORE_PAUSE_MS, SORT_BEAT_MS, SORT_MOVE_MS, SORT_STEP_MS, TIN_LANDS_MS } from '../../shared/motion';
 import type { GameView, RowView, TimedOutView, WideView } from '../../shared/views';
 import { OVERS, TEA_AFTER, THALA_RANK } from '../../shared/vocab';
 import { AnswersPanel, type Chip } from '../../ui/AnswersPanel';
@@ -26,6 +26,7 @@ import { useMorph } from '../../ui/morph';
 import { Scorecard, useFit } from '../../ui/Scorecard';
 import { Timeout } from '../../ui/Timeout';
 import { clank } from '../sound';
+import { DrsMoment, Letters, useDrsMoment } from './Extras';
 
 /** Time's up: the flash over the screen, and when the scatter starts under it. */
 const FLASH_MS = 800;
@@ -63,10 +64,11 @@ function Balls({ order, now, double }: { order: Order; now: number; double: numb
 /**
  * The stage on screen. It follows the view's stage, except that a change
  * seen live waits for its moment: the scatter starts under the time's-up
- * flash, and the card waits a beat after the last lock. `entered` says
+ * flash, and the card waits a beat after the last lock, and its DRS moment
+ * (`lastDrs`). `entered` says
  * which stages arrived live, so their pieces hang in.
  */
-function useShownStage(stage: OverStage, live: boolean) {
+function useShownStage(stage: OverStage, live: boolean, lastDrs: boolean) {
   const [shown, setShown] = useState(stage);
   const [flash, setFlash] = useState(0);
   const entered = useRef({ answers: false, card: false });
@@ -89,7 +91,7 @@ function useShownStage(stage: OverStage, live: boolean) {
       const t = setTimeout(() => {
         entered.current.card = true;
         setShown('card');
-      }, CARD_BEAT_MS);
+      }, cardBeatMs(lastDrs));
       return () => clearTimeout(t);
     }
     setShown(stage); // going back (an undo) is drawn at once
@@ -98,16 +100,25 @@ function useShownStage(stage: OverStage, live: boolean) {
   return { shown, flash, entered: entered.current };
 }
 
-/** When each row turns, from the first row after `from` to `to`: one per interval, no holds. */
-export function flipTimes(from: number, to: number): [rank: number, atMs: number][] {
-  return Array.from({ length: Math.max(0, to - from) }, (_, i) => [from + 1 + i, i * ROW_INTERVAL_MS]);
+/** When each row turns, from the first row after `from` to `to`: one per interval, with a pause before each called one. */
+export function flipTimes(from: number, to: number, marked: ReadonlySet<number>): [rank: number, atMs: number][] {
+  let at = -ROW_INTERVAL_MS;
+  return Array.from({ length: Math.max(0, to - from) }, (_, i) => {
+    const rank = from + 1 + i;
+    at += ROW_INTERVAL_MS + (marked.has(rank) ? MARK_PAUSE_MS : 0);
+    return [rank, at];
+  });
 }
+
+/** Whether the over's last team called DRS on it: the card waits for that moment too. */
+export const lastDrs = (over: { order: readonly string[]; calls: Record<string, { drs: boolean }> }): boolean => over.calls[over.order.at(-1)!]?.drs === true;
 
 /**
  * Rows turned on screen. The server reveals a wave at once; seen live, the
- * rows turn one at a time. `live` lists the rows that turned in view.
+ * rows turn one at a time, starting after `waitMs`. `turned` lists the rows
+ * that turned in view.
  */
-function useFlipped(revealed: number, live: boolean) {
+export function useFlipped(revealed: number, live: boolean, rows: readonly RowView[], waitMs = 0) {
   const [flipped, setFlipped] = useState(revealed);
   const turned = useRef(new Set<number>());
   const at = useRef(revealed);
@@ -120,12 +131,12 @@ function useFlipped(revealed: number, live: boolean) {
       setFlipped(revealed);
       return;
     }
-    const timers = flipTimes(at.current, revealed).map(([rank, ms]) =>
+    const timers = flipTimes(at.current, revealed, new Set(rows.filter((r) => r.lit).map((r) => r.rank))).map(([rank, ms]) =>
       setTimeout(() => {
         turned.current.add(rank);
         at.current = rank;
         setFlipped(rank);
-      }, ms),
+      }, waitMs + ms),
     );
     return () => timers.forEach(clearTimeout);
   }, [revealed, live]);
@@ -274,8 +285,9 @@ function useBoard(batting: string[], runs: Record<string, number>, thalas: Recor
 export function Over({ view, live, review = false }: { view: GameView; live: boolean; review?: boolean }) {
   const over = view.over!;
   const q = over.question;
-  const { shown, flash, entered } = useShownStage(view.overStage!, live);
-  const { flipped, turned } = useFlipped(over.revealed, live);
+  const { shown, flash, entered } = useShownStage(view.overStage!, live, lastDrs(over));
+  const { flipped, turned } = useFlipped(over.revealed, live, over.rows);
+  const moment = useDrsMoment(over.calls, live);
   const lampsLive = useCameOnLive(over.lit, live);
   const widesLive = useCameOnLive(over.widesShown, live);
   const root = useRef<HTMLDivElement>(null);
@@ -329,6 +341,7 @@ export function Over({ view, live, review = false }: { view: GameView; live: boo
           moving={board.moving}
           calls={over.calls}
           unitIn={shown === 'answers' ? over.unitIn : null}
+          drsInHand={review ? [] : view.drsInHand}
           runs={board.totals}
           swap={board.swap}
           thalas={thalas}
@@ -342,6 +355,8 @@ export function Over({ view, live, review = false }: { view: GameView; live: boo
       <div class="q-source" data-morph="source">
         Source: {q.source} · as of {q.asOf}
       </div>
+      {view.letters && shown !== 'card' ? <Letters /> : null}
+      {moment ? <DrsMoment key={moment} unit={moment} /> : null}
       {flash > 0 ? <div class="flash on" key={flash} style={{ '--dur': `${FLASH_MS}ms` }} aria-hidden="true" /> : null}
     </div>
   );

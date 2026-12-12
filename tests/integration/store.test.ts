@@ -216,6 +216,45 @@ describe('history', () => {
     expect(s.tests).toHaveLength(1);
   });
 
+  it('Past Tests: a closed Test is listed and opens over by over, before and after its log moves to the backups, and after a restart', () => {
+    let s = store();
+    const { session, send } = playToClose(s, null);
+    send({ type: 'closePlay' });
+    const inPast = (x: Session) => x.storeView()!.past;
+    const now = inPast(session);
+    expect(now).toHaveLength(1);
+    expect(now[0]).toMatchObject({ test: 1, log: true, units: [{ name: 'GULLIES', players: ['Asha', 'Bilal'] }, { name: 'YORKERS' }] });
+    const open = (x: Session) => {
+      const outcome = x.pastTest(inPast(x)[0]!.id, 'admin');
+      if (!outcome.ok) throw new Error(outcome.reason);
+      return outcome.past;
+    };
+    const before = open(session);
+    expect(before.overs).toHaveLength(OVERS);
+    // The last over's totals are the result.
+    expect(before.overs.at(-1)!.totals).toEqual(now[0]!.units.map((u) => ({ unit: u.name, runs: u.runs })));
+    expect(session.pastTest(now[0]!.id, 'game')).toMatchObject({ ok: false });
+
+    ok(session.newTest(session.state.seq, 'admin'));
+    expect(inPast(session)).toEqual(now);
+    expect(open(session)).toEqual(before);
+    session.close();
+
+    s = reopen(s);
+    const again = new Session({ logPath: join(dir, 'runs', 'current.jsonl'), sets: new SetLibrary([SAMPLE_DIR]), store: s });
+    expect(inPast(again)).toEqual(now);
+    // Its result lost from history: the log alone still counts, with the same record.
+    s.dropTest(now[0]!.id);
+    expect(inPast(again)).toEqual(now);
+    expect(open(again)).toEqual(before);
+    // Its log gone: the result is still listed, only not opened.
+    s.recordTest((({ log: _, ...t }) => t)(now[0]!));
+    rmSync(join(dir, 'backups'), { recursive: true });
+    expect(inPast(again)).toEqual([{ ...now[0]!, log: false }]);
+    expect(again.pastTest(now[0]!.id, 'admin')).toMatchObject({ ok: false });
+    again.close();
+  });
+
   it('warns about the players who already played a question set', () => {
     const s = store();
     s.recordTest(test('t1', null, [['GULLIES', ['Asha', 'Bilal'], 10], ['YORKERS', ['Chitra'], 5]], 'GULLIES'));

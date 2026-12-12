@@ -206,6 +206,14 @@
   host's override, and it lives there because a set is checked again whenever it is read, edited or loaded.
   `POST /api/sets` answers 409 `{ ok: false, repeat: true, problems }` when `onlyRepeats` holds; admin asks, then
   sends the set again with the field. quiz-creator's Test picker sends the field itself: never rename it.
+- Reveal (first-game feedback, 2026-12-12): rows turn `ROW_INTERVAL_MS` apart and a called one waits `MARK_PAUSE_MS`
+  more; the Super Ball turns row by row (`superBallMs`). A DRS lock holds presses for `DRS_MOMENT_MS`, so a test that
+  locks straight after one is refused as `held`: wait it out. `cardBeatMs` moves the card and its knock together.
+  `.drs-hand` is DRS in hand, `.drs` the call. The Scrabble letters (`setLetters`) live in memory, outside the log.
+- Past Tests (2026-12-12): `src/server/archive.ts` joins the store's history to the `-closed` logs by id (`t-` and the
+  log's first time), read only. Don't add fields to `HistorySchema`: it is strict, so an older server would refuse the
+  store. `src/shared/past.ts` turns a state into overs, for the result card too; `full` (family, small print,
+  XI) is for admin's `pastTest` only. The game's answer sheet (`setSheet`, in memory) takes closed overs without it. Both draw `ui/AnswerSheet`.
 - Preview (fast path, 2026-12-12): every valid set row has Preview, which opens
   `screens/Preview` without loading the set: the seven overs and the Super Ball in the
   game's words, with the XI. Admin socket messages `previewSet` and `editSet` (setup only)

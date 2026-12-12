@@ -19,6 +19,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import sirv from 'sirv';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { GameState } from '../shared/game/reducer';
+import type { PastDetail } from '../shared/past';
 import { adminView, gameView, type AdminView, type GameView } from '../shared/views';
 import { keyMatches } from './access';
 import type { Role, Session, SetPreview } from './session';
@@ -34,6 +35,8 @@ export type ServerMessage =
   | { type: 'pong' }
   /** A question set for admin's preview, sent only to the admin page that asked or edited. */
   | ({ type: 'setPreview' } & SetPreview)
+  /** A played Test, over by over, sent only to the admin page that asked. */
+  | { type: 'pastTest'; detail: PastDetail }
   /** To the show window: admin's Test sound. */
   | { type: 'testSound' }
   /** To admin: the show window just played a sound, for the light. */
@@ -48,6 +51,8 @@ export type ClientMessage =
   | { type: 'removeSet'; setId: string }
   /** A set's overs and Super Ball for admin's preview (admin, setup only); answered with `setPreview`. */
   | { type: 'previewSet'; setId: string }
+  /** A played Test, opened from Past Tests (admin); answered with `pastTest`. */
+  | { type: 'pastTest'; id: string }
   /** New question text and small print for one over, by theme, or `superBall` (admin, setup only; uploaded sets). */
   | { type: 'editSet'; setId: string; part: string; text: string; smallPrint: string }
   /** Any page may ping; the server answers `pong` at once. */
@@ -62,6 +67,10 @@ export type ClientMessage =
   | { type: 'setVolume'; volume: number }
   /** Which game window is the show window, by its number. */
   | { type: 'setShowWindow'; n: number }
+  /** Admin puts the Scrabble letters up on the game, or takes them down; never in the event log. */
+  | { type: 'setLetters'; on: boolean }
+  /** The answer sheet, the same way. */
+  | { type: 'setSheet'; on: boolean }
   /** Play a sound now, in the show window. */
   | { type: 'testSound' }
   /** The next Test, or this one discarded (T25): admin only, at the current seq, outside the event log. */
@@ -171,12 +180,12 @@ export function createHttp({
   /** A page's view. Only the show window gets the sound. */
   const viewFor = (role: Role, state: GameState, ws?: WebSocket): ServerMessage => {
     if (role === 'admin') {
-      const view = adminView(state, session.storeView(), session.heldLabel(), session.turnSince(), windows.sound(), session.soundOn(), session.undoable(), session.volume(), windows.list());
+      const view = adminView(state, session.storeView(), session.heldLabel(), session.turnSince(), windows.sound(), session.soundOn(), session.undoable(), session.volume(), windows.list(), session.lettersUp(), session.sheetUp());
       return { type: 'view', role, view, now: Date.now() };
     }
     const show = ws !== undefined && windows.show() === ws;
     if (ws) told.set(ws, show);
-    return { type: 'view', role, view: gameView(state, session.seriesRows(), show && session.soundOn(), session.volume()), now: Date.now() };
+    return { type: 'view', role, view: gameView(state, session.seriesRows(), show && session.soundOn(), session.volume(), session.lettersUp(), session.sheetUp()), now: Date.now() };
   };
 
   const reply = (res: ServerResponse, status: number, body: Record<string, unknown>) =>
@@ -313,6 +322,8 @@ export function createHttp({
               ? session.roster(message.edit, role)
               : message?.type === 'removeSet'
                 ? session.removeSet(message.setId, role)
+                : message?.type === 'pastTest'
+                  ? session.pastTest(message.id, role)
                 : message?.type === 'previewSet'
                   ? session.previewSet(message.setId, role)
                   : message?.type === 'editSet'
@@ -321,6 +332,10 @@ export function createHttp({
                       ? session.setSound(message.on, role)
                       : message?.type === 'setVolume'
                       ? session.setVolume(message.volume, role)
+                      : message?.type === 'setLetters'
+                      ? session.setLetters(message.on, role)
+                      : message?.type === 'setSheet'
+                      ? session.setSheet(message.on, role)
                       : message?.type === 'newTest'
                         ? session.newTest(message.seq, role)
                         : message?.type === 'undo'
@@ -329,6 +344,7 @@ export function createHttp({
                             : { ok: false as const, reason: 'only admin sends commands' }
                           : { ok: false as const, reason: 'bad message' };
         if (!outcome.ok) send(ws, { type: 'rejected', reason: outcome.reason });
+        else if ('past' in outcome && outcome.past) send(ws, { type: 'pastTest', detail: outcome.past as PastDetail });
         else if ('preview' in outcome && outcome.preview) send(ws, { type: 'setPreview', ...(outcome.preview as SetPreview) });
       });
       send(ws, viewFor(role, session.state, ws));

@@ -16,6 +16,7 @@
  */
 import type { ClientMessage, ServerMessage } from '../server/http';
 import type { SetPreview } from '../server/session';
+import type { PastDetail } from '../shared/past';
 import type { AdminView, GameView } from '../shared/views';
 
 export type Role = 'admin' | 'game';
@@ -30,6 +31,8 @@ export interface SocketHandlers<R extends Role> {
   onKeyRefused?: () => void;
   /** A question set for admin's preview, after a `previewSet` or an `editSet`. */
   onPreview?: (preview: SetPreview) => void;
+  /** A played Test, after a `pastTest`. */
+  onPastTest?: (detail: PastDetail) => void;
   /** The show window: admin pressed Test sound. */
   onTestSound?: () => void;
   /** Admin: the show window just played a sound. */
@@ -187,6 +190,7 @@ export function connect<R extends Role>(role: R, handlers: SocketHandlers<R>, op
       if (message.type === 'pong') return;
       if (message.type === 'testSound') return handlers.onTestSound?.();
       if (message.type === 'played') return handlers.onPlayed?.();
+      if (message.type === 'pastTest') return handlers.onPastTest?.(message.detail);
       if (message.type === 'rejected') {
         handlers.onRejected?.(message.reason);
         return;

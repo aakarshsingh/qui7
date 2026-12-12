@@ -18,6 +18,7 @@ import { HistorySchema, RosterSchema, describeIssues, type Entry, type History, 
 import { seriesTable, type SeriesRow } from '../shared/scoring';
 import { alreadyPlayed, type Played, type SetSummary, type StoreView } from '../shared/views';
 import { UNIT_NAME_MAX, VOLUME_DEFAULT } from '../shared/vocab';
+import type { PastTest } from '../shared/past';
 import { replaceFile } from './files';
 
 export type HistoryTest = History['tests'][number];
@@ -192,8 +193,8 @@ export class Store {
     return seriesTable(current ? [...tests, current] : tests);
   }
 
-  view(sets: SetSummary[]): StoreView {
-    return { roster: this.roster, sets, played: this.played(), seriesNames: this.seriesNames() };
+  view(sets: SetSummary[], past: PastTest[] = []): StoreView {
+    return { roster: this.roster, sets, played: this.played(), seriesNames: this.seriesNames(), past };
   }
 
   /** Admin's sound switch: on to begin with (T24). */

@@ -4,9 +4,13 @@
  * Values are starting points, settled in the Phase 5–7 checks.
  */
 
-/** Rows flip one at a time within a wave. */
-export const ROW_INTERVAL_MS = 650;
-/** A runs counter rolls one step at a time; this caps a whole roll. The Super Ball's reveal takes as long. */
+/** Rows turn one at a time: each this long after the one before (first-game feedback 5). */
+export const ROW_INTERVAL_MS = 1_200;
+/** A called row waits this much longer before it turns. */
+export const MARK_PAUSE_MS = 1_000;
+/** The last row of a step has turned and been read: what comes next may start. */
+export const ROW_SETTLE_MS = 650;
+/** A runs counter rolls one step at a time; this caps a whole roll. */
 export const ROLL_STEP_MS = 55;
 export const ROLL_MAX_MS = 1_200;
 /** Lamps warm up like bulbs. */
@@ -37,6 +41,10 @@ export const HANG_IN_MS = 420;
  * morph into the card, then the called rows light up by themselves (pivot 4).
  */
 export const CARD_BEAT_MS = 1_000;
+/** A team calls DRS: it takes the whole screen for this long (first-game feedback 6). */
+export const DRS_MOMENT_MS = 2_200;
+/** The last lock to the card: the beat, after the DRS moment if that call has one. */
+export const cardBeatMs = (drs: boolean): number => CARD_BEAT_MS + (drs ? DRS_MOMENT_MS : 0);
 export const CARD_MORPH_MS = 1_200;
 /** From the card's arrival until its last row has hung (the scorecard: 500 ms, then 12 rows 70 ms apart, each 700 ms). */
 export const CARD_SETTLE_MS = 2_100;
@@ -61,14 +69,20 @@ export const SORT_STEP_MS = 950;
 /** The beat and the sort, for this many boards moving. */
 export const sortMs = (moves: number): number => (moves > 0 ? SORT_BEAT_MS + (moves - 1) * SORT_STEP_MS + SORT_MOVE_MS : 0);
 
+/** This many rows turning one at a time, `marked` of them called. */
+export const rowsMs = (rows: number, marked = 0): number => (rows > 0 ? (rows - 1) * ROW_INTERVAL_MS + ROW_SETTLE_MS : 0) + marked * MARK_PAUSE_MS;
+
 /**
  * How long a reveal step takes on screen: its rows one at a time (the Wides
- * line counts as one), the pause and the tins when someone's runs change, and
- * the sort for the boards that move.
+ * line counts as one), a pause before each called one, the pause and the tins
+ * when someone's runs change, and the sort for the boards that move.
  */
-export function batchBusyMs(rows: number, { scores = true, moves = 0 }: { scores?: boolean; moves?: number } = {}): number {
-  return rows * ROW_INTERVAL_MS + (scores ? SCORE_MS : 0) + sortMs(moves);
+export function batchBusyMs(rows: number, { scores = true, moves = 0, marked = 0 }: { scores?: boolean; moves?: number; marked?: number } = {}): number {
+  return rowsMs(rows, marked) + (scores ? SCORE_MS : 0) + sortMs(moves);
 }
+
+/** The Super Ball's reveal: its lamps, all the rows, then the Wides if there are any. */
+export const superBallMs = (rows: number, marked: number, wides: boolean): number => LAMPS_MS + rowsMs(rows, marked) + (wides ? ROW_INTERVAL_MS : 0);
 
 /** Older logs only: a fixed wave's time (the server can still meet one in a log, never live). */
 export function waveBusyMs(wave: 1 | 2 | 3): number {

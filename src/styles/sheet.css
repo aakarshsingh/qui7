@@ -1,0 +1,31 @@
+/* The answer sheet (ui/AnswerSheet.tsx), on the game and in admin: the board's lettering, ruled lines, a chip for the
+   row hit: white in the top six, yellow for the Thala, orange in the tail, an outline for a Wide or Timed out. */
+@layer base {
+
+.sheet { width: 100%; border-collapse: collapse; table-layout: fixed; font: 400 15px/1.3 var(--board-font); letter-spacing: .02em; text-align: left; }
+.sheet th { padding: 8px 10px; font-weight: 400; font-size: .9em; text-transform: uppercase; color: var(--gold); vertical-align: bottom; overflow-wrap: anywhere; }
+.sheet td { padding: 10px; border-top: 1px solid var(--line); vertical-align: middle; overflow-wrap: break-word; }
+.sheet .sh-n { width: 64px; }
+.sheet .sh-n b { display: block; font-weight: 400; font-size: 1.5em; line-height: 1; color: var(--gold); }
+.sheet .sh-n small, .sheet .sh-x2 { display: block; font-size: .85em; color: var(--cream-dim); }
+.sheet .sh-x2 { color: var(--gold); }
+.sheet .sh-team, .sheet td[data-unit] { width: calc(52% / var(--teams)); }
+.sheet .sh-theme { display: block; font-size: .85em; text-transform: uppercase; color: var(--cream-dim); }
+.sheet .sh-text { display: block; font: 500 1.1em/1.3 var(--text-font); letter-spacing: 0; }
+.sheet .sh-small { display: block; font: italic .95em/1.35 var(--text-font); letter-spacing: 0; color: var(--cream-dim); }
+.sheet .sh-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.sheet .sh-line b { font-weight: 400; font-size: 1.2em; }
+.sheet .sh-chip { flex: none; min-width: 1.5em; box-sizing: border-box; padding: 1px 6px; text-align: center; color: var(--g-tin-ink); background: var(--g-tin); }
+.sheet .sh-chip.thala { color: var(--g-ink); background: var(--g-yellow); }
+.sheet .sh-chip.tail { color: var(--g-tail-ink); background: var(--g-tail-hit); }
+.sheet .sh-chip.off { color: inherit; background: none; box-shadow: inset 0 0 0 1px currentColor; }
+.sheet .minus { color: var(--tail-ink); }
+.sheet .sh-drs { font-size: .85em; color: var(--gold); }
+.sheet .sh-said { display: block; margin-top: 2px; font: 1em/1.25 var(--text-font); letter-spacing: 0; }
+.sheet tfoot td { border-top: 2px solid var(--gold); font-size: 1.2em; text-transform: uppercase; }
+.sheet tfoot .sh-total { font-size: 1.6em; line-height: 1; }
+.sheet details { margin-top: 4px; font-size: .95em; }
+.sheet summary { cursor: pointer; color: var(--gold); }
+.sheet ol { margin: 6px 0 0; padding-left: 2em; font: 1em/1.5 var(--text-font); letter-spacing: 0; }
+
+}

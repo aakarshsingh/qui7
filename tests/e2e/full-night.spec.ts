@@ -220,6 +220,8 @@ async function night(browser: Browser, teams: Team[], opts: { series: string | n
     ? await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
     : await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const admin = await adminContext.newPage();
+  // A lock held through the DRS moment can land while `step` is trying again: its form is gone, so never wait on it for long.
+  admin.setDefaultTimeout(5_000);
   await game.goto(`${base}/game/`);
   await admin.goto(opts.lan ? `${base}/admin/#key=${encodeURIComponent(key!)}` : `${base}/admin/`);
   await admin.getByRole('button', { name: 'Unlock' }).click();
