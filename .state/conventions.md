@@ -202,6 +202,10 @@
 - Deleting a set (fast path, 2026-12-12): admin's `removeSet` socket message, setup only, never the
   loaded set; `SetLibrary` deletes only from its `uploadDir` (sets listed `removable`) and moves the
   file to `data/backups/sets/`. Delete, then Confirm delete, on a `.set` row (not `.team`: tests count those).
+- Repeated families (2026-12-12): one family per Test stays the rule; `allowRepeats: true` in the set file is the
+  host's override, and it lives there because a set is checked again whenever it is read, edited or loaded.
+  `POST /api/sets` answers 409 `{ ok: false, repeat: true, problems }` when `onlyRepeats` holds; admin asks, then
+  sends the set again with the field. quiz-creator's Test picker sends the field itself: never rename it.
 - Preview (fast path, 2026-12-12): every valid set row has Preview, which opens
   `screens/Preview` without loading the set: the seven overs and the Super Ball in the
   game's words, with the XI. Admin socket messages `previewSet` and `editSet` (setup only)
