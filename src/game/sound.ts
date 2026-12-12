@@ -1,8 +1,12 @@
 /**
- * The game's sounds, made in the page with Web Audio, so there is no file to
- * load: a thin metal tin landing on its peg when totals change; the dry
- * clatter of flaps while a split-flap board settles; one soft wooden knock on
- * each scene change the room sees (16F1, T1). Admin switches them: the page
+ * The game's sounds. The board's own are made in the page with Web Audio: a
+ * thin metal tin landing on its peg when totals change; the dry clatter of
+ * flaps while a split-flap board settles; one soft wooden knock on each scene
+ * change the room sees (16F1, T1); a tap for a lock, a flip for a row nobody
+ * called, and the 77's last ticks. The crowd is seven CC0 recordings the host
+ * picked by ear (src/public/sounds/CREDITS.md), served by this server: the
+ * murmur under everything (`bed`), and one for each moment (`crowd`). A
+ * recording not loaded yet, or not at all, is simply silent. Admin switches them: the page
  * follows the game view's `sound`, after a reload too (T23, T24). Chrome lets
  * no audio out until a click or key in this window, so `wakeSound` runs on
  * each one; until then, and whenever the browser suspends the audio later,
@@ -27,6 +31,8 @@ let audio: AudioContext | null = null;
 /** Every sound goes through this, at admin's volume. */
 let master: GainNode | null = null;
 let volume: number = VOLUME_DEFAULT;
+/** The covers are up: nothing is heard until they come off. */
+let hushed = false;
 
 /** A sound was let out, for admin's light. */
 export const heard = signal(0);
@@ -37,13 +43,25 @@ export const LATE_MS = 400;
 /** Admin's volume, 0 to 100; VOLUME_DEFAULT is each sound as designed. */
 export function setVolume(to: number): void {
   volume = to;
-  if (master) master.gain.value = volume / VOLUME_DEFAULT;
+  level();
+}
+
+/** Under the covers everything goes quiet at once, the crowd too. */
+export function hush(on: boolean): void {
+  hushed = on;
+  level();
+}
+
+function level(): void {
+  if (master) master.gain.value = hushed || !soundOn.peek() ? 0 : volume / VOLUME_DEFAULT;
 }
 
 /** Turns the sound on or off, as admin wants it (T24). */
 export function wantSound(on: boolean): void {
   if (!on || soundOn.value) {
     soundOn.value = on;
+    level();
+    if (!on) murmur();
     return;
   }
   try {
@@ -52,12 +70,17 @@ export function wantSound(on: boolean): void {
       const ac = audio;
       master = ac.createGain();
       master.connect(ac.destination);
-      setVolume(volume);
-      ac.onstatechange = () => (running.value = ac.state === 'running');
+      ac.onstatechange = () => {
+        running.value = ac.state === 'running';
+        murmur();
+      };
+      void loadCrowd(ac);
     }
     running.value = audio.state === 'running';
     wake();
     soundOn.value = true;
+    level();
+    murmur();
   } catch {
     // No audio on this machine.
   }
@@ -84,6 +107,95 @@ const TONES = [
 /** Each sound's burst of noise, in seconds; the tests tell the sounds apart by it. */
 export const CLANK_S = 0.03;
 export const KNOCK_S = 0.06;
+export const LOCK_S = 0.045;
+export const FLIP_S = 0.02;
+export const TICK_S = 0.015;
+
+/** The crowd's recordings, and how loud each plays. */
+const CROWD = { murmur: 1, applause: 0.9, roar: 1.2, groan: 1, ooh: 1, gasp: 1.1, drum: 0.65 } as const;
+export type Crowd = Exclude<keyof typeof CROWD, 'murmur'>;
+const recordings: Partial<Record<keyof typeof CROWD, AudioBuffer>> = {};
+
+/** Fetches the recordings from this server, each on its own: one that fails leaves only itself silent. */
+async function loadCrowd(ac: AudioContext): Promise<void> {
+  await Promise.all(
+    (Object.keys(CROWD) as (keyof typeof CROWD)[]).map(async (name) => {
+      try {
+        const file = await fetch(`/sounds/${name}.ogg`);
+        if (file.ok) recordings[name] = await ac.decodeAudioData(await file.arrayBuffer());
+      } catch {
+        // Silent.
+      }
+    }),
+  );
+  murmur();
+}
+
+/** Plays a recording through its own gain, starting now. */
+function recording(ac: AudioContext, name: keyof typeof CROWD, loop = false): { source: AudioBufferSourceNode; gain: GainNode } {
+  const source = ac.createBufferSource();
+  source.buffer = recordings[name]!;
+  source.loop = loop;
+  const gain = output(ac, CROWD[name]);
+  source.connect(gain);
+  return { source, gain };
+}
+
+/** The crowd at a moment, now. Returns a stop: the drum roll ends as its row turns. */
+export function crowd(name: Crowd): () => void {
+  let source: AudioBufferSourceNode | null = null;
+  let stopped = false;
+  if (recordings[name]) {
+    play((ac) => {
+      if (stopped) return;
+      source = recording(ac, name).source;
+      source.start(ac.currentTime);
+    });
+  }
+  return () => {
+    if (stopped) return;
+    stopped = true;
+    try {
+      source?.stop();
+    } catch {
+      // Already over.
+    }
+  };
+}
+
+/** The murmur's level as wanted, and the loop playing it, if it can be heard. */
+let wanted = 0;
+let loop: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+/** The murmur glides from one level to the next over this, in seconds. */
+const GLIDE_S = 1.5;
+
+/** The crowd's murmur at this level, 0 to about 1; it glides there. */
+export function bed(to: number, seconds = GLIDE_S): void {
+  wanted = to;
+  murmur(seconds);
+}
+
+/** Starts, glides or stops the loop, whatever changed: the level, the switch, the browser or the file arriving. */
+function murmur(seconds = GLIDE_S): void {
+  const ac = audio;
+  if (!ac || !recordings.murmur || !soundOn.peek() || ac.state !== 'running') {
+    if (loop && !soundOn.peek()) {
+      loop.source.stop();
+      loop = null;
+    }
+    return;
+  }
+  if (!loop) {
+    if (wanted === 0) return;
+    loop = recording(ac, 'murmur', true);
+    loop.gain.gain.value = 0;
+    loop.source.start(ac.currentTime);
+  }
+  const { gain } = loop.gain;
+  gain.cancelScheduledValues(ac.currentTime);
+  gain.setValueAtTime(gain.value, ac.currentTime);
+  gain.linearRampToValueAtTime(wanted, ac.currentTime + seconds);
+}
 
 /** Plays a sound now, if the sound is on and the audio runs, or wakes in time. */
 function play(sound: (ac: AudioContext) => void): void {
@@ -91,7 +203,7 @@ function play(sound: (ac: AudioContext) => void): void {
   if (!soundOn.peek() || !ac) return;
   const letOut = () => {
     sound(ac);
-    if (volume > 0) heard.value = heard.peek() + 1;
+    if (volume > 0 && !hushed) heard.value = heard.peek() + 1;
   };
   if (ac.state === 'running') return letOut();
   // Suspended by the browser since: wake it first, so the sound isn't lost (T10).
@@ -239,6 +351,29 @@ function strike(ac: AudioContext): void {
   // The strike itself: a soft, muffled tap.
   burst(ac, KNOCK_S, fading, 'bandpass', 1100, out);
 }
+
+/** A short dry sound: a burst of noise this long, with a tone in it. */
+function short(ac: AudioContext, seconds: number, loud: number, hz: number, length: number, type: OscillatorType = 'triangle'): void {
+  const t = ac.currentTime;
+  const out = output(ac, loud);
+  const tone = ac.createOscillator();
+  const fade = ac.createGain();
+  tone.type = type;
+  tone.frequency.value = hz;
+  fade.gain.setValueAtTime(0.6, t);
+  fade.gain.exponentialRampToValueAtTime(0.0005, t + length);
+  tone.connect(fade).connect(out);
+  tone.start(t);
+  tone.stop(t + length);
+  burst(ac, seconds, fading, 'bandpass', hz * 1.6, out);
+}
+
+/** An answer locked in: a tap on the board, quieter than the knock. */
+export const tap = (): void => play((ac) => short(ac, LOCK_S, 0.22, 300, 0.07, 'sine'));
+/** A row nobody called turns: one flap. */
+export const flip = (): void => play((ac) => short(ac, FLIP_S, 0.14, 1_900, 0.03));
+/** One of the 77's last seconds; the very last is higher. */
+export const tick = (last: boolean): void => play((ac) => short(ac, TICK_S, 0.42, last ? 2_300 : 1_700, 0.06));
 
 /** Admin's Test sound: a knock, then two clanks, so it can't be taken for the show. */
 export function testSound(): void {

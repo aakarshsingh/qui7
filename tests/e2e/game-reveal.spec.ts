@@ -16,7 +16,7 @@ import { SetLibrary } from '../../src/server/sets';
 import type { Command } from '../../src/shared/game/commands';
 import { currentOver, tallies, type GameState } from '../../src/shared/game/reducer';
 import { nextAction, RULE_SLIDES } from '../../src/shared/game/scenes';
-import { CLANK_S, KNOCK_S } from '../../src/game/sound';
+import { CLANK_S, FLIP_S, KNOCK_S, LOCK_S, TICK_S } from '../../src/game/sound';
 import { PP_HOLD_MS } from '../../src/game/scenes/Powerplay';
 import { batchBusyMs, CARD_BEAT_MS, CARD_BUSY_MS, DRS_MOMENT_MS, FLAP_SETTLE_MS, FLIP_MS, MARK_PAUSE_MS, ROW_INTERVAL_MS, SCORE_MS, SCORE_PAUSE_MS, SORT_STEP_MS, superBallMs } from '../../src/shared/motion';
 import { standings } from '../../src/shared/scoring';
@@ -248,23 +248,37 @@ test('the reveal: the card lights up by itself, batches to each call, runs, the 
 });
 
 /** Each sound's burst, by which the stand-in tells them apart. */
-const LENGTHS = { clank: CLANK_S, knock: KNOCK_S };
+const LENGTHS = { clank: CLANK_S, knock: KNOCK_S, tap: LOCK_S, flip: FLIP_S, tick: TICK_S };
 
 /**
  * Stands in for the browser's audio: counts every sound by kind (16F1), and
  * the clanks again with their times after the page opened; and any sound cut short.
+ * The small sounds (a tap, a flip, a tick) and the crowd's recordings, by file, go in `extras`, in order.
  */
-const fakeAudio = (lengths: { clank: number; knock: number }) => {
-  const w = window as unknown as { clanks: number[]; sounds: string[]; stopped: string[]; AudioContext: unknown; audioAllowed?: boolean };
+const fakeAudio = (lengths: typeof LENGTHS) => {
+  const w = window as unknown as { clanks: number[]; sounds: string[]; stopped: string[]; extras: string[]; AudioContext: unknown; audioAllowed?: boolean };
   w.clanks = [];
+  w.extras = [];
+  // Each recording is known by where it came from.
+  const files = new WeakMap<ArrayBuffer, string>();
+  const real = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const res = await real(input, init);
+    const name = /\/sounds\/(\w+)\.ogg$/.exec(String(input))?.[1];
+    if (!name) return res;
+    const bytes = await res.arrayBuffer();
+    files.set(bytes, name);
+    return { ok: res.ok, arrayBuffer: async () => bytes } as Response;
+  };
   w.sounds = [];
   w.stopped = [];
-  const node = () => ({ connect: (n: unknown) => n, start: () => {}, stop: () => {}, gain: { value: 0, setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {}, linearRampToValueAtTime: () => {} }, frequency: { value: 0, setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} }, Q: { value: 0 }, type: '', buffer: null });
+  const node = () => ({ connect: (n: unknown) => n, start: () => {}, stop: () => {}, gain: { value: 0, setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {}, linearRampToValueAtTime: () => {}, cancelScheduledValues: () => {} }, frequency: { value: 0, setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} }, Q: { value: 0 }, type: '', buffer: null });
   // A real click or key, not Playwright's own evaluations, which count as a gesture in Chrome's eyes.
   let pressed = false;
   for (const type of ['pointerdown', 'keydown']) addEventListener(type, (e) => (pressed ||= e.isTrusted), true);
   const allowed = () => pressed || w.audioAllowed === true;
-  const kindOf = (seconds: number) => (Math.abs(seconds - lengths.clank) < 1e-3 ? 'clank' : Math.abs(seconds - lengths.knock) < 1e-3 ? 'knock' : 'clatter');
+  const kindOf = (b: { duration: number; file?: string }) => b.file ?? Object.entries(lengths).find(([, s]) => Math.abs(b.duration - s) < 1e-3)?.[0] ?? 'clatter';
+  const BOARD = ['clank', 'knock', 'clatter'];
   w.AudioContext = class {
     currentTime = 0;
     sampleRate = 8_000;
@@ -285,19 +299,21 @@ const fakeAudio = (lengths: { clank: number; knock: number }) => {
     createGain = node;
     createOscillator = node;
     createBiquadFilter = node;
+    decodeAudioData = async (bytes: ArrayBuffer) => ({ duration: 1, file: files.get(bytes) });
     createBuffer = (_channels: number, length: number, rate: number) => ({ duration: length / rate, getChannelData: () => new Float32Array(8) });
     // Each sound has one burst of noise; it is heard only while the audio runs.
     createBufferSource = () => {
-      const source: Omit<ReturnType<typeof node>, 'buffer'> & { buffer: { duration: number } | null } = { ...node(), buffer: null };
+      const source: Omit<ReturnType<typeof node>, 'buffer'> & { buffer: { duration: number; file?: string } | null } = { ...node(), buffer: null };
       source.start = () => {
         if (this.state !== 'running' || !source.buffer) return;
-        const kind = kindOf(source.buffer.duration);
+        const kind = kindOf(source.buffer);
+        if (!BOARD.includes(kind)) return void w.extras.push(kind);
         w.sounds.push(kind);
         if (kind === 'clank') w.clanks.push(performance.now());
       };
       // A sound cut short before its end (16F1: the clatter under the covers).
       source.stop = () => {
-        if (source.buffer) w.stopped.push(kindOf(source.buffer.duration));
+        if (source.buffer && BOARD.includes(kindOf(source.buffer))) w.stopped.push(kindOf(source.buffer));
       };
       return source;
     };
@@ -801,8 +817,14 @@ test('a sound the browser held back is dropped, never played late on top of the 
         return this.free ? super.resume() : new Promise<void>((ok) => this.waiting.push(() => super.resume().then(ok)));
       }
       override createBufferSource() {
-        w.started += 1;
-        return super.createBufferSource();
+        const source = super.createBufferSource();
+        const start = source.start.bind(source);
+        // The murmur is a loop, and starts with the click: only the sounds of a moment can be late.
+        source.start = (...at) => {
+          if (!source.loop) w.started += 1;
+          start(...at);
+        };
+        return source;
       }
     };
   });
@@ -853,6 +875,8 @@ test('a clank in every over that scores, the Powerplay or not; a suspended audio
 
 /** Every sound the page has made, by kind, in order (16F1). */
 const sounds = (page: Page) => page.evaluate(() => (window as unknown as { sounds: string[] }).sounds);
+/** The small sounds and the crowd's recordings, in order (first-game feedback 2). */
+const extras = (page: Page) => page.evaluate(() => (window as unknown as { extras: string[] }).extras);
 /** Every sound but the clanks: the knocks, and a clatter if a board set. */
 const notClanks = async (page: Page) => (await sounds(page)).filter((s) => s !== 'clank');
 /** The order of play's flap board: every row started and every cell settled. */
@@ -914,7 +938,7 @@ test('the flap board clatters once as it settles and the order of play knocks; s
   });
 });
 
-test('the 77 is silent to its end; the card and Tea knock, a review and an undo do not, and the order of play after the Powerplay does (16F1)', async ({ page }) => {
+test('the 77 has no knock to its end, only its last ticks; the card and Tea knock, a review and an undo do not, and the order of play after the Powerplay does (16F1)', async ({ page }) => {
   test.setTimeout(90_000);
   // Overs 1 to 3 played, over 4's 77 started 70 s ago: its last seconds run here, in real time.
   const data = mkdtempSync(join(tmpdir(), 'qui7-data-'));
@@ -942,10 +966,15 @@ test('the 77 is silent to its end; the card and Tea knock, a review and an undo 
   await expect(page.locator('[data-stage="question"]')).toBeVisible();
   await wakeAudio(page);
 
-  await test.step('the 77 runs out in silence', async () => {
+  await test.step('the 77 runs out with a tick a second for its last 7, over the murmur', async () => {
     await expect(page.locator('[data-stage="answers"]')).toBeVisible({ timeout: 12_000 });
     await page.waitForTimeout(500);
     expect(await sounds(page)).toEqual([]);
+    const ticks = (await extras(page)).filter((s) => s === 'tick').length;
+    // The page opened about 7 s from the end: the second it opened in has no tick.
+    expect(ticks).toBeGreaterThanOrEqual(5);
+    expect(ticks).toBeLessThanOrEqual(7);
+    expect(await extras(page)).toContain('murmur');
   });
 
   await test.step('the card arrives with one knock', async () => {
@@ -1141,4 +1170,39 @@ test('who still has DRS is said at Tea and before over 7 (first-game feedback 6)
   });
   await page.goto(`${later.server.url}/game/`);
   await expect(page.locator('.last-drs')).toContainText('Last chance for DRS');
+});
+
+test('the crowd: a tap a lock, a gasp for DRS, a drum roll before a called row, then a roar, applause or a groan; oohs for the Wides; the murmur once, under it all (first-game feedback 2)', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { server, send, state } = await serve((send) => {
+    setUp(send);
+    send({ type: 'openOver' });
+    send({ type: 'timeoutEnd' });
+  });
+  await page.addInitScript(fakeAudio, LENGTHS);
+  await page.goto(`${server.url}/game/`);
+  await expect(page.locator('[data-stage="answers"]')).toBeVisible();
+  await wakeAudio(page);
+  await expect.poll(() => extras(page)).toEqual(['murmur']);
+  const since = async (n: number) => (await extras(page)).slice(n);
+
+  const [a, b, c, d] = currentOver(state())!.order as [string, string, string, string];
+  await pressWhenStill(server, page, { type: 'lockAnswer', unit: a, text: 'Two', rank: 2, drs: false });
+  await page.waitForTimeout(300);
+  await pressWhenStill(server, page, { type: 'lockAnswer', unit: b, text: 'Eight', rank: 8, drs: true });
+  await pressWhenStill(server, page, { type: 'lockAnswer', unit: c, text: 'Seven', rank: 7, drs: false });
+  await page.waitForTimeout(300);
+  await pressWhenStill(server, page, { type: 'lockAnswer', unit: d, text: 'Off it', rank: null, drs: false });
+  await page.waitForTimeout(300);
+  expect(await since(1)).toEqual(['tap', 'gasp', 'tap', 'tap']);
+
+  await pressWhenStill(server, page, { type: 'revealBatch' }); // 1 to 2
+  await pressWhenStill(server, page, { type: 'revealBatch' }); // 3 to 7
+  await pressWhenStill(server, page, { type: 'revealBatch' }); // 8, saved by DRS
+  while (server.session.busy()) await page.waitForTimeout(100);
+  expect(await since(5)).toEqual(['flip', 'drum', 'applause', 'flip', 'flip', 'flip', 'flip', 'drum', 'roar', 'drum', 'applause']);
+  await pressWhenStill(server, page, { type: 'revealBatch' }); // 9 to 11
+  await pressWhenStill(server, page, { type: 'showWides' });
+  await page.waitForTimeout(300);
+  expect(await since(16)).toEqual(['flip', 'flip', 'flip', 'ooh']);
 });

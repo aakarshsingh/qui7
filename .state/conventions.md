@@ -190,6 +190,9 @@
   A sound as long as an animation returns a stop: cut it on unmount and under covers. The
   Only the show window gets `sound` (`src/server/windows.ts`: the first page id to connect, kept in the store;
   admin can choose another), so game views differ per socket. `played` and `testSound` messages sit outside the log.
+  The murmur's level follows the view (`src/game/soundscape.ts`, `BED`), and the 77's last ticks follow the server's
+  clock; moments play where they are drawn. The crowd is CC0 files in `src/public/sounds/`, never hotlinked: add a source
+  to `CREDITS.md` with any new one. The e2e fake keeps them, taps, flips and ticks in `extras`, apart from `sounds`.
   A sound that can't start within `LATE_MS` is dropped; sounds never depend on reduced motion. The
   e2e fake audio runs only after a trusted click or key (Playwright's evaluate counts as a
   gesture) and tells sounds apart by burst length (`CLANK_S`, `KNOCK_S`).

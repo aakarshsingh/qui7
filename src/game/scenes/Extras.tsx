@@ -8,6 +8,7 @@ import { DRS_MOMENT_MS } from '../../shared/motion';
 import type { CallView } from '../../shared/views';
 import { COMMON_LETTERS, RARE_LETTERS } from '../../shared/vocab';
 import { Fit } from '../../ui/Scorecard';
+import { crowd } from '../sound';
 
 /** The team whose DRS call was just locked in view, for DRS_MOMENT_MS; a Fix makes no moment. */
 export function useDrsMoment(calls: Record<string, CallView>, live: boolean): string | null {
@@ -16,7 +17,10 @@ export function useDrsMoment(calls: Record<string, CallView>, live: boolean): st
   useEffect(() => {
     const fresh = Object.keys(calls).find((u) => !known.current.has(u) && calls[u]!.drs);
     known.current = new Set(Object.keys(calls));
-    if (live && fresh) setUnit(fresh);
+    if (live && fresh) {
+      setUnit(fresh);
+      crowd('gasp');
+    }
   }, [calls, live]);
   useEffect(() => {
     if (!unit) return;

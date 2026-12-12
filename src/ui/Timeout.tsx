@@ -2,8 +2,8 @@
  * The 77-second strategic timeout as a line under the question: the stripe,
  * eaten from the right as it runs, two small tins at its end with the seconds,
  * and a play mark before it until the first Play. Down to 8 the figure changes
- * in place; for the last 7 the tins are yellow, and swap and swing. Silent
- * throughout. Bad light (paused after it has run) dims the line and says so,
+ * in place; for the last 7 the tins are yellow, and swap and swing. Its
+ * sound, a murmur that rises with a tick for each of the last 7, is the game page's (src/game/soundscape.ts). Bad light (paused after it has run) dims the line and says so,
  * with the bad-light mark; Play lights it back up. The server
  * holds the truth (remaining and running-since); this only draws it, ticking
  * locally between views on the server's clock (`serverNow()`), so a page on

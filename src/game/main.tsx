@@ -16,12 +16,13 @@
 import '../styles/tokens.css';
 import '../styles/game.css';
 import '../styles/motion.css';
-import { batch, effect, signal } from '@preact/signals';
+import { batch, computed, effect, signal } from '@preact/signals';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { connect } from '../client/socket';
 import { cardBeatMs, superBallMs } from '../shared/motion';
 import type { GameView } from '../shared/views';
+import { startSoundscape } from './soundscape';
 import { Final, SuperBall } from './scenes/Final';
 import { OrderOfPlay } from './scenes/OrderOfPlay';
 import { lastDrs, Over } from './scenes/Over';
@@ -31,7 +32,7 @@ import { RainStopsPlay, type CoverKind } from './scenes/RainStopsPlay';
 import { Review } from './scenes/Review';
 import { SetOrder, Wordmark } from './scenes/SetOrder';
 import { Sheet } from './scenes/Sheet';
-import { heard, knock, setVolume, soundState, testSound, wakeSound, wantSound } from './sound';
+import { crowd, heard, hush, knock, setVolume, soundState, testSound, wakeSound, wantSound } from './sound';
 
 const STAGE_W = 1280;
 const STAGE_H = 720;
@@ -106,8 +107,9 @@ function onView(v: GameView, isLive: boolean) {
  * The knock (16F1): once on each scene change the room sees. The order of
  * play, Tea and the result knock as they are drawn, after a hold if there is
  * one; the card knocks as it arrives, a beat after the last lock. Never on a
- * first view, an undo, an over's review or under the covers; the question and
- * the 77 stay silent.
+ * first view, an undo, an over's review or under the covers. The result also
+ * has the crowd: a roar for a win, applause for a Tied Test. The murmur, and the
+ * 77's last ticks, are soundscape.ts's.
  */
 const KNOCKS: ReadonlySet<string> = new Set(['board', 'tea', 'final']);
 /** The scene last drawn, with Close of play as the result still. */
@@ -133,10 +135,17 @@ effect(() => {
     const cameToCard = v.overStage === 'card' && (drawnStage === `${n}:answers` || drawnStage === `${n}:question`);
     if (seen && cameToCard) cardTimer = setTimeout(knockIfSeen, cardBeatMs(lastDrs(v.over!)));
   }
-  if (seen && drawnScene !== null && scene !== drawnScene && KNOCKS.has(scene)) knockIfSeen();
+  if (seen && drawnScene !== null && scene !== drawnScene && KNOCKS.has(scene)) {
+    knockIfSeen();
+    if (scene === 'final' && !covered() && v.result && v.result.kind !== 'superBall') crowd(v.result.kind === 'win' ? 'roar' : 'applause');
+  }
   drawnScene = scene;
   drawnStage = stage;
 });
+
+const underCovers = computed(() => noServer.value || undoCover.value || !!view.value?.covers);
+effect(() => hush(underCovers.value));
+startSoundscape(view, underCovers);
 
 const link = connect('game', {
   onView: (v, isLive) => {

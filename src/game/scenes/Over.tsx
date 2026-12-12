@@ -25,7 +25,7 @@ import { BallIcon } from '../../ui/icons';
 import { useMorph } from '../../ui/morph';
 import { Scorecard, useFit } from '../../ui/Scorecard';
 import { Timeout } from '../../ui/Timeout';
-import { clank } from '../sound';
+import { clank, crowd, flip, tap } from '../sound';
 import { DrsMoment, Letters, useDrsMoment } from './Extras';
 
 /** Time's up: the flash over the screen, and when the scatter starts under it. */
@@ -110,6 +110,16 @@ export function flipTimes(from: number, to: number, marked: ReadonlySet<number>)
   });
 }
 
+/** The drum roll before a called row, never longer than this. */
+const DRUM_MS = 2_000;
+
+/** The crowd as a row turns: a roar for the Thala, applause for runs or a DRS save, a groan in the tail, one flap if nobody called it. */
+function turnSound(row: RowView | undefined): void {
+  if (!row?.hits?.length) return flip();
+  if (row.rank === THALA_RANK) crowd('roar');
+  else crowd(row.hits.some((h) => h.runs >= 0) ? 'applause' : 'groan');
+}
+
 /** Whether the over's last team called DRS on it: the card waits for that moment too. */
 export const lastDrs = (over: { order: readonly string[]; calls: Record<string, { drs: boolean }> }): boolean => over.calls[over.order.at(-1)!]?.drs === true;
 
@@ -131,14 +141,26 @@ export function useFlipped(revealed: number, live: boolean, rows: readonly RowVi
       setFlipped(revealed);
       return;
     }
-    const timers = flipTimes(at.current, revealed, new Set(rows.filter((r) => r.lit).map((r) => r.rank))).map(([rank, ms]) =>
-      setTimeout(() => {
+    const drums: (() => void)[] = [];
+    const turns = flipTimes(at.current, revealed, new Set(rows.filter((r) => r.lit).map((r) => r.rank)));
+    const timers = turns.flatMap(([rank, ms], i) => {
+      const row = rows.find((r) => r.rank === rank);
+      const turn = setTimeout(() => {
+        drums.forEach((stop) => stop());
+        turnSound(row);
         turned.current.add(rank);
         at.current = rank;
         setFlipped(rank);
-      }, waitMs + ms),
-    );
-    return () => timers.forEach(clearTimeout);
+      }, waitMs + ms);
+      if (!row?.lit) return [turn];
+      // From a moment after the row before it, until it turns.
+      const from = Math.max(i === 0 ? 0 : turns[i - 1]![1] + 200, ms - DRUM_MS);
+      return [setTimeout(() => drums.push(crowd('drum')), waitMs + from), turn];
+    });
+    return () => {
+      timers.forEach(clearTimeout);
+      drums.forEach((stop) => stop());
+    };
   }, [revealed, live]);
 
   return { flipped, turned: turned.current };
@@ -290,6 +312,16 @@ export function Over({ view, live, review = false }: { view: GameView; live: boo
   const moment = useDrsMoment(over.calls, live);
   const lampsLive = useCameOnLive(over.lit, live);
   const widesLive = useCameOnLive(over.widesShown, live);
+  useEffect(() => {
+    if (widesLive) crowd('ooh');
+  }, [widesLive]);
+  // A tap for each answer locked in view; a DRS call has its gasp instead.
+  const locked = useRef(Object.keys(over.calls).length);
+  useEffect(() => {
+    const calls = Object.values(over.calls);
+    if (live && calls.length > locked.current && !calls.at(-1)!.drs) tap();
+    locked.current = calls.length;
+  }, [over.calls, live]);
   const root = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLDivElement>(null);
   // A long question is set smaller, so it stays clear of the source or the board. Before the morph measures.

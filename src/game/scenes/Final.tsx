@@ -16,6 +16,7 @@ import { Jerseys } from '../../ui/icons';
 import { Fit, Scorecard, useFit } from '../../ui/Scorecard';
 import { Tins } from '../../ui/Tins';
 import { XI } from '../../shared/vocab';
+import { crowd } from '../sound';
 import { useFlipped } from './Over';
 import { Header } from './SetOrder';
 
@@ -108,7 +109,10 @@ export function SuperBall({ view, live }: { view: GameView; live: boolean }) {
     if (!sb.revealed) return setWidesShown(false);
     if (flipped < XI) return;
     if (!live) return setWidesShown(true);
-    const t = setTimeout(() => setWidesShown(true), ROW_INTERVAL_MS);
+    const t = setTimeout(() => {
+      setWidesShown(true);
+      if (sb.wides.length > 0) crowd('ooh');
+    }, ROW_INTERVAL_MS);
     return () => clearTimeout(t);
   }, [sb.revealed, flipped, live]);
   /** A team's runs go up with its row; a Wide's, and a Timed out's, at the end. */
