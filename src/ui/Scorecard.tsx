@@ -181,7 +181,8 @@ export function Scorecard({
                 <Called answer={row.answer ?? ''} callers={(row.hits ?? []).map((h) => h.unit)} figure={row.figure ?? ''} unit={row.unit ?? ''} />
               </Plate>
             ) : row.lit ? (
-              <Lamp key="lamp" state="on" animate={lampsLive} delayMs={lampDelay(row.rank)} />
+              // About to turn: it flickers through its pause.
+              <Lamp key="lamp" state="on" animate={lampsLive} delayMs={lampDelay(row.rank)} about={row.revealed && row.rank === flipped + 1} />
             ) : (
               <Plate key="empty" tone="back" />
             )}

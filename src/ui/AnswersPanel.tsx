@@ -26,6 +26,13 @@ const ARRIVE_MS = 300;
 /** What a team said stays on one line down to this size, then wraps. */
 const SAID_LINE_PX = 17;
 
+/** DRS still in hand: outlined and quiet. The call itself is a filled white board (`.drs`). */
+export const DrsBadge = () => (
+  <span class="drs-hand" title="DRS still in hand">
+    DRS
+  </span>
+);
+
 export interface Chip {
   key: string;
   runs: number;
@@ -53,11 +60,13 @@ export interface AnswersPanelProps {
   totals?: boolean;
   /** The heading over the runs column on a card: "This over", or "Super Ball" (T18). */
   overLabel?: string;
+  /** The teams with their DRS still in hand: a badge beside the name until it is called (first-game feedback 6). */
+  drsInHand?: readonly string[];
   hang?: boolean;
   live?: boolean;
 }
 
-export function AnswersPanel({ order, calls, unitIn, runs, swap = false, moving = null, thalas = {}, chips = {}, card = false, totals = true, overLabel = 'This over', hang = false, live = false }: AnswersPanelProps) {
+export function AnswersPanel({ order, calls, unitIn, runs, swap = false, moving = null, thalas = {}, chips = {}, card = false, totals = true, overLabel = 'This over', drsInHand = [], hang = false, live = false }: AnswersPanelProps) {
   const root = useRef<HTMLDivElement>(null);
   // With reduced motion the rows simply change places.
   useMorph(root, order.join(' '), live && !prefersReducedMotion(), SORT_MOVE_MS);
@@ -105,7 +114,10 @@ export function AnswersPanel({ order, calls, unitIn, runs, swap = false, moving 
             style={unit === moving ? { ...style, position: 'relative', zIndex: 2 } : style}
           >
             <span class="unit-board">
-              <Fit class="unit-name">{unit}</Fit>
+              <span class="unit-top">
+                <Fit class="unit-name">{unit}</Fit>
+                {drsInHand.includes(unit) ? <DrsBadge /> : null}
+              </span>
               <span class="unit-line">
                 {unit === unitIn ? <BatIcon class="bat" title="In" /> : null}
                 <Fit class="unit-said" linePx={SAID_LINE_PX}>{call ? (call.timedOut ? 'Timed out' : call.text) : ''}</Fit>

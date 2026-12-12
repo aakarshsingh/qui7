@@ -266,9 +266,9 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
       </ul>
       <div class="entry-foot">
         {drsAllowed === true ? (
-          <label class="switch" title="Any negative on this answer becomes 0">
+          <label class={`switch drs-call ${drs ? 'on' : ''}`} title="Any negative on this answer becomes 0">
             <input type="checkbox" checked={drs} onChange={(e) => setDrs(e.currentTarget.checked)} />
-            DRS
+            {drs ? 'DRS called' : `Ask ${unit}: DRS?`}
           </label>
         ) : drsAllowed === false ? (
           <span class="drs-used" title={`${unit} have used their DRS`}>

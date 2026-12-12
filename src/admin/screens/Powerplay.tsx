@@ -9,7 +9,8 @@ import { OVERS, TEA_AFTER } from '../../shared/vocab';
 import { JerseyIcon, LockIcon } from '../../ui/icons';
 import { signed } from '../AnswerKey';
 import type { Press } from '../ControlBar';
-import { ReviewRow } from './Review';
+import { DrsReminder } from '../DrsReminder';
+import { ReviewRow, type SheetSwitch } from './Review';
 
 /** "A", "A and B", "A, B and C". */
 const listOf = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
@@ -22,7 +23,7 @@ function leaders(pp: NonNullable<AdminView['powerplay']>): string {
   return `${pp.leader} won the toss, level with ${others} on runs and Thalas.`;
 }
 
-export function PowerplayScreen({ view, press }: { view: AdminView; press: Press }) {
+export function PowerplayScreen({ view, press, sheet }: { view: AdminView; press: Press; sheet: SheetSwitch }) {
   const pp = view.powerplay!;
   const themes = view.order!.overs;
   const can = (c: AdminView['allowed'][number]) => view.allowed.includes(c);
@@ -39,6 +40,7 @@ export function PowerplayScreen({ view, press }: { view: AdminView; press: Press
             </button>
           ) : null}
         </div>
+        <DrsReminder view={view} />
         <div class="group">
           <h3>The pick</h3>
           <span class="sub">
@@ -75,7 +77,7 @@ export function PowerplayScreen({ view, press }: { view: AdminView; press: Press
             {pp.pick ? `All three themes turn over on the game; over ${pp.pick} is ×2 for every team.` : 'Pick first, then confirm.'}
           </span>
         </div>
-        <ReviewRow view={view} press={press} />
+        <ReviewRow view={view} press={press} sheet={sheet} />
       </section>
       <section class="panel" aria-label="Runs at Tea">
         <h3>Runs at Tea</h3>

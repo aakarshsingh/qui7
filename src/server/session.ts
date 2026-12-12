@@ -6,7 +6,7 @@
  * engine stays pure.
  *
  * With a store, it also takes roster edits (outside the event log, so Undo
- * never touches them), writes the Test to history at close of play (and takes
+ * never touches them; a team already picked follows its edit while setting up), writes the Test to history at close of play (and takes
  * it back if close of play is undone), and works out the series table.
  *
  * `newTest` moves this Test's log into `data/backups/` and opens the next one,
@@ -15,14 +15,17 @@
 import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { decide, type Command, type Env } from '../shared/game/commands';
-import type { GameEvent } from '../shared/game/events';
+import type { GameEvent, UnitInfo } from '../shared/game/events';
 import { boardMoves, everyScoreIn, sortBoard } from '../shared/board';
-import { currentOver, hasWides, reduce, replay, tallies, type GameState } from '../shared/game/reducer';
+import { currentOver, hasWides, reduce, replay, tallies, type GameState, type LockedCall } from '../shared/game/reducer';
 import { nextAction, stageOf, undoLabel, unitIn } from '../shared/game/scenes';
-import { batchBusyMs, CARD_BUSY_MS, FLIP_MS, LAMP_WARM_MS, ROLL_MAX_MS, tossMs, waveBusyMs } from '../shared/motion';
+import { batchBusyMs, CARD_BUSY_MS, DRS_MOMENT_MS, FLIP_MS, LAMP_WARM_MS, superBallMs, tossMs, waveBusyMs } from '../shared/motion';
 import type { QuestionSet } from '../shared/schema';
 import type { SeriesRow } from '../shared/scoring';
 import type { StoreView } from '../shared/views';
+import { VOLUME_DEFAULT, XI } from '../shared/vocab';
+import type { PastDetail, PastTest } from '../shared/past';
+import { Archive } from './archive';
 import { TimeoutClock } from './clock';
 import { EventLog } from './log';
 import type { SetLibrary } from './sets';
@@ -39,6 +42,8 @@ export interface SetPreview {
   editable: boolean;
 }
 export type PreviewOutcome = { ok: true; preview: SetPreview } | { ok: false; reason: string };
+
+export type PastOutcome = { ok: true; past: PastDetail } | { ok: false; reason: string };
 
 export interface SessionOptions {
   logPath: string;
@@ -76,7 +81,7 @@ function allIn(state: GameState): boolean {
 }
 
 /** A reveal step's time on screen: its rows, then the totals if anyone's runs change, then the sort if that was the last score. */
-function revealMs(before: GameState, after: GameState, rows: number, { quiet = false } = {}): number {
+function revealMs(before: GameState, after: GameState, rows: number, { quiet = false, marked = 0 } = {}): number {
   const was = new Map(tallies(before, { shownOnly: true }).map((t) => [t.name, t.runs]));
   const now = tallies(after, { shownOnly: true });
   const over = currentOver(after)!;
@@ -84,10 +89,15 @@ function revealMs(before: GameState, after: GameState, rows: number, { quiet = f
   const thalas = Object.fromEntries(now.map((t) => [t.name, t.thalas]));
   const done = allIn(after) && !allIn(before);
   return batchBusyMs(rows, {
+    marked,
     scores: !quiet && now.some((t) => t.runs !== was.get(t.name)),
     moves: done ? boardMoves(over.order, sortBoard(over.order, runs, thalas)).length : 0,
   });
 }
+
+/** How many of these calls are on rows `from` to `to`. */
+const markedIn = (calls: Record<string, LockedCall>, from: number, to: number) =>
+  Object.values(calls).filter((c) => c.result.kind === 'rank' && c.result.rank >= from && c.result.rank <= to).length;
 
 /** How long the room is watching something move after this event; presses wait it out. */
 export function busyMs(before: GameState, after: GameState, event: GameEvent): number {
@@ -95,7 +105,7 @@ export function busyMs(before: GameState, after: GameState, event: GameEvent): n
     case 'litUp':
       return LAMP_WARM_MS;
     case 'rowsRevealed':
-      return revealMs(before, after, event.to - event.from + 1);
+      return revealMs(before, after, event.to - event.from + 1, { marked: markedIn(currentOver(after)!.calls, event.from, event.to) });
     case 'waveRevealed':
       return waveBusyMs(event.wave);
     case 'widesShown':
@@ -103,8 +113,10 @@ export function busyMs(before: GameState, after: GameState, event: GameEvent): n
     case 'lockFixed':
       // Totals are put right quietly; but with the last Wide fixed away, every score is in and the board sorts.
       return revealMs(before, after, 0, { quiet: true });
-    case 'superBallRevealed':
-      return ROLL_MAX_MS;
+    case 'superBallRevealed': {
+      const { calls } = after.superBall!;
+      return superBallMs(XI, markedIn(calls, 1, XI), Object.values(calls).some((c) => c.result.kind === 'wide'));
+    }
     case 'powerplayConfirmed':
       return FLIP_MS;
     case 'tossed':
@@ -112,8 +124,11 @@ export function busyMs(before: GameState, after: GameState, event: GameEvent): n
       return tossMs(after.units.length);
     case 'answerLocked':
     case 'timedOut':
-      // The last lock of an over: the beat, the card morphs in, and its lamps light.
-      return stageOf(before) === 'answers' && stageOf(after) === 'card' ? CARD_BUSY_MS : 0;
+      // A DRS call has its moment; the last lock of an over: the beat, the card morphs in, and its lamps light.
+      return (
+        (event.type === 'answerLocked' && event.drs ? DRS_MOMENT_MS : 0) +
+        (stageOf(before) === 'answers' && stageOf(after) === 'card' ? CARD_BUSY_MS : 0)
+      );
     default:
       return 0;
   }
@@ -132,16 +147,24 @@ export class Session {
   private held: Held | null = null;
   private heldTimer: ReturnType<typeof setTimeout> | null = null;
   private soundWithoutStore = true;
+  private volumeWithoutStore: number = VOLUME_DEFAULT;
+  private showWithoutStore: string | null = null;
+  /** Admin has the Scrabble letters up on the game (first-game feedback 4); never by itself, and gone once the card comes. */
+  private letters = false;
+  /** Admin has the answer sheet up on the game; gone with the next over, or an over's review. */
+  private sheet = false;
   private log: EventLog;
   private readonly now: () => number;
   private readonly random: () => number;
   private readonly clock: TimeoutClock;
   private readonly listeners = new Set<Listener>();
+  private readonly archive: Archive;
 
   constructor(private readonly options: SessionOptions) {
     this.now = options.now ?? Date.now;
     this.random = options.random ?? Math.random;
     this.log = new EventLog(options.logPath);
+    this.archive = new Archive(join(dirname(dirname(options.logPath)), 'backups'), (log) => this.testRecord(log.entries.at(-1)!.at, replay(log.events), log));
     this.state = replay(this.log.events);
     this.clock = new TimeoutClock(this.now, () => this.endTimeout());
     this.clock.sync(this.state);
@@ -247,14 +270,30 @@ export class Session {
     return { ok: true };
   }
 
-  /** A roster edit from admin. */
+  /**
+   * A roster edit from admin. While setting up, a picked team follows it: renamed, its new name
+   * and players go into this Test; removed, it leaves.
+   */
   roster(edit: unknown, role: Role): Outcome {
     if (role !== 'admin') return { ok: false, reason: 'only admin sends commands' };
     const store = this.options.store;
     if (!store) return { ok: false, reason: 'no roster on this server' };
     const outcome = store.edit(edit);
-    if (outcome.ok) this.changed(true);
+    if (!outcome.ok) return outcome;
+    const units = this.state.scene === 'setup' ? this.unitsNow(store) : this.state.units;
+    if (JSON.stringify(units) === JSON.stringify(this.state.units)) this.changed(true);
+    else this.apply({ type: 'unitsPicked', units });
     return outcome;
+  }
+
+  /** The teams picked for this Test as the roster has them now, without any that have left it. */
+  private unitsNow(store: Store): UnitInfo[] {
+    const { players, entries } = store.roster;
+    const names = new Map(players.map((p) => [p.id, p.name]));
+    return this.state.units.flatMap((u): UnitInfo[] => {
+      const e = entries.find((x) => x.id === u.entry);
+      return e ? [{ entry: e.id, name: e.name, kind: e.kind, players: e.members.map((m) => names.get(m) ?? m) }] : [];
+    });
   }
 
   /**
@@ -323,11 +362,96 @@ export class Session {
     return { ok: true };
   }
 
+  /** The game's volume, 0 to 100, kept as the switch is. */
+  volume(): number {
+    return this.options.store?.volume ?? this.volumeWithoutStore;
+  }
+
+  setVolume(volume: unknown, role: Role): Outcome {
+    if (role !== 'admin') return { ok: false, reason: 'only admin sets the volume' };
+    if (typeof volume !== 'number' || !(volume >= 0 && volume <= 100)) return { ok: false, reason: 'bad message' };
+    if (this.options.store) this.options.store.setVolume(Math.round(volume));
+    else this.volumeWithoutStore = Math.round(volume);
+    this.changed();
+    return { ok: true };
+  }
+
+  /** Whether the answer sheet may go up now: between overs, once one is closed, with no over on review. */
+  private sheetAllowed(): boolean {
+    const { scene, review, overs } = this.state;
+    return review === null && overs.some((o) => o.closed) && SHEET_SCENES.has(scene);
+  }
+
+  sheetUp(): boolean {
+    return this.sheet;
+  }
+
+  /** The answer sheet on the game, put up or taken down by admin: outside the event log, like the letters. */
+  setSheet(on: unknown, role: Role): Outcome {
+    if (role !== 'admin') return { ok: false, reason: 'only admin shows the answer sheet' };
+    if (typeof on !== 'boolean') return { ok: false, reason: 'bad message' };
+    if (on && !this.sheetAllowed()) return { ok: false, reason: 'the answer sheet goes up between overs' };
+    this.sheet = on;
+    this.changed();
+    return { ok: true };
+  }
+
+  /** Whether the Scrabble letters may go up now: while an over's question or answers are on. */
+  private lettersAllowed(): boolean {
+    const stage = stageOf(this.state);
+    return this.state.scene === 'over' && (stage === 'question' || stage === 'answers');
+  }
+
+  lettersUp(): boolean {
+    return this.letters;
+  }
+
+  /** The Scrabble letters, put up or taken down by admin: outside the event log, like the sound. */
+  setLetters(on: unknown, role: Role): Outcome {
+    if (role !== 'admin') return { ok: false, reason: 'only admin shows the letters' };
+    if (typeof on !== 'boolean') return { ok: false, reason: 'bad message' };
+    if (on && !this.lettersAllowed()) return { ok: false, reason: 'the letters go up only while an over is being answered' };
+    this.letters = on;
+    this.changed();
+    return { ok: true };
+  }
+
+  /** The show window's id (src/server/windows.ts), kept through a restart. */
+  readonly showWindow = {
+    get: (): string | null => this.options.store?.showWindow ?? this.showWithoutStore,
+    set: (id: string): void => {
+      if (this.options.store) this.options.store.setShowWindow(id);
+      else this.showWithoutStore = id;
+    },
+  };
+
   /** The roster, question sets (listed only while setting up) and past Tests, for admin; null without a store. */
   storeView(): StoreView | null {
     const store = this.options.store;
     if (!store) return null;
-    return store.view(this.state.scene === 'setup' ? this.options.sets.list() : []);
+    const { scene } = this.state;
+    return store.view(scene === 'setup' ? this.options.sets.list() : [], this.pastTests());
+  }
+
+  /** The live Test, once it is closed: it counts as played before its log moves to the backups. */
+  private closedNow(): { id: string; log: EventLog } | null {
+    const id = this.testId();
+    return this.state.scene === 'closed' && id ? { id, log: this.log } : null;
+  }
+
+  /** Every Test played (src/server/archive.ts), while setting up and at Close of play. */
+  private pastTests(): PastTest[] {
+    const store = this.options.store;
+    if (!store || (this.state.scene !== 'setup' && this.state.scene !== 'closed')) return [];
+    return this.archive.list(store.tests, this.closedNow());
+  }
+
+  /** One played Test over by over, for the admin page that asked. It holds answers. */
+  pastTest(id: unknown, role: Role): PastOutcome {
+    if (role !== 'admin') return { ok: false, reason: 'only admin opens past Tests' };
+    const test = this.pastTests().find((t) => t.id === id);
+    const past = test ? this.archive.open(test, this.closedNow()) : null;
+    return past ? { ok: true, past } : { ok: false, reason: 'that Test can\'t be opened' };
   }
 
   /** The series table for the final, counting this Test; null unless it's on and the Test is over. */
@@ -340,18 +464,18 @@ export class Session {
   }
 
   /** One Test's history id: when its log began. */
-  private testId(): string | null {
-    const first = this.log.entries[0];
+  private testId(log: EventLog = this.log): string | null {
+    const first = log.entries[0];
     return first ? `t-${first.at}` : null;
   }
 
-  /** This Test as history keeps it; null before it has a set and units. */
-  private testRecord(at: number): HistoryTest | null {
-    const { set, setId, units, result, series } = this.state;
-    const id = this.testId();
+  /** This Test (or one from the backups, replayed) as history keeps it; null before it has a set and units. */
+  private testRecord(at: number, state: GameState = this.state, log: EventLog = this.log): HistoryTest | null {
+    const { set, setId, units, result, series } = state;
+    const id = this.testId(log);
     if (!set || !setId || units.length === 0 || !id) return null;
     const store = this.options.store;
-    const byName = new Map(tallies(this.state).map((t) => [t.name, t]));
+    const byName = new Map(tallies(state).map((t) => [t.name, t]));
     return {
       id,
       test: set.test,
@@ -466,10 +590,15 @@ export class Session {
   }
 
   private changed(storeOnly = false): void {
+    if (!this.lettersAllowed()) this.letters = false;
+    if (!this.sheetAllowed()) this.sheet = false;
     if (!storeOnly) this.clock.sync(this.state);
     for (const listener of this.listeners) listener(this.state, { storeOnly });
   }
 }
+
+/** The scenes the answer sheet may cover: the ones between overs. */
+const SHEET_SCENES: ReadonlySet<GameState['scene']> = new Set(['board', 'tea', 'final', 'closed']);
 
 /** Events after which the next unit is in. */
 const TURN_STARTS: ReadonlySet<GameEvent['type']> = new Set(['timeoutEnded', 'answerLocked', 'timedOut', 'superBallStarted']);

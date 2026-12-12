@@ -18,7 +18,7 @@ import { currentOver, tallies, type GameState } from '../../src/shared/game/redu
 import { nextAction, RULE_SLIDES } from '../../src/shared/game/scenes';
 import { CLANK_S, KNOCK_S } from '../../src/game/sound';
 import { PP_HOLD_MS } from '../../src/game/scenes/Powerplay';
-import { batchBusyMs, CARD_BEAT_MS, CARD_BUSY_MS, FLAP_SETTLE_MS, FLIP_MS, ROW_INTERVAL_MS, SCORE_MS, SCORE_PAUSE_MS, SORT_STEP_MS } from '../../src/shared/motion';
+import { batchBusyMs, CARD_BEAT_MS, CARD_BUSY_MS, DRS_MOMENT_MS, FLAP_SETTLE_MS, FLIP_MS, MARK_PAUSE_MS, ROW_INTERVAL_MS, SCORE_MS, SCORE_PAUSE_MS, SORT_STEP_MS, superBallMs } from '../../src/shared/motion';
 import { standings } from '../../src/shared/scoring';
 
 type Body = Command extends infer C ? (C extends Command ? Omit<C, 'seq'> : never) : never;
@@ -144,6 +144,10 @@ test('the reveal: the card lights up by itself, batches to each call, runs, the 
   const thala = order[0]!;
   send({ type: 'lockAnswer', unit: order[0]!, text: 'Seventh heaven', rank: 7, drs: false });
   send({ type: 'lockAnswer', unit: order[1]!, text: 'Deep in the tail', rank: 9, drs: true });
+  // The DRS moment: the whole screen, with the team's name, then gone; the next press waits for it (first-game feedback 6).
+  await expect(page.locator('.drs-moment')).toContainText(order[1]!);
+  await page.waitForTimeout(DRS_MOMENT_MS);
+  await expect(page.locator('.drs-moment')).toHaveCount(0);
   send({ type: 'lockAnswer', unit: order[2]!, text: 'Off the list', rank: null, drs: false });
   send({ type: 'lockAnswer', unit: order[3]!, text: 'Safe second', rank: 2, drs: false });
 
@@ -170,21 +174,25 @@ test('the reveal: the card lights up by itself, batches to each call, runs, the 
     // Pressed while rows 1 to 2 turn: held, and run as soon as they're done.
     send({ type: 'revealBatch' });
     expect(server.session.heldLabel()).toBe('Reveal 3 to 7');
+    // The called row keeps the room waiting.
     await page.waitForTimeout(ROW_INTERVAL_MS + 250);
+    await expect(page.locator('.sc-row[data-rank="2"] .plate.about')).toHaveCount(1);
+    await expect(page.locator('.sc-row[data-rank="2"] .plate.hit')).toHaveCount(0);
+    await page.waitForTimeout(MARK_PAUSE_MS);
     await expect(page.locator('.sc-row[data-rank="2"] .plate.hit')).toHaveCount(1);
     // The runs are up on the team's line; its total waits out the pause.
     await expect(page.locator(`.unit[data-unit="${order[3]}"] .chip`)).toHaveText('+2');
     expect((await panel(page)).map((r) => r.runs)).toEqual([0, 0, 0, 0]);
     await expect(page.locator('.sc-row[data-rank="3"] .sc-answer')).toHaveCount(0);
     await expect(page.locator(`.unit[data-unit="${order[3]}"] .tins`)).toHaveAttribute('aria-label', '2');
-    await expect(page.locator('.sc-row[data-rank="7"] .plate.hit')).toHaveCount(1, { timeout: batchBusyMs(2) + batchBusyMs(5) });
+    await expect(page.locator('.sc-row[data-rank="7"] .plate.hit')).toHaveCount(1, { timeout: batchBusyMs(2, { marked: 1 }) + batchBusyMs(5, { marked: 1 }) });
     expect(server.session.heldLabel()).toBeNull();
     await page.waitForTimeout(SCORE_MS);
     await expect(page.locator(`.answers-panel .unit[data-unit="${thala}"] .jersey`)).toHaveCount(1);
     expect((await panel(page)).map((r) => [r.unit, r.runs]), 'batting order until every score is in').toEqual([[order[0], 10], [order[1], 0], [order[2], 0], [order[3], 2]]);
 
     send({ type: 'revealBatch' });
-    await page.waitForTimeout(batchBusyMs(2));
+    await page.waitForTimeout(batchBusyMs(2, { marked: 1 }));
     await expect(page.locator('.sc-row .sc-answer')).toHaveCount(9);
     const chip = page.locator(`.answers-panel .unit[data-unit="${order[1]}"] .chip`);
     await expect(chip.locator('s')).toHaveText('−5');
@@ -340,7 +348,7 @@ test('how a score goes up: the runs, a pause, the tins with one clank; then the 
 
   await test.step('silent until a click, though admin wants the sound', async () => {
     send({ type: 'revealBatch' }); // 1 to 3
-    await page.waitForTimeout(batchBusyMs(3));
+    await page.waitForTimeout(batchBusyMs(3, { marked: 1 }));
     expect(await clanks()).toEqual([]);
   });
 
@@ -353,7 +361,7 @@ test('how a score goes up: the runs, a pause, the tins with one clank; then the 
 
   await test.step('one score, then two Wides at once: a clank each time, and the sort only at the end', async () => {
     send({ type: 'revealBatch' }); // 8
-    await page.waitForTimeout(batchBusyMs(1));
+    await page.waitForTimeout(batchBusyMs(1, { marked: 1 }));
     expect(await clanks()).toHaveLength(1);
     send({ type: 'revealBatch' }); // 9 to 11
     await page.waitForTimeout(batchBusyMs(3, { scores: false }));
@@ -503,6 +511,7 @@ test('The final: one board, the winner larger and yellow, totals on tins, the re
 });
 
 test('A level final: the Super Ball, then a Tied Test', async ({ page }) => {
+  test.setTimeout(60_000);
   const { server, send, state } = await serve((send, state) => {
     toTea(send, state, () => 'out');
     powerplay(send, state, 7);
@@ -521,8 +530,9 @@ test('A level final: the Super Ball, then a Tied Test', async ({ page }) => {
   await expect(page.locator('[data-scene="superBall"] .answers-panel.scoring')).toBeVisible();
   await page.waitForTimeout(300);
   expect(await page.locator('[data-scene="superBall"] .unit .tins').evaluateAll((els) => els.map((e) => getComputedStyle(e).opacity))).toEqual(Array(contenders).fill('1'));
-  // The room sees the list turn over, then the result.
-  await expect(page.locator('[data-scene="superBall"] .sc-answer')).toHaveCount(11);
+  // The room sees the list turn over a row at a time, then the result.
+  expect(await page.locator('[data-scene="superBall"] .sc-answer').count()).toBeLessThan(3);
+  await expect(page.locator('[data-scene="superBall"] .sc-answer')).toHaveCount(11, { timeout: superBallMs(11, 0, false) + 1_000 });
   await expect(page.locator('[data-scene="final"] .result')).toHaveText('Tied Test', { timeout: 8_000 });
 });
 
@@ -692,6 +702,117 @@ test('the game follows admin\'s sound switch, through a reload; admin says when 
 
   await page.close();
   await expect(shows).toHaveText('No game window');
+});
+
+test('only the show window plays: a second one stays silent, admin can choose it; Test sound, the volume and the light (first-game feedback 3)', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  const { server, send } = await serve((send) => {
+    send({ type: 'loadSet', setId: 'sample/test-sample' } as Body);
+    send({ type: 'pickUnits', units: UNITS });
+  });
+  const admin = await context.newPage();
+  await admin.goto(`${server.url}/admin/`);
+  await admin.getByRole('button', { name: 'Unlock' }).click();
+  await admin.getByRole('button', { name: 'No', exact: true }).click();
+  const shows = admin.locator('.control-bar .game-sound');
+  const check = admin.getByRole('group', { name: 'Sound check' });
+  const testSound = check.getByRole('button', { name: 'Test sound' });
+  await expect(check).toContainText('tick Share sound');
+  await expect(testSound).toBeDisabled();
+
+  await page.addInitScript(fakeAudio, LENGTHS);
+  await page.goto(`${server.url}/game/`);
+  await wakeAudio(page);
+  await expect(shows).toHaveText('Sound on');
+  await expect(check.getByLabel('Show window')).toHaveCount(0);
+  const other = await context.newPage();
+  await other.addInitScript(fakeAudio, LENGTHS);
+  await other.goto(`${server.url}/game/`);
+  await wakeAudio(other);
+
+  await test.step('Test sound plays in the first window only, and admin\'s light blinks', async () => {
+    await expect(check.getByLabel('Show window')).toBeVisible();
+    await admin.evaluate(() => {
+      const w = window as unknown as { blinks: number };
+      w.blinks = 0;
+      const light = document.querySelector('.sound-light')!;
+      new MutationObserver(() => (w.blinks += light.classList.contains('lit') ? 1 : 0)).observe(light, { attributes: true });
+    });
+    await testSound.click();
+    await expect.poll(() => sounds(page)).toEqual(['knock', 'clank', 'clank']);
+    expect(await sounds(other)).toEqual([]);
+    expect(await admin.evaluate(() => (window as unknown as { blinks: number }).blinks)).toBeGreaterThan(0);
+  });
+
+  await test.step('a reload keeps it the show window', async () => {
+    await page.reload();
+    await wakeAudio(page);
+    await expect(shows).toHaveText('Sound on');
+    expect(await other.evaluate(() => (window as unknown as { audio?: unknown }).audio), 'no audio in the other').toBeUndefined();
+  });
+
+  await test.step('admin chooses the other: it plays, the first goes silent', async () => {
+    await check.getByLabel('Show window').selectOption('2');
+    // It was clicked earlier, so the browser lets its sound out at once.
+    await expect.poll(() => other.evaluate(() => (window as unknown as { audio?: { state: string } }).audio?.state)).toBe('running');
+    await expect(shows).toHaveText('Sound on');
+    send({ type: 'setOrder' });
+    await expect.poll(() => sounds(other)).toEqual(['clatter']);
+    expect(await sounds(page)).toEqual([]);
+  });
+
+  await test.step('the volume is kept by the server', async () => {
+    const volume = check.getByLabel('Volume');
+    await admin.locator('.control-bar').getByRole('button', { name: /^Check sound/ }).click(); // folded away once play is set up
+    await volume.fill('80');
+    await expect.poll(() => server.session.volume()).toBe(80);
+  });
+  await admin.close();
+  await other.close();
+});
+
+test('a sound the browser held back is dropped, never played late on top of the next ones (first-game feedback 3)', async ({ page }) => {
+  const { server, send } = await serve((send) => {
+    send({ type: 'loadSet', setId: 'sample/test-sample' } as Body);
+    send({ type: 'pickUnits', units: UNITS });
+  });
+  await page.goto(`${server.url}/game/`);
+  await expect(page.locator('[data-scene="setup"]')).toBeVisible();
+  // The browser's own rule: a resume asked for before any click is answered only by that click.
+  await page.addInitScript(() => {
+    const w = window as unknown as { started: number; AudioContext: typeof AudioContext };
+    w.started = 0;
+    const Real = w.AudioContext;
+    w.AudioContext = class extends Real {
+      private free = false;
+      private waiting: (() => void)[] = [];
+      constructor() {
+        super();
+        addEventListener('pointerdown', (e) => {
+          if (!e.isTrusted) return;
+          this.free = true;
+          this.waiting.splice(0).forEach((go) => go());
+        }, true);
+      }
+      override get state() {
+        return this.free ? super.state : 'suspended';
+      }
+      override resume() {
+        return this.free ? super.resume() : new Promise<void>((ok) => this.waiting.push(() => super.resume().then(ok)));
+      }
+      override createBufferSource() {
+        w.started += 1;
+        return super.createBufferSource();
+      }
+    };
+  });
+  await page.reload();
+  await expect(page.locator('[data-scene="setup"]')).toBeVisible();
+  send({ type: 'setOrder' });
+  await page.waitForTimeout(1_000);
+  await wakeAudio(page);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => (window as unknown as { started: number }).started)).toBe(0);
 });
 
 test('a clank in every over that scores, the Powerplay or not; a suspended audio is woken for it (T10)', async ({ page }) => {
@@ -913,7 +1034,7 @@ test('the result knocks; a review there, Close of play and an undo do not (16F1)
   expect(await sounds(page)).toEqual(['knock']);
 });
 
-test('the clatter stops when the covers go on, and reduced motion is silent (16F1)', async ({ page }) => {
+test('the clatter stops when the covers go on; with reduced motion it is short, not silent (16F1, first-game feedback 3)', async ({ page }) => {
   test.setTimeout(60_000);
   const { server, send } = await serve((send) => {
     send({ type: 'loadSet', setId: 'sample/test-sample' } as Body);
@@ -954,7 +1075,7 @@ test('the clatter stops when the covers go on, and reduced motion is silent (16F
     send({ type: 'coversOff' });
   });
 
-  await test.step('with reduced motion, the board is drawn still and silent', async () => {
+  await test.step('with reduced motion, the board is drawn still, with a short clatter', async () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     while (server.session.busy()) await page.waitForTimeout(100);
     expect(server.session.undo(server.session.state.seq).ok).toBe(true); // Resume play
@@ -962,12 +1083,62 @@ test('the clatter stops when the covers go on, and reduced motion is silent (16F
     expect(server.session.undo(server.session.state.seq).ok).toBe(true); // the toss
     expect(server.session.undo(server.session.state.seq).ok).toBe(true); // the order
     await expect(page.locator('[data-scene="setup"]')).toBeVisible();
+    await expect(page.locator('[data-cover]')).toHaveCount(0, { timeout: 4_000 }); // the Third umpire has gone
     const before = (await sounds(page)).length;
     send({ type: 'setOrder' });
     await page.waitForTimeout(500);
     send({ type: 'toss' });
     await expect(page.locator('[data-scene="board"]')).toBeVisible();
     await page.waitForTimeout(500);
-    expect((await sounds(page)).slice(before)).toEqual([]);
+    expect((await sounds(page)).slice(before)).toEqual(['clatter', 'knock', 'clatter']);
   });
+});
+
+test('DRS in hand shows beside every name until it is called, and at Tea and before over 7; the Scrabble letters come and go on admin\'s press (first-game feedback 4, 6)', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { server, send, state } = await serve((send) => {
+    setUp(send);
+    send({ type: 'openOver' });
+  });
+  await page.goto(`${server.url}/game/`);
+  await expect(page.locator('[data-stage="question"]')).toBeVisible();
+  await expect(page.locator('.letters')).toHaveCount(0);
+  expect(server.session.setLetters(true, 'admin').ok).toBe(true);
+  await expect(page.locator('.letters .letter')).toHaveCount(26);
+  await expect(page.locator('.letters'), 'the groups only, never the points').not.toContainText(/\d/);
+  expect(server.session.setLetters(false, 'admin').ok).toBe(true);
+  await expect(page.locator('.letters')).toHaveCount(0);
+  server.session.setLetters(true, 'admin');
+  send({ type: 'timeoutEnd' });
+  await expect(page.locator('[data-stage="answers"]')).toBeVisible();
+  await expect(page.locator('.letters')).toBeVisible();
+
+  const order = currentOver(state())!.order;
+  await expect(page.locator('.unit .drs-hand')).toHaveCount(order.length);
+  order.slice(0, -1).forEach((unit, i) => send({ type: 'lockAnswer', unit, text: `Call ${i}`, rank: i + 1, drs: false }));
+  const last = order.at(-1)!;
+  send({ type: 'lockAnswer', unit: last, text: 'Last', rank: 9, drs: true });
+  await expect(page.locator('.drs-moment')).toContainText(last);
+  // The card waits until the moment is over.
+  await page.waitForTimeout(DRS_MOMENT_MS - 400);
+  await expect(page.locator('[data-stage="answers"]')).toHaveCount(1);
+  await expect(page.locator('[data-stage="card"]')).toBeVisible({ timeout: CARD_BEAT_MS + 2_000 });
+  await expect(page.locator('.letters')).toHaveCount(0);
+  await expect(page.locator(`.unit[data-unit="${last}"] .drs`)).toHaveCount(1);
+  await expect(page.locator(`.unit[data-unit="${last}"] .drs-hand`)).toHaveCount(0);
+  await expect(page.locator('.unit .drs-hand')).toHaveCount(order.length - 1);
+});
+
+test('who still has DRS is said at Tea and before over 7 (first-game feedback 6)', async ({ page }) => {
+  const { server } = await serve((send, state) => toTea(send, state));
+  await page.goto(`${server.url}/game/`);
+  await expect(page.locator('.pp-drs')).toContainText('DRS still in hand');
+  for (const name of NAMES) await expect(page.locator('.pp-drs')).toContainText(name);
+  const later = await serve((send, state) => {
+    toTea(send, state);
+    powerplay(send, state, 6);
+    for (let n = 5; n <= 6; n += 1) playOver(send, state, usual);
+  });
+  await page.goto(`${later.server.url}/game/`);
+  await expect(page.locator('.last-drs')).toContainText('Last chance for DRS');
 });

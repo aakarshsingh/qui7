@@ -73,3 +73,13 @@ export interface Unit {
   /** Up to 16 characters, shown on the game. */
   name: string;
 }
+
+/**
+ * The Scrabble letters admin can put up (first-game feedback 4): rare ones
+ * score 4 or more, common ones less. Only the two groups, never the points.
+ */
+export const RARE_LETTERS = 'FHJKQVWXYZ';
+export const COMMON_LETTERS = 'ABCDEGILMNOPRSTU';
+
+/** The game's volume out of 100 until admin changes it: each sound at its designed loudness, with room to go louder. */
+export const VOLUME_DEFAULT = 60;

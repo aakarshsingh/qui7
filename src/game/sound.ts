@@ -7,9 +7,13 @@
  * no audio out until a click or key in this window, so `wakeSound` runs on
  * each one; until then, and whenever the browser suspends the audio later,
  * `soundState` says "blocked", for admin to show (T10, T13). Each sound also
- * tries to wake it. Nothing depends on them: where there is no audio, silence.
+ * tries to wake it, and is dropped if that takes longer than LATE_MS: kept
+ * waiting, they would all play at once later. Only the show window is given the
+ * sound (src/server/windows.ts). Nothing depends on them: where there is no
+ * audio, silence.
  */
 import { computed, signal } from '@preact/signals';
+import { VOLUME_DEFAULT } from '../shared/vocab';
 
 export const soundOn = signal(false);
 /** The browser's audio is running; it can suspend it later, which silences every clank (T10). */
@@ -20,6 +24,21 @@ export type SoundState = 'on' | 'off' | 'blocked';
 export const soundState = computed<SoundState>(() => (!soundOn.value ? 'off' : running.value ? 'on' : 'blocked'));
 
 let audio: AudioContext | null = null;
+/** Every sound goes through this, at admin's volume. */
+let master: GainNode | null = null;
+let volume: number = VOLUME_DEFAULT;
+
+/** A sound was let out, for admin's light. */
+export const heard = signal(0);
+
+/** A sound that had to wake the audio still plays if it ran again within this; later it is dropped. */
+export const LATE_MS = 400;
+
+/** Admin's volume, 0 to 100; VOLUME_DEFAULT is each sound as designed. */
+export function setVolume(to: number): void {
+  volume = to;
+  if (master) master.gain.value = volume / VOLUME_DEFAULT;
+}
 
 /** Turns the sound on or off, as admin wants it (T24). */
 export function wantSound(on: boolean): void {
@@ -31,6 +50,9 @@ export function wantSound(on: boolean): void {
     if (!audio) {
       audio = new AudioContext();
       const ac = audio;
+      master = ac.createGain();
+      master.connect(ac.destination);
+      setVolume(volume);
       ac.onstatechange = () => (running.value = ac.state === 'running');
     }
     running.value = audio.state === 'running';
@@ -63,19 +85,30 @@ const TONES = [
 export const CLANK_S = 0.03;
 export const KNOCK_S = 0.06;
 
-/** The audio, awake, if the sound is on. */
-function ready(): AudioContext | null {
-  if (!soundOn.value || !audio) return null;
+/** Plays a sound now, if the sound is on and the audio runs, or wakes in time. */
+function play(sound: (ac: AudioContext) => void): void {
+  const ac = audio;
+  if (!soundOn.peek() || !ac) return;
+  const letOut = () => {
+    sound(ac);
+    if (volume > 0) heard.value = heard.peek() + 1;
+  };
+  if (ac.state === 'running') return letOut();
   // Suspended by the browser since: wake it first, so the sound isn't lost (T10).
-  wake();
-  return audio;
+  const asked = performance.now();
+  ac.resume().then(
+    () => {
+      if (soundOn.peek() && ac.state === 'running' && performance.now() - asked <= LATE_MS) letOut();
+    },
+    () => {},
+  );
 }
 
 /** A sound's own output, at this loudness. */
 function output(ac: AudioContext, loud: number): GainNode {
   const out = ac.createGain();
   out.gain.value = loud;
-  out.connect(ac.destination);
+  out.connect(master ?? ac.destination);
   return out;
 }
 
@@ -100,9 +133,9 @@ const fading = (samples: Float32Array) => {
 };
 
 /** One clank, now, if the sound is on. */
-export function clank(): void {
-  const ac = ready();
-  if (!ac) return;
+export const clank = (): void => play(ring);
+
+function ring(ac: AudioContext): void {
   const t = ac.currentTime;
   const out = output(ac, 0.22);
   for (const [pitch, loud, length] of TONES) {
@@ -135,10 +168,24 @@ const RING_S = 0.012;
  * covered, undone or moved on from.
  */
 export function clatter(ms: number): () => void {
-  const ac = ready();
-  if (!ac) return () => {};
-  const seconds = Math.max(ms, 300) / 1000;
-  const flaps = burst(
+  let flaps: AudioBufferSourceNode | null = null;
+  let stopped = false;
+  play((ac) => {
+    if (!stopped) flaps = fall(ac, Math.max(ms, 300) / 1000);
+  });
+  return () => {
+    if (stopped) return;
+    stopped = true;
+    try {
+      flaps?.stop();
+    } catch {
+      // Already over.
+    }
+  };
+}
+
+function fall(ac: AudioContext, seconds: number): AudioBufferSourceNode {
+  return burst(
     ac,
     seconds,
     (samples, rate) => {
@@ -164,22 +211,12 @@ export function clatter(ms: number): () => void {
     output(ac, 0.24),
     0.7,
   );
-  let stopped = false;
-  return () => {
-    if (stopped) return;
-    stopped = true;
-    try {
-      flaps.stop();
-    } catch {
-      // Already over.
-    }
-  };
 }
 
 /** One soft wooden knock, now, if the sound is on: a block struck once, hollow and short, pitched where laptop speakers and Zoom still carry it. */
-export function knock(): void {
-  const ac = ready();
-  if (!ac) return;
+export const knock = (): void => play(strike);
+
+function strike(ac: AudioContext): void {
   const t = ac.currentTime;
   const out = output(ac, 0.3);
   // The wood's body: a tone that drops a little and dies fast, an overtone, and a little low weight.
@@ -201,4 +238,11 @@ export function knock(): void {
   }
   // The strike itself: a soft, muffled tap.
   burst(ac, KNOCK_S, fading, 'bandpass', 1100, out);
+}
+
+/** Admin's Test sound: a knock, then two clanks, so it can't be taken for the show. */
+export function testSound(): void {
+  knock();
+  setTimeout(clank, 350);
+  setTimeout(clank, 700);
 }

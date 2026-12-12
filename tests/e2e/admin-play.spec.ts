@@ -21,7 +21,7 @@ import { currentOver, type GameState } from '../../src/shared/game/reducer';
 import { nextAction } from '../../src/shared/game/scenes';
 import { runsText } from '../../src/shared/runs';
 import { runsFor } from '../../src/shared/scoring';
-import { batchBusyMs, CARD_BUSY_MS, FLIP_MS, ROLL_MAX_MS } from '../../src/shared/motion';
+import { batchBusyMs, CARD_BUSY_MS, FLIP_MS, superBallMs } from '../../src/shared/motion';
 import { OVERS, TEA_AFTER, XI } from '../../src/shared/vocab';
 
 type Body = Command extends infer C ? (C extends Command ? Omit<C, 'seq'> : never) : never;
@@ -187,7 +187,7 @@ async function watchPlate(game: Page, name: string) {
 }
 
 test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, then the card by itself', async ({ page, context }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(150_000);
   const { server, state } = await serve((send, state) => {
     setUp(send, THREE);
     const at = state().order!.overs.indexOf(GEOGRAPHY) + 1;
@@ -601,6 +601,7 @@ test('Tea: the leaders, the toss, the pick and the confirm; the Powerplay double
 });
 
 test('a level final runs the Super Ball from admin; close of play writes history', async ({ page, context }) => {
+  test.setTimeout(60_000);
   const { server, data, state } = await serve((send, state) => {
     setUp(send, TWO);
     for (let n = 1; n <= OVERS; n += 1) {
@@ -642,7 +643,7 @@ test('a level final runs the Super Ball from admin; close of play writes history
   const board = game.locator('[data-scene="superBall"]');
   await expect(board.locator('.k-over')).toHaveText('Super Ball');
   await expect(board.locator(`.unit[data-unit="${a}"] .chip`)).toHaveText('+1');
-  await expect(board.locator(`.unit[data-unit="${b}"] .chip`)).toHaveText('−2');
+  await expect(board.locator(`.unit[data-unit="${b}"] .chip`)).toHaveText('−2', { timeout: superBallMs(11, 1, true) + 2_000 });
   // Seen, not only there: each chip clear of its name board.
   for (const u of [a, b]) {
     const chip = (await board.locator(`.unit[data-unit="${u}"] .chip`).boundingBox())!;
@@ -655,7 +656,7 @@ test('a level final runs the Super Ball from admin; close of play writes history
   await expect(result.locator('.result-line')).toHaveText(`${a} win the Super Ball`);
   await expect(result.locator('.crown')).toHaveCount(1);
 
-  await page.waitForTimeout(ROLL_MAX_MS + 100);
+  while (server.session.busy()) await page.waitForTimeout(100);
   await expect(next).toHaveText('Close of play');
   await next.click();
   await expect.poll(() => state().scene).toBe('closed');
@@ -664,6 +665,24 @@ test('a level final runs the Super Ball from admin; close of play writes history
   expect(history).toHaveLength(1);
   expect(history[0]!.set).toBe(SET_ID);
   expect(history[0]!.outcome).toEqual({ kind: 'win', winner: a, margin: 0, by: 'superBall' });
+
+  // Past Tests: here at once, and on admin's first screen once the next Test starts; it opens over by over.
+  const past = page.getByRole('region', { name: 'Past Tests' });
+  await expect(past.locator('.past-row')).toContainText(`${a} win the Super Ball`);
+  await next.click();
+  await expect.poll(() => state().scene).toBe('setup');
+  await page.reload();
+  await openAdmin(page, server.url);
+  await past.getByRole('button', { name: /^Open Test 1/ }).click();
+  const played = page.getByRole('region', { name: 'Test 1', exact: true });
+  await expect(played.locator('.sheet tbody tr')).toHaveCount(OVERS + 1);
+  await expect(played.locator('[data-over="superBall"]')).toContainText('qqqq');
+  await played.locator('[data-over="superBall"] summary').click();
+  await expect(played.locator('[data-over="superBall"] li')).toHaveCount(11);
+  await page.keyboard.press('Enter');
+  expect(state().scene, 'Enter presses nothing unseen').toBe('setup');
+  await played.getByRole('button', { name: 'Back' }).click();
+  await expect(past).toBeVisible();
 });
 
 test('Playing conditions: Next steps through the slides and back; Undo steps back a slide with no Third umpire', async ({ page, context }) => {

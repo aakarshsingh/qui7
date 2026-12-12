@@ -6,9 +6,9 @@ import WebSocket from 'ws';
 import type { Command } from '../../src/shared/game/commands';
 import { currentOver } from '../../src/shared/game/reducer';
 import { nextAction } from '../../src/shared/game/scenes';
-import { adminView } from '../../src/shared/views';
+import { adminView, gameView } from '../../src/shared/views';
 import { OVERS, TEA_AFTER } from '../../src/shared/vocab';
-import { batchBusyMs, CARD_BUSY_MS, sortMs, tossMs } from '../../src/shared/motion';
+import { batchBusyMs, CARD_BUSY_MS, DRS_MOMENT_MS, sortMs, superBallMs, tossMs } from '../../src/shared/motion';
 import { stageOf } from '../../src/shared/game/scenes';
 import { startServer, type RunningServer } from '../../src/server/index';
 import { Session } from '../../src/server/session';
@@ -121,7 +121,7 @@ describe('the session', () => {
     t.now += CARD_BUSY_MS;
     expect(send(s, { type: 'revealBatch' }).ok).toBe(true);
     expect(currentOver(s.state)!.revealed).toBe(1);
-    t.now += batchBusyMs(1) - 1;
+    t.now += batchBusyMs(1, { marked: 1 }) - 1;
     send(s, { type: 'revealBatch' });
     expect(currentOver(s.state)!.revealed, 'held through the one-row window').toBe(1);
     t.now += 1;
@@ -150,12 +150,70 @@ describe('the session', () => {
       return t.now - from;
     };
     const about = (ms: number) => Math.ceil(ms / 10) * 10;
-    expect(busyAfter(() => send(s, { type: 'revealBatch' })), '1 to 7: a score, no sort yet').toBe(about(batchBusyMs(7, { scores: true })));
+    expect(busyAfter(() => send(s, { type: 'revealBatch' })), '1 to 7: a score, no sort yet').toBe(about(batchBusyMs(7, { scores: true, marked: 1 })));
     expect(busyAfter(() => send(s, { type: 'revealBatch' })), 'the tail: the −2s at once, then one board to the top').toBe(
       about(batchBusyMs(4, { scores: true, moves: order.length > 1 ? 1 : 0 })),
     );
     expect(batchBusyMs(4, { scores: true, moves: 1 }) - batchBusyMs(4, { scores: true })).toBe(sortMs(1));
     expect(batchBusyMs(4, { scores: false })).toBeLessThan(batchBusyMs(4, { scores: true }));
+  });
+
+  it('gives a DRS call its moment, before the card too, and the Super Ball its whole reveal', () => {
+    const t = { now: 1_000 };
+    const s = session(() => t.now);
+    toOver(s);
+    send(s, { type: 'timeoutEnd' });
+    const [first, ...rest] = currentOver(s.state)!.order;
+    const left = () => {
+      const from = t.now;
+      while (s.busy()) t.now += 10;
+      return t.now - from;
+    };
+    send(s, { type: 'lockAnswer', unit: first!, text: 'One', rank: 9, drs: true });
+    expect(left()).toBe(DRS_MOMENT_MS);
+    for (const unit of rest.slice(0, -1)) send(s, { type: 'timeOut', unit });
+    expect(left(), 'no DRS, nothing to wait for').toBe(0);
+    send(s, { type: 'lockAnswer', unit: rest.at(-1)!, text: 'Two', rank: 10, drs: true });
+    expect(left()).toBe(Math.ceil((DRS_MOMENT_MS + CARD_BUSY_MS) / 10) * 10);
+    expect(superBallMs(11, 2, true)).toBeGreaterThan(superBallMs(11, 1, false));
+  });
+
+  it('the Scrabble letters: admin only, while an over is being answered, gone with the card, never in the log', () => {
+    const t = { now: 1_000 };
+    const s = session(() => (t.now += 60_000));
+    expect(s.setLetters(true, 'game')).toMatchObject({ ok: false });
+    expect(s.setLetters(true, 'admin'), 'not while setting up').toMatchObject({ ok: false });
+    toOver(s);
+    expect(s.lettersUp(), 'never by itself').toBe(false);
+    const seq = s.state.seq;
+    expect(s.setLetters(true, 'admin')).toEqual({ ok: true });
+    expect([s.lettersUp(), s.state.seq]).toEqual([true, seq]);
+    send(s, { type: 'timeoutEnd' });
+    expect(s.lettersUp(), 'still up for the answers').toBe(true);
+    for (const unit of currentOver(s.state)!.order) send(s, { type: 'timeOut', unit });
+    expect(s.lettersUp()).toBe(false);
+  });
+
+  it('the answer sheet: admin only, between overs, closed overs only, gone with the next over, never in the log', () => {
+    const t = { now: 1_000 };
+    const s = session(() => (t.now += 60_000));
+    toOver(s);
+    expect(s.setSheet(true, 'admin'), 'nothing closed yet').toMatchObject({ ok: false });
+    send(s, { type: 'timeoutEnd' });
+    for (const unit of currentOver(s.state)!.order) send(s, { type: 'timeOut', unit });
+    while (nextAction(s.state)!.command === 'revealBatch') send(s, { type: 'revealBatch' });
+    expect(s.setSheet(true, 'admin'), 'not over a card').toMatchObject({ ok: false });
+    send(s, { type: 'closeOver' });
+    expect(s.setSheet(true, 'game')).toMatchObject({ ok: false });
+    const seq = s.state.seq;
+    expect(s.setSheet(true, 'admin')).toEqual({ ok: true });
+    expect(s.state.seq).toBe(seq);
+    const { sheet } = gameView(s.state, null, true, 60, false, s.sheetUp());
+    expect(sheet!.overs.map((o) => o.n)).toEqual([1]);
+    expect(JSON.stringify(sheet), 'no family, small print or XI').not.toMatch(/family|smallPrint|"xi"/);
+    for (const a of answers) expect(JSON.stringify(sheet)).not.toContain(JSON.stringify(a));
+    send(s, { type: 'openOver' });
+    expect(s.sheetUp()).toBe(false);
   });
 
   it('a Fix that takes the last Wide away finishes the scores: Next waits for the sort', () => {
@@ -554,6 +612,34 @@ describe('the server', () => {
     const again = await connect(server, 'game');
     expect((await again.next((m) => m.type === 'view')).view.sound, 'kept across a restart').toBe(false);
     again.ws.close();
+  });
+
+  it('gives the sound to one game window, and takes the choice, the volume and Test sound from admin only', async () => {
+    const admin = await connect(server, 'admin');
+    const host = await connect(server, 'game');
+    expect((await host.next((m) => m.type === 'view')).view.sound).toBe(true);
+    const player = await connect(server, 'game');
+    expect((await player.next((m) => m.type === 'view')).view.sound).toBe(false);
+    // A player's window can say what it likes: the show window's word counts.
+    player.ws.send(JSON.stringify({ type: 'sound', state: 'on' }));
+    host.ws.send(JSON.stringify({ type: 'sound', state: 'blocked' }));
+    const v = await admin.next((m) => m.type === 'view' && m.view.gameSound === 'blocked');
+    expect(v.view.gameWindows.map((w: any) => [w.n, w.show])).toEqual([[1, true], [2, false]]);
+    for (const body of [{ type: 'testSound' }, { type: 'setShowWindow', n: 2 }, { type: 'setVolume', volume: 5 }]) {
+      player.ws.send(JSON.stringify(body));
+      expect((await player.next((m) => m.type === 'rejected')).reason).toContain('only admin');
+    }
+    admin.ws.send(JSON.stringify({ type: 'testSound' }));
+    await host.next((m) => m.type === 'testSound');
+    expect(player.messages.some((m: any) => m.type === 'testSound')).toBe(false);
+    admin.ws.send(JSON.stringify({ type: 'setShowWindow', n: 2 }));
+    await player.next((m) => m.type === 'view' && m.view.sound === true);
+    await host.next((m) => m.type === 'view' && m.view.sound === false);
+    admin.ws.send(JSON.stringify({ type: 'setVolume', volume: 300 }));
+    expect(await admin.next((m) => m.type === 'rejected')).toMatchObject({ reason: 'bad message' });
+    admin.ws.send(JSON.stringify({ type: 'setVolume', volume: 85 }));
+    await player.next((m) => m.type === 'view' && m.view.volume === 85);
+    for (const p of [admin, host, player]) p.ws.close();
   });
 
   it('drives a Test from admin; the game gets only the redacted view', async () => {

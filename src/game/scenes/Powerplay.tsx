@@ -10,7 +10,7 @@ import { useRef } from 'preact/hooks';
 import { FLIP_MS } from '../../shared/motion';
 import type { GameView } from '../../shared/views';
 import { FlipPlate } from '../../ui/Plate';
-import { useFit } from '../../ui/Scorecard';
+import { Fit, useFit } from '../../ui/Scorecard';
 import { Rail } from '../../ui/Tins';
 import { useCameOnLive } from './Over';
 import { Header } from './SetOrder';
@@ -88,6 +88,11 @@ export function Powerplay({ view, live }: { view: GameView; live: boolean }) {
           );
         })}
       </Rail>
+      {view.drsInHand.length > 0 ? (
+        <Fit class="pp-drs">
+          <span class="k">DRS still in hand</span> {view.drsInHand.join(', ')}
+        </Fit>
+      ) : null}
       <div class={`pp-still ${pp.confirmed ? 'gone' : ''}`}>
         <span class="k">Still to play</span>
         {still.current.map((t) => (

@@ -1,7 +1,9 @@
 /**
  * Always on top of admin: where the Test is, the order of play (the themes
  * behind 5–7 shown to the host, each marked with a lock), the connection
- * light, the sound switch for the game (T24) with what the game window is doing, Undo
+ * light, the sound switch for the game (T24) with what the show window is doing and a light that
+ * blinks with each sound (a press opens the sound check, SoundCheck.tsx, a row under the bar, open by itself
+ * while setting up), Undo
  * (naming what it undoes), Bad light, Discard Test (a second press within 4 s, T25),
  * Lock admin, and the one Next button, labelled with what it will do; at Close of
  * play it starts the next Test. Enter presses Next (see main.tsx).
@@ -19,6 +21,7 @@ import type { CommandType } from '../shared/game/commands';
 import type { AdminView } from '../shared/views';
 import { LockIcon } from '../ui/icons';
 import { OVERS, TEA_AFTER } from '../shared/vocab';
+import { SoundCheck, SoundLight, type SoundCheckSend } from './SoundCheck';
 
 export type Press = (body: { type: CommandType } & Record<string, unknown>) => void;
 
@@ -137,6 +140,8 @@ export function ControlBar({
   undo,
   lock,
   sound,
+  soundCheck,
+  played,
   newTest,
 }: {
   view: AdminView;
@@ -148,6 +153,9 @@ export function ControlBar({
   lock: () => void;
   /** Admin's sound switch for the game (T24). */
   sound: (on: boolean) => void;
+  soundCheck: SoundCheckSend;
+  /** Counts the sounds the show window has played: the light blinks on each. */
+  played: number;
   /** The next Test, or this one discarded (T25). */
   newTest: () => void;
 }) {
@@ -159,6 +167,9 @@ export function ControlBar({
   const why = offline ? 'Not connected to the server: reconnecting by itself' : undefined;
   const badLight = view.allowed.includes('timeoutPause') ? 'timeoutPause' : 'coversOn';
   const stage = view.overStage ? STAGE[view.overStage] : null;
+  // The sound check stands open while setting up, when it is needed; later it opens on a press.
+  const [checking, setChecking] = useState<boolean | null>(null);
+  const check = checking ?? view.scene === 'setup';
   return (
     <header class="control-bar">
       <div class="where">
@@ -183,9 +194,18 @@ export function ControlBar({
             Sound: {view.soundWanted ? 'on' : 'off'}
           </button>
           {/* What the game window is doing, always in view (T13) */}
-          <span class="game-sound" data-state={view.gameSound} title={GAME_SOUND_HINT[view.gameSound]}>
-            {GAME_SOUND[view.gameSound]}
-          </span>
+          <button
+            type="button"
+            class="game-sound"
+            data-state={view.gameSound}
+            title={`${GAME_SOUND_HINT[view.gameSound]}. Press for the sound check`}
+            aria-label={`Check sound: ${GAME_SOUND[view.gameSound]}`}
+            aria-expanded={check}
+            onClick={() => setChecking(!check)}
+          >
+            <SoundLight played={played} />
+            {view.gameSound === 'none' && view.gameWindows.length > 0 ? 'Choose the show window' : GAME_SOUND[view.gameSound]}
+          </button>
           {view.set && view.scene !== 'closed' ? <DiscardTest key={view.seq} disabled={offline || waiting} discard={newTest} /> : null}
           <button class="secondary" onClick={lock}>
             Lock admin
@@ -223,6 +243,7 @@ export function ControlBar({
           </button>
         </div>
       </div>
+      {check ? <SoundCheck view={view} offline={offline} send={soundCheck} /> : null}
     </header>
   );
 }

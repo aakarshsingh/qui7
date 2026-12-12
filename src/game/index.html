@@ -122,7 +122,33 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #171415; }
 .unit-line .bat { width: 28px; height: 28px; color: var(--g-yellow); }
 .unit-said { flex: 1; min-width: 0; max-height: 46px; overflow: hidden; font: italic var(--t-call)/1.3 var(--text-font); color: var(--g-white); }
 .unit.timed .unit-said { font: 400 var(--t-label) var(--board-font); letter-spacing: .03em; text-transform: uppercase; color: var(--g-dim); }
-.drs { flex: none; padding: 1px 6px; border: 2px solid; font: 400 16px/1.2 var(--board-font); letter-spacing: .02em; }
+/* called on this answer: a filled white board, live; still in hand: an outline beside the name */
+.drs, .drs-hand { flex: none; padding: 1px 6px; border: 2px solid; font: 400 16px/1.2 var(--board-font); letter-spacing: .02em; }
+.drs { color: var(--g-ink); background: var(--g-lamp); border-color: var(--g-lamp); }
+.unit-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.unit-top .unit-name { min-width: 0; }
+/* on the standings it sits in the board's corner, so a long name with its jerseys keeps the whole line */
+.srow .board { position: relative; }
+.srow .drs-hand { position: absolute; top: 4px; right: 8px; padding: 0 5px; font-size: 15px; }
+/* the DRS call as it is made: the whole screen, then gone */
+.drs-moment { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--g-claret); color: var(--g-white); animation: drs-moment var(--dur) ease-out both; }
+.drs-big { padding: 0 48px 18px; font: 400 var(--t-big)/1 var(--board-font); letter-spacing: .02em; color: var(--g-ink); background: var(--g-lamp); }
+.drs-who { max-width: 1180px; overflow: hidden; white-space: nowrap; font: 400 80px/1.2 var(--board-font); letter-spacing: .02em; text-transform: uppercase; }
+.drs-what { font-size: var(--t-theme); }
+@keyframes drs-moment { 0% { clip-path: inset(0 0 100% 0); } 12%, 88% { clip-path: inset(0); } 100% { clip-path: inset(100% 0 0 0); } }
+/* a called row about to turn */
+.plate.lamp.about { animation: about 500ms ease-in-out infinite alternate; }
+@keyframes about { to { background: var(--g-steel); } }
+/* the Scrabble letters, on admin's press: across the top with the question, down the left beside the answers */
+.letters { z-index: 2; display: flex; animation: pop 300ms ease-out both; }
+.question .letters { top: 74px; left: 0; right: 0; justify-content: center; gap: 40px; }
+.answers .letters { top: 190px; left: 32px; width: 440px; flex-direction: column; gap: 26px; }
+.letters-k { display: block; margin-bottom: 8px; font: 400 var(--t-label)/1 var(--board-font); letter-spacing: .03em; text-transform: uppercase; color: var(--g-yellow); }
+.letter-tiles { display: flex; flex-wrap: wrap; gap: 4px; }
+.answers .letter-tiles { gap: 6px; }
+.letter { display: grid; place-content: center; width: 38px; height: 44px; font: 400 28px/1 var(--board-font); color: var(--g-tin-ink); background: var(--g-tin); }
+.answers .letter { width: 46px; height: 54px; font-size: 34px; }
+@media (prefers-reduced-motion: reduce) { .drs-moment, .plate.lamp.about, .letters { animation: none; } }
 /* painted on the ground, never a tin */
 .unit-over { display: grid; place-items: center; }
 .chip { display: grid; justify-items: center; font: 400 var(--t-over)/1 var(--board-font); color: var(--g-white); }
@@ -212,10 +238,22 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #171415; }
 /* picked in view: the white tin is swapped for a yellow one */
 .pp-slot.pick .flip { animation: none; }
 .pp-slot.pick.turn .flip { --swing: 2deg; transform-origin: 50% 0; animation: tin-on 620ms ease-out both; }
-.pp-still { bottom: 24px; left: 0; right: 0; display: flex; justify-content: center; align-items: baseline; transition: opacity .5s; }
+.pp-still { bottom: 16px; left: 0; right: 0; display: flex; justify-content: center; align-items: baseline; transition: opacity .5s; }
 .pp-still .k { margin-right: 16px; }
 .pp-still .still:not(:last-child)::after { content: ","; margin-right: .3em; }
 .pp-still.gone { opacity: 0; }
+.pp-drs { bottom: 52px; left: 32px; right: 32px; overflow: hidden; white-space: nowrap; text-align: center; font: 400 var(--t-row)/1.2 var(--board-font); letter-spacing: .02em; }
+.pp-drs .k { margin-right: 12px; }
+
+/* ---------------------------------------------------------------- the answer sheet, on admin's press */
+.sheet-fit { top: 64px; left: 32px; right: 32px; bottom: 12px; }
+.sheet-scene .sheet { height: 100%; font-size: 17px; }
+.sheet-scene .sheet td, .sheet-scene .sheet th { padding: 3px 8px; }
+.sheet-scene .sheet .sh-text, .sheet-scene .sheet .sh-said { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.sheet-scene .sheet .sh-said { -webkit-line-clamp: 1; }
+.sheet-scene[data-teams="4"] .sheet td[data-unit], .sheet-scene[data-teams="4"] .sh-team { width: 14.5%; }
+.sheet-scene[data-teams="5"] .sheet { font-size: 15.5px; }
+.sheet-scene[data-teams="5"] .sheet td[data-unit], .sheet-scene[data-teams="5"] .sh-team { width: 12.6%; }
 
 /* ---------------------------------------------------------------- the final */
 /* as tall as its rows, centred under the bar; the rows give way when there are five */

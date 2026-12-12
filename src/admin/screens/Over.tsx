@@ -156,7 +156,8 @@ function Runs({ view, revealing }: { view: AdminView; revealing: boolean }) {
   );
 }
 
-export function OverScreen({ view, press }: { view: AdminView; press: Press }) {
+/** `letters`: puts the Scrabble letters up on the game, or takes them down (first-game feedback 4). */
+export function OverScreen({ view, press, letters }: { view: AdminView; press: Press; letters: (on: boolean) => void }) {
   const set = view.set!;
   const sb = view.scene === 'superBall' ? view.superBall! : null;
   const over = sb ? null : view.overs.at(-1)!;
@@ -258,6 +259,11 @@ export function OverScreen({ view, press }: { view: AdminView; press: Press }) {
       <div class="side">
         <section class="panel" aria-label="Lock-ins">
           <h3>Lock-ins</h3>
+          {stage === 'question' || stage === 'answers' ? (
+            <button type="button" class="secondary letters-toggle" aria-pressed={view.letters} onClick={() => letters(!view.letters)}>
+              {view.letters ? 'Hide the Scrabble letters' : 'Show the Scrabble letters'}
+            </button>
+          ) : null}
           <Batting
             order={order}
             calls={calls}

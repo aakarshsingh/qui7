@@ -8,7 +8,8 @@ import type { AdminView } from '../../shared/views';
 import { JerseyIcon } from '../../ui/icons';
 import { signed } from '../AnswerKey';
 import type { Press } from '../ControlBar';
-import { ReviewRow } from './Review';
+import { PastTestsPanel } from './PastTests';
+import { ReviewRow, type SheetSwitch } from './Review';
 
 const Crown = () => (
   <svg class="crown" viewBox="0 0 24 24" role="img" aria-label="Winner">
@@ -17,7 +18,7 @@ const Crown = () => (
   </svg>
 );
 
-export function FinalScreen({ view, press }: { view: AdminView; press: Press }) {
+export function FinalScreen({ view, press, openPast, sheet }: { view: AdminView; press: Press; openPast: (id: string) => void; sheet: SheetSwitch }) {
   const result = view.result;
   const winner = result?.kind === 'win' ? result.winner : null;
   const closed = view.scene === 'closed';
@@ -56,8 +57,9 @@ export function FinalScreen({ view, press }: { view: AdminView; press: Press }) 
               ? ''
               : 'Next closes play and saves the Test to history.'}
         </p>
-        <ReviewRow view={view} press={press} />
+        <ReviewRow view={view} press={press} sheet={sheet} />
       </section>
+      {closed && view.store ? <PastTestsPanel tests={view.store.past} open={openPast} /> : null}
     </main>
   );
 }

@@ -8,11 +8,12 @@
  */
 import { stillToPlay } from './game/order';
 import type { LockedCall, OverState, GameState, SuperBallState } from './game/reducer';
-import { currentOver, hasWides, tallies } from './game/reducer';
+import { currentOver, drsInHand, hasWides, tallies } from './game/reducer';
 import { allowedCommands, nextAction, stageOf, undoLabel, unitIn } from './game/scenes';
+import { answerSheet, type PastTest } from './past';
 import type { ListEntry, Question, Roster } from './schema';
 import { runsFor, standings, type SeriesRow } from './scoring';
-import { POWERPLAY_FACTOR, RUNS_TAIL, RUNS_TOP, TEA_AFTER, XI } from './vocab';
+import { POWERPLAY_FACTOR, RUNS_TAIL, RUNS_TOP, TEA_AFTER, VOLUME_DEFAULT, XI } from './vocab';
 
 // ---------------------------------------------------------------- the store, for admin
 
@@ -25,6 +26,8 @@ export interface SetSummary {
   /** An uploaded set (data/tests/), which admin may delete; never a sample. */
   removable?: boolean;
   sample?: boolean;
+  /** A family plays twice in it, and the host allowed that. */
+  repeatAllowed?: boolean;
 }
 
 /** One Test already played: which set, when, and the players' names. */
@@ -41,6 +44,8 @@ export interface StoreView {
   played: Played[];
   /** Series already used, for the series name box. */
   seriesNames: string[];
+  /** Every Test played, the newest first; listed only while setting up and at Close of play. */
+  past: PastTest[];
 }
 
 const fold = (name: string) => name.trim().toLowerCase();
@@ -74,6 +79,13 @@ function superBallWinner(state: GameState): string | undefined {
  */
 export type GameSound = 'none' | 'off' | 'on' | 'blocked';
 
+/** A connected game window: its number and when it first opened; `show`: the one that plays the sound, and whose sound is `gameSound`. */
+export interface GameWindowView {
+  n: number;
+  since: number;
+  show: boolean;
+}
+
 export function adminView(
   state: GameState,
   store: StoreView | null = null,
@@ -82,6 +94,10 @@ export function adminView(
   gameSound: GameSound = 'none',
   soundWanted = true,
   undoable = true,
+  volume: number = VOLUME_DEFAULT,
+  gameWindows: readonly GameWindowView[] = [],
+  letters = false,
+  sheet = false,
 ) {
   return {
     ...state,
@@ -89,6 +105,12 @@ export function adminView(
     turnSince,
     gameSound,
     soundWanted,
+    volume,
+    gameWindows,
+    /** The Scrabble letters are up on the game. */
+    letters,
+    /** The answer sheet is up on the game. */
+    sheet,
     // The last event stays on the server (it can be a whole question set); Undo gets its name instead.
     last: null,
     store,
@@ -264,7 +286,7 @@ function reviewView(state: GameState, n: number) {
  * The series table by player, given only on the final and close of play while
  * the Test counts towards a series: the one place player names reach the game.
  */
-export function gameView(state: GameState, seriesRows: readonly SeriesRow[] | null = null, sound = true) {
+export function gameView(state: GameState, seriesRows: readonly SeriesRow[] | null = null, sound = true, volume: number = VOLUME_DEFAULT, letters = false, sheet = false) {
   const confirmed = state.powerplay?.confirmed === true;
   const atEnd = state.scene === 'final' || state.scene === 'closed';
   const over = state.scene === 'over' ? currentOver(state) : null;
@@ -272,8 +294,16 @@ export function gameView(state: GameState, seriesRows: readonly SeriesRow[] | nu
   return {
     seq: state.seq,
     scene: state.scene,
-    /** Admin's sound switch (T24): the game plays its sounds while it is on. */
+    /** This window plays the sounds: admin's switch is on (T24) and it is the show window. */
     sound,
+    /** 0 to 100, from admin. */
+    volume,
+    /** Admin has put the Scrabble letters up. */
+    letters,
+    /** The answer sheet, when admin has it up: closed overs only, all of it already seen by the room. */
+    sheet: sheet ? answerSheet(state) : null,
+    /** The teams with their DRS still in hand (first-game feedback 6). */
+    drsInHand: drsInHand(state),
     /** Bad light's covers are on. (Rain stops play, a lost connection, is the page's own business.) */
     covers: state.covers,
     /** The rules slide on show in Playing conditions (Phase 14A); null elsewhere. */
