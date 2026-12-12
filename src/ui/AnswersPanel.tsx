@@ -10,6 +10,7 @@
  * to their places. With `hang`, rows hang in
  * one by one; with `live`, changes move.
  */
+import '../styles/marks.css';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CARD_MORPH_MS, HANG_IN_MS, SORT_MOVE_MS } from '../shared/motion';
 import type { CallView } from '../shared/views';

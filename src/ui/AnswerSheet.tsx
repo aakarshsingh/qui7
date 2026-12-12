@@ -9,8 +9,9 @@ import '../styles/sheet.css';
 import { runsText } from '../shared/runs';
 import type { PastCall, PastOver, SheetUnit } from '../shared/past';
 import { THALA_RANK, TOP_ORDER } from '../shared/vocab';
+import { JerseyIcon } from './icons';
 
-const tone = (c: PastCall) => (c.rank === null ? 'off' : c.rank === THALA_RANK ? 'thala' : c.rank > TOP_ORDER ? 'tail' : 'top');
+const tone = (c: PastCall) => (c.rank === null ? 'off' : c.rank > TOP_ORDER ? 'tail' : 'hit');
 
 function Said({ call }: { call: PastCall | undefined }) {
   if (!call) return null;
@@ -18,7 +19,8 @@ function Said({ call }: { call: PastCall | undefined }) {
     <>
       <span class="sh-line">
         <span class={`sh-chip ${tone(call)}`}>{call.rank ?? (call.kind === 'wide' ? 'Wide' : 'Timed out')}</span>
-        <b class={call.runs < 0 ? 'minus' : ''}>{runsText(call.runs)}</b>
+        <b class={call.runs < 0 ? 'minus' : call.runs > 0 ? 'plus' : ''}>{runsText(call.runs)}</b>
+        {call.rank === THALA_RANK ? <JerseyIcon title="Thala" /> : null}
         {call.drs ? <span class="sh-drs">DRS</span> : null}
       </span>
       <span class="sh-said">{call.text}</span>

@@ -9,6 +9,7 @@ import { DRS_MOMENT_MS } from '../../shared/motion';
 import { runsText } from '../../shared/runs';
 import type { CallView, Popup } from '../../shared/views';
 import { COMMON_LETTERS, POWERPLAY_FACTOR, RARE_LETTERS, RUNS_TAIL, RUNS_TOP, THALA_RANK, WIDE_RUNS } from '../../shared/vocab';
+import { JerseyIcon } from '../../ui/icons';
 import { Fit } from '../../ui/Scorecard';
 import { crowd } from '../sound';
 
@@ -59,8 +60,11 @@ const Group = ({ name, letters }: { name: string; letters: string }) => (
 
 /** One rung of the ladder: the row, and what it pays this over. */
 const Rung = ({ row, pays }: { row: string; pays: number }) => (
-  <span class={`rung ${pays < 0 ? 'down' : ''} ${row === String(THALA_RANK) ? 'thala' : ''}`}>
-    <small>{row}</small>
+  <span class={`rung ${pays < 0 ? 'down' : ''}`}>
+    <small>
+      {row}
+      {row === String(THALA_RANK) ? <JerseyIcon title="Thala" /> : null}
+    </small>
     {runsText(pays)}
   </span>
 );

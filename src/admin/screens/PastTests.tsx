@@ -20,6 +20,8 @@ export type OpenPast = (id: string, tab: PastTab) => void;
 const KEY_STORE = 'qui7-admin-key';
 
 const day = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+/** One player is a solo, whatever name they played under. */
+const kinds = (t: PastTest) => t.units.map((u) => ({ name: u.name, kind: u.players.length === 1 ? ('solo' as const) : ('team' as const) }));
 const standings = (t: PastTest) => [...t.units].sort((a, b) => b.runs - a.runs || b.thalas - a.thalas);
 
 /** Everything the server keeps, as one file on the host's own machine. */
@@ -71,7 +73,7 @@ export function PastTestsPanel({ tests, open }: { tests: PastTest[]; open: OpenP
             <b>
               Test {t.test} · {day(t.date)}
             </b>
-            <span class="past-result">{resultText(t.outcome)}</span>
+            <span class="past-result">{resultText(t.outcome, kinds(t))}</span>
             <span class="sub">
               {standings(t)
                 .map((u) => `${u.name} ${runsText(u.runs, { plus: false })}`)
@@ -101,7 +103,7 @@ export function PastTestsPanel({ tests, open }: { tests: PastTest[]; open: OpenP
 function Sheet({ detail: { test, overs } }: { detail: PastDetail }) {
   return (
     <>
-      <p class="result-line">{resultText(test.outcome)}</p>
+      <p class="result-line">{resultText(test.outcome, kinds(test))}</p>
       <div class="past-teams">
         {standings(test).map((u) => (
           <div class="past-team" key={u.name}>

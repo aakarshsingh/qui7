@@ -4,7 +4,7 @@ The quiz driver for QUI7 FOR A REASON: a small server with two pages.
 
 - **Game** (`/game`) is the window you share on Zoom or Meet: the order of play, the question, the card, the reveal, the runs and the result.
 - **Admin** (`/admin`) is yours alone: the answer key, whose turn it is, and one Next button that always says what it will do. It opens locked, and it works on a phone.
-- **Rules** (`/rules`) explains the game to newcomers in seven slides, then a sample over to play: pick a country, see what it scores. The same slides appear on the game as Playing conditions, followed by that over on its real screens.
+- **Rules** (`/rules`) explains the game to newcomers in seven slides, then a sample over to play: type a country, see what it scores. The same slides appear on the game as Playing conditions, followed by that over on its real screens.
 
 A night is a **Test** of 7 **overs**, with **Tea** after over 4 and the **Powerplay** picked blind at Tea. Each over asks the teams to **Pick the XI**, and they score **runs** by rank. Ranks 8 to 11 are **the tail**; answers not on the list are **Wides**.
 

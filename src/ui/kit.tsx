@@ -3,6 +3,11 @@
  * The scoreboard kit: every piece with a Replay button. Made-up
  * names only.
  */
+import { PopupCard } from '../game/scenes/Extras';
+import type { PastOver } from '../shared/past';
+import type { Popup } from '../shared/views';
+import { AnswerSheet } from './AnswerSheet';
+import { DrsBadge } from './AnswersPanel';
 import '../styles/tokens.css';
 import '../styles/game.css';
 import '../styles/motion.css';
@@ -550,10 +555,55 @@ function Kit() {
       <Section title="8 · Powerplay plates" note="At Tea the leaders pick 5, 6 or 7 blind; the pick turns yellow, then all three turn over." replay={false}>
         <Powerplay />
       </Section>
-      <Section title="9 · The over in three stages" note="Replay the over: the question at centre stage, then the teams hang in and lock, then the card morphs in." replay={false}>
+      <Section title="9 · DRS, the pop-ups and the answer sheet" note="Outlined: DRS still in hand. Filled white: called on this answer. The pop-ups go up on admin's press, the sheet between overs." replay={false}>
+        <NewParts />
+      </Section>
+      <Section title="10 · The over in three stages" note="Replay the over: the question at centre stage, then the teams hang in and lock, then the card morphs in." replay={false}>
         <OverMorph />
       </Section>
     </main>
+  );
+}
+
+const SHEET_OVERS: PastOver[] = [
+  {
+    n: 1,
+    theme: 'Made-up Rivers',
+    question: 'The longest rivers of Sampleshire',
+    powerplay: false,
+    calls: [
+      { unit: 'GULLIES', text: 'River Draft', kind: 'rank', rank: 7, runs: 10, drs: false },
+      { unit: 'YORKERS', text: 'River Stub', kind: 'rank', rank: 9, runs: 0, drs: true, saved: 5 },
+      { unit: 'BOUNCER', text: 'Off the list', kind: 'wide', rank: null, runs: -2, drs: false },
+    ],
+    totals: [],
+  },
+];
+
+/** The parts added after the first real Test. */
+function NewParts() {
+  const popups: Popup[] = [{ kind: 'letters' }, { kind: 'ladder' }, { kind: 'alphabet' }, { kind: 'note', text: 'Acting mayors count.' }];
+  return (
+    <>
+      <p class="kit-two-marks">
+        <DrsBadge /> <span class="drs">DRS</span>
+      </p>
+      {popups.map((p) => (
+        <div class="kit-popup" key={p.kind}>
+          <PopupCard popup={p} powerplay={false} />
+        </div>
+      ))}
+      <div class="sheet-scene">
+        <AnswerSheet
+          overs={SHEET_OVERS}
+          units={[
+            { name: 'GULLIES', runs: 10, thalas: 1 },
+            { name: 'YORKERS', runs: 0, thalas: 0 },
+            { name: 'BOUNCER', runs: -2, thalas: 0 },
+          ]}
+        />
+      </div>
+    </>
   );
 }
 
@@ -570,6 +620,9 @@ body { margin: 0; background: var(--g-board); }
 .kit-btn.on { border-color: var(--gold); color: var(--gold); }
 .kit-btn:disabled { opacity: .4; cursor: default; }
 .kit-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+.kit-two-marks { display: flex; gap: 12px; }
+.kit-popup { margin: 0 0 16px; }
+.kit-popup .popup { gap: 40px; }
 .kit-rows { display: grid; gap: 6px; max-width: 640px; }
 .kit-row { display: grid; grid-template-columns: 36px 1fr 64px; gap: 10px; align-items: center; }
 .kit-rank { font: 400 var(--t-row) var(--plate-font); color: var(--g-yellow); }

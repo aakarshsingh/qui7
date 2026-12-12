@@ -7,6 +7,7 @@ import type { GameEvent } from './events';
 import type { GameState, OverState, Scene } from './reducer';
 import { currentOver, hasWides } from './reducer';
 import { OVERS, TEA_AFTER, TOP_ORDER, XI } from '../vocab';
+import { verb } from '../words';
 
 /** The rules as slides (Phase 14A): Playing conditions on the game and /rules show them in this order. */
 /** The premise first, then an over, its runs and DRS, then the Test around them (T5). */
@@ -209,7 +210,7 @@ export function nextAction(state: GameState): NextAction | null {
     case 'tea': {
       const pp = state.powerplay!;
       if (pp.leader === null) return { command: 'teaToss', label: 'Toss for the Powerplay' };
-      if (pp.pick === null) return { command: 'pickPowerplay', label: `${pp.leader} pick 5, 6 or 7` };
+      if (pp.pick === null) return { command: 'pickPowerplay', label: `${pp.leader} ${verb('pick', pp.leader, state.units)} 5, 6 or 7` };
       return { command: 'confirmPowerplay', label: 'Confirm the Powerplay' };
     }
     case 'final':

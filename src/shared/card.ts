@@ -191,7 +191,7 @@ export function cardOf(detail: PastDetail): CardModel {
   const used = new Set<string>();
   const themes = new Map(overs.map((o) => [o.n, o.theme]));
   const first = units[0];
-  const solo = first && first.label !== first.name;
+  const solo = first !== undefined && test.units.find((u) => u.name === first.name)?.players.length === 1;
   const win = solo ? 'wins' : 'win';
   const headline =
     test.outcome.kind === 'tied' || !first

@@ -4,10 +4,11 @@
  * them; the game doesn't), and the confirm that turns all three over and
  * doubles the picked over for every team.
  */
+import { runsText } from '../../shared/runs';
 import type { AdminView } from '../../shared/views';
+import { verb } from '../../shared/words';
 import { OVERS, TEA_AFTER } from '../../shared/vocab';
 import { JerseyIcon, LockIcon } from '../../ui/icons';
-import { signed } from '../AnswerKey';
 import type { Press } from '../ControlBar';
 import { DrsReminder } from '../DrsReminder';
 import { ReviewRow, type SheetSwitch } from './Review';
@@ -15,11 +16,11 @@ import { ReviewRow, type SheetSwitch } from './Review';
 /** "A", "A and B", "A, B and C". */
 const listOf = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
-function leaders(pp: NonNullable<AdminView['powerplay']>): string {
+function leaders(pp: NonNullable<AdminView['powerplay']>, units: AdminView['units']): string {
   const others = listOf(pp.contenders.filter((c) => c !== pp.leader));
   if (pp.leader === null) return `Level at the top on runs and Thalas: ${listOf(pp.contenders)}. A toss settles it.`;
-  if (pp.settledBy === 'runs') return `${pp.leader} lead on runs.`;
-  if (pp.settledBy === 'thalas') return `${pp.leader} lead on Thalas, level on runs with ${others}.`;
+  if (pp.settledBy === 'runs') return `${pp.leader} ${verb('lead', pp.leader, units)} on runs.`;
+  if (pp.settledBy === 'thalas') return `${pp.leader} ${verb('lead', pp.leader, units)} on Thalas, level on runs with ${others}.`;
   return `${pp.leader} won the toss, level with ${others} on runs and Thalas.`;
 }
 
@@ -33,7 +34,7 @@ export function PowerplayScreen({ view, press, sheet }: { view: AdminView; press
       <section class="panel" aria-label="Tea">
         <h2>Tea and the Powerplay</h2>
         <div class="leaders">
-          <p>{leaders(pp)}</p>
+          <p>{leaders(pp, view.units)}</p>
           {pp.leader === null ? (
             <button type="button" class="primary" disabled={!can('teaToss')} onClick={() => press({ type: 'teaToss' })}>
               Toss for the Powerplay
@@ -87,7 +88,7 @@ export function PowerplayScreen({ view, press, sheet }: { view: AdminView; press
               <tr key={s.name}>
                 <td class="pos">{s.position}</td>
                 <td class="nm">{s.name}</td>
-                <td class={`true ${s.runs < 0 ? 'minus' : ''}`}>{signed(s.runs)}</td>
+                <td class={`true ${s.runs < 0 ? 'minus' : ''}`}>{runsText(s.runs, { plus: false })}</td>
                 <td>
                   {Array.from({ length: s.thalas }, (_, i) => (
                     <JerseyIcon key={i} title="Thala" class="jersey" />

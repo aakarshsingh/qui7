@@ -38,7 +38,8 @@ export const SLIDE_CSS = `
 .slide .down { color: var(--g-minus); }
 .slide .up { color: var(--g-yellow); }
 .slide .sl-said { font: italic var(--t-call)/1.3 var(--text-font); letter-spacing: 0; }
-.slide .sl-drs { padding: 1px 6px; border: 2px solid; font-size: 16px; line-height: 1.2; }
+/* a call, filled white as on the card; the outline there means still in hand */
+.slide .sl-drs { padding: 1px 6px; border: 2px solid var(--g-lamp); font-size: 16px; line-height: 1.2; color: var(--g-ink); background: var(--g-lamp); }
 .slide .jersey { margin-left: auto; }
 
 /* 1: the order of play, and how it ends */

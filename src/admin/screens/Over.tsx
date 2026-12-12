@@ -13,6 +13,7 @@ import { serverNow } from '../../client/socket';
 import { heldRows } from '../../shared/game/commands';
 import { callsOf, hasWides, TIMEOUT_MS, type LockedCall } from '../../shared/game/reducer';
 import { batches, batchLabel } from '../../shared/game/scenes';
+import { runsText } from '../../shared/runs';
 import { canCallDrs, runsFor } from '../../shared/scoring';
 import type { AdminView } from '../../shared/views';
 import { OVERS, TEA_AFTER, XI } from '../../shared/vocab';
@@ -70,6 +71,9 @@ function Clock({ view, press }: { view: AdminView; press: Press }) {
     </div>
   );
 }
+
+/** A total, without a plus as everywhere; a minus is salmon. */
+const Total = ({ n }: { n: number }) => <span class={n < 0 ? 'minus' : ''}>{runsText(n, { plus: false })}</span>;
 
 /** Runs with their sign; a minus is salmon, as on the board. */
 const Signed = ({ n }: { n: number }) => <span class={n < 0 ? 'minus' : ''}>{signed(n)}</span>;
@@ -141,8 +145,8 @@ function Runs({ view, revealing }: { view: AdminView; revealing: boolean }) {
             <tr key={s.name}>
               <td class="pos">{s.position}</td>
               <td class="nm">{s.name}</td>
-              <td class={revealing ? '' : 'true'}><Signed n={s.runs} /></td>
-              {revealing ? <td class="true"><Signed n={after.get(s.name) ?? 0} /></td> : null}
+              <td class={revealing ? '' : 'true'}><Total n={s.runs} /></td>
+              {revealing ? <td class="true"><Total n={after.get(s.name) ?? 0} /></td> : null}
               <td>
                 {Array.from({ length: s.thalas }, (_, i) => (
                   <JerseyIcon key={i} title="Thala" class="jersey" />
@@ -207,6 +211,7 @@ export function OverScreen({ view, press, popup }: { view: AdminView; press: Pre
             <AnswerEntry
               key={`fix-${fixing.unit}`}
               unit={fixing.unit}
+              units={view.units}
               list={list}
               powerplay={powerplay}
               drsAllowed={drsFor(fixing.unit, true)}
@@ -225,6 +230,7 @@ export function OverScreen({ view, press, popup }: { view: AdminView; press: Pre
             <AnswerEntry
               key={unitIn}
               unit={unitIn}
+              units={view.units}
               list={list}
               powerplay={powerplay}
               drsAllowed={drsFor(unitIn, false)}

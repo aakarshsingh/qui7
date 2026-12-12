@@ -4,9 +4,9 @@
  * close play), and, after close of play, that the Test is saved to history.
  */
 import { resultText } from '../../game/scenes/Final';
+import { runsText } from '../../shared/runs';
 import type { AdminView } from '../../shared/views';
 import { JerseyIcon } from '../../ui/icons';
-import { signed } from '../AnswerKey';
 import type { Press } from '../ControlBar';
 import { PastTestsPanel, type OpenPast } from './PastTests';
 import { ReviewRow, type SheetSwitch } from './Review';
@@ -26,7 +26,7 @@ export function FinalScreen({ view, press, openPast, sheet }: { view: AdminView;
     <main class="admin-main">
       <section class="panel final-admin" aria-label="The result">
         <h2>{closed ? 'Close of play' : 'The result'}</h2>
-        {result ? <p class="result-line">{resultText(result)}</p> : null}
+        {result ? <p class="result-line">{resultText(result, view.units)}</p> : null}
         <table class="runs-table">
           <tbody>
             {view.standings.map((s) => (
@@ -36,7 +36,7 @@ export function FinalScreen({ view, press, openPast, sheet }: { view: AdminView;
                   {s.name === winner ? <Crown /> : null}
                   {s.name}
                 </td>
-                <td class={`true ${s.runs < 0 ? 'minus' : ''}`}>{signed(s.runs)}</td>
+                <td class={`true ${s.runs < 0 ? 'minus' : ''}`}>{runsText(s.runs, { plus: false })}</td>
                 <td>
                   {Array.from({ length: s.thalas }, (_, i) => (
                     <JerseyIcon key={i} title="Thala" class="jersey" />

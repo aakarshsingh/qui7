@@ -9,6 +9,7 @@
 import { useRef } from 'preact/hooks';
 import { FLIP_MS } from '../../shared/motion';
 import type { GameView } from '../../shared/views';
+import { verb } from '../../shared/words';
 import { FlipPlate } from '../../ui/Plate';
 import { Fit, useFit } from '../../ui/Scorecard';
 import { Rail } from '../../ui/Tins';
@@ -21,7 +22,7 @@ export const PP_STAGGER_MS = FLIP_MS + 300;
 export const PP_HOLD_MS = 2 * PP_STAGGER_MS + FLIP_MS + 1_800;
 
 const SETTLED: Record<'runs' | 'thalas' | 'toss', string> = {
-  runs: 'lead at Tea',
+  runs: 'at Tea',
   thalas: 'level on runs, ahead on Thalas',
   toss: 'level at Tea, and won the toss',
 };
@@ -54,7 +55,7 @@ export function Powerplay({ view, live }: { view: GameView; live: boolean }) {
             ? 'Level at the top: a toss decides who picks'
             : pp.confirmed && pp.pick
               ? `Over ${pp.pick} counts double`
-              : `${SETTLED[pp.settledBy]}: take the Powerplay`}
+              : `${pp.settledBy === 'runs' ? `${verb('lead', pp.leader, view.units)} ` : ''}${SETTLED[pp.settledBy]}: ${verb('take', pp.leader, view.units)} the Powerplay`}
         </span>
       </div>
       <Rail class="big">

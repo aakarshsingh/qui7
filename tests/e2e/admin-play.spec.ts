@@ -222,10 +222,10 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
   const lockIns = page.getByRole('region', { name: 'Lock-ins' });
   const runs = page.getByRole('region', { name: 'Runs' });
   const key = page.getByRole('region', { name: 'Answer key' });
-  /** A unit's runs before this over, as the Runs table writes them, plus `more`. */
+  /** A unit's runs before this over, as the Runs table writes them (a total has no plus), plus `more`. */
   const runsBefore = (name: string, more = 0) => {
     const n = state().overs.slice(0, -1).reduce((sum, o) => sum + runsFor(o.calls[name]!, o), more);
-    return n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0';
+    return n < 0 ? `−${-n}` : String(n);
   };
 
   await test.step('the key: ranks 1–11 with figures, aliases and runs, then the near misses', async () => {
@@ -537,7 +537,7 @@ test('the entry and all 11 rows fit a laptop, even with an alias on every row an
   await page.locator('.entry input.answer').fill(sample.questions[SPORTS].ranks[1].aliases[0]);
   await expect(page.getByRole('option').first()).toContainText(answerOf(SPORTS, 2));
   await page.locator('.entry input.answer').fill(sample.questions[SPORTS].ranks[0].aliases[0]);
-  await expect(page.locator('.entry .will-score')).toHaveText(/ have that answer$/);
+  await expect(page.locator('.entry .will-score')).toHaveText(/ (have|has) that answer$/);
 });
 
 test('a team that has used its DRS sees "DRS used" in words', async ({ page }) => {
@@ -621,6 +621,8 @@ test('a level final runs the Super Ball from admin; close of play writes history
   const key = page.getByRole('region', { name: 'Answer key' });
   await expect(key).toContainText(sample.superBall.text);
   const [a, b] = state().superBall!.order as [string, string];
+  // A solo player wins, a team win.
+  const wins = state().units.find((u) => u.name === a)!.kind === 'solo' ? 'wins' : 'win';
   const turn = page.getByRole('region', { name: 'The turn' });
   let entry = turn.getByRole('form', { name: `Answer for ${a}` });
   await expect(entry.getByLabel('DRS')).toHaveCount(0);
@@ -653,7 +655,7 @@ test('a level final runs the Super Ball from admin; close of play writes history
   await expect(board.locator('.sc-wides-list')).toContainText('qqqq');
   await expect(board.locator('.sc-wide-by')).toHaveText(`(${b})`);
   await game.close();
-  await expect(result.locator('.result-line')).toHaveText(`${a} win the Super Ball`);
+  await expect(result.locator('.result-line')).toHaveText(`${a} ${wins} the Super Ball`);
   await expect(result.locator('.crown')).toHaveCount(1);
 
   while (server.session.busy()) await page.waitForTimeout(100);
@@ -668,7 +670,7 @@ test('a level final runs the Super Ball from admin; close of play writes history
 
   // The result card, from Close of play: reworded, then downloaded as a picture.
   await page.getByRole('button', { name: 'Make the result card' }).click();
-  await expect(page.locator('.rc h1')).toHaveText(`${a} win the Super Ball`);
+  await expect(page.locator('.rc h1')).toHaveText(`${a} ${wins} the Super Ball`);
   await page.getByLabel('Award').first().fill('Made-up Medal');
   await expect(page.locator('.rc-award').first()).toContainText('Made-up Medal');
   const [picture] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download card' }).click()]);
@@ -681,7 +683,7 @@ test('a level final runs the Super Ball from admin; close of play writes history
 
   // Past Tests: here at once, and on admin's first screen once the next Test starts; it opens over by over.
   const past = page.getByRole('region', { name: 'Past Tests' });
-  await expect(past.locator('.past-row')).toContainText(`${a} win the Super Ball`);
+  await expect(past.locator('.past-row')).toContainText(`${a} ${wins} the Super Ball`);
   await next.click();
   await expect.poll(() => state().scene).toBe('setup');
   await page.reload();
@@ -962,7 +964,7 @@ test('one answer, one team: a held row can not be tapped, dragged, suggested or 
   await expect(box).toHaveValue('');
   await box.fill(held);
   await expect(page.getByRole('option').filter({ hasText: held })).toHaveCount(0);
-  await expect(entry.locator('.will-score')).toHaveText(`${a} have that answer`);
+  await expect(entry.locator('.will-score')).toHaveText(new RegExp(`^${a} (have|has) that answer$`));
   await expect(entry.getByRole('button', { name: 'Lock' })).toBeDisabled();
   await box.press('Enter');
   await expect.poll(() => currentOver(state())!.calls[b]).toBeUndefined();
@@ -985,7 +987,7 @@ test('one answer, one team: a held row can not be tapped, dragged, suggested or 
   await row.click();
   await expect(fixBox).toHaveValue(q.ranks[4].answer);
   await fixBox.fill(held);
-  await expect(fix.locator('.will-score')).toHaveText(`${a} have that answer`);
+  await expect(fix.locator('.will-score')).toHaveText(new RegExp(`^${a} (have|has) that answer$`));
   await expect(fix.getByRole('button', { name: 'Save fix' })).toBeDisabled();
   expect(currentOver(state())!.calls[b]!.result).toEqual({ kind: 'rank', rank: 5 });
 });

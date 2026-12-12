@@ -15,7 +15,8 @@ import { AnswersPanel } from '../../ui/AnswersPanel';
 import { Jerseys } from '../../ui/icons';
 import { Fit, Scorecard, useFit } from '../../ui/Scorecard';
 import { Tins } from '../../ui/Tins';
-import { XI } from '../../shared/vocab';
+import { XI, type UnitKind } from '../../shared/vocab';
+import { verb } from '../../shared/words';
 import { crowd } from '../sound';
 import { useFlipped } from './Over';
 import { Header } from './SetOrder';
@@ -25,17 +26,20 @@ type Result = NonNullable<GameView['result']>;
 /** With more players than this, a series row is one line: the player, then the teams. */
 const TWO_LINE_ROWS = 10;
 
-export function resultText(result: Result): string {
+/** `units`: who played, since a solo player "wins" and a team "win". */
+export function resultText(result: Result, units: readonly { name: string; kind: UnitKind }[]): string {
   switch (result.kind) {
     case 'superBall':
       return `Level: the Super Ball decides between ${new Intl.ListFormat('en-GB').format(result.contenders)}`;
     case 'tied':
       return 'Tied Test';
-    case 'win':
-      if (result.by === 'thalas') return `${result.winner} win on Thalas`;
-      if (result.by === 'superBall') return `${result.winner} win the Super Ball`;
-      if (result.margin === 0) return `${result.winner} win`;
-      return `${result.winner} win by ${result.margin} run${result.margin === 1 ? '' : 's'}`;
+    case 'win': {
+      const wins = `${result.winner} ${verb('win', result.winner, units)}`;
+      if (result.by === 'thalas') return `${wins} on Thalas`;
+      if (result.by === 'superBall') return `${wins} the Super Ball`;
+      if (result.margin === 0) return wins;
+      return `${wins} by ${result.margin} run${result.margin === 1 ? '' : 's'}`;
+    }
   }
 }
 
@@ -51,7 +55,7 @@ export function Final({ view }: { view: GameView }) {
       <div class="final-table">
         {result ? (
           <div class="result" ref={words}>
-            {resultText(result)}
+            {resultText(result, view.units)}
           </div>
         ) : null}
         {view.standings.map((s) => (

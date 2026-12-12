@@ -1242,23 +1242,63 @@ test('the sample over on the game: Next steps through the question, the 77, the 
   await expect(page.locator('[data-scene="board"]')).toBeVisible();
 });
 
-test('the sample over on /rules: an answer turns the list over and says what it is worth, DRS or not (first-game feedback 7)', async ({ page }) => {
+test('the sample over on /rules: a typed country, with every country offered, turns the list over and says what it is worth (first-game feedback 7)', async ({ page }) => {
+  test.setTimeout(90_000);
   const { server } = await serve(() => {});
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${server.url}/rules#${RULE_SLIDES.length + 1}`);
-  const said = page.getByRole('status').filter({ hasText: /\S/ }).last();
-  const play = async (country: string, drs = false) => {
-    if (drs) await page.getByLabel(/^Call DRS/).check();
-    await page.getByRole('button', { name: country, exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Try another answer' })).toBeVisible({ timeout: 8_000 });
-    const text = (await said.textContent())!;
-    await page.getByRole('button', { name: 'Try another answer' }).click();
+  const box = page.getByRole('combobox', { name: 'Your answer' });
+  const options = page.getByRole('option');
+  const again = page.getByRole('button', { name: 'Try another answer' });
+  const verdict = async () => {
+    await expect(again).toBeVisible({ timeout: 8_000 });
+    const text = (await page.locator('.sg-said').textContent())!;
+    await again.click();
     return text;
   };
-  expect(await play('Brazil')).toMatch(/^\+10.*Thala/);
-  expect(await play('India')).toMatch(/^\+1.*pays the least/);
+
+  // Letters narrow it down; another name, or no accent, finds it; the list itself is never given away.
+  await box.fill('bra');
+  await expect(options).toHaveText(['Brazil', 'Congo']); // Congo-Brazzaville
+  await box.fill('ivory');
+  await expect(options).toHaveText(['Côte d’Ivoire']);
+  await box.fill('france');
+  await expect(options, 'every country, not only those near the top').toHaveText(['France']);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+
+  // The keyboard: down to the second match and Enter.
+  await box.fill('ind');
+  await expect(options).toHaveText(['India', 'Indonesia']);
+  await box.press('ArrowDown');
+  await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await box.press('Enter');
+  expect(await verdict()).toMatch(/^\+5.*Indonesia is number 4/);
+
+  // A tap fills the box; Lock plays it.
+  await box.fill('braz');
+  await options.first().click();
+  await expect(box).toHaveValue('Brazil');
+  await expect(options).toHaveCount(0);
+  await page.getByRole('button', { name: 'Lock' }).click();
+  expect(await verdict()).toMatch(/^\+10.*Thala/);
+
+  const play = async (country: string, drs = false) => {
+    await box.fill(country);
+    if (drs) await page.getByLabel(/^Call DRS/).check();
+    await page.getByRole('button', { name: 'Lock' }).click();
+    return verdict();
+  };
   expect(await play('Russia')).toMatch(/^−5.*tail/);
   expect(await play('Russia', true)).toMatch(/^0.*DRS made it 0/);
+  await expect(page.getByLabel(/^Call DRS/), 'DRS is asked afresh').not.toBeChecked();
   expect(await play('Japan')).toMatch(/^−2.*number 12.*Wide/);
-  expect(await page.locator('.sg-drs input').isChecked(), 'DRS is asked afresh').toBe(false);
+  expect(await play('France')).toMatch(/^−2.*isn’t among the top 16: a Wide/);
+
+  // Nothing typed, or no such place: it says so and plays nothing.
+  await page.getByRole('button', { name: 'Lock' }).click();
+  await expect(page.locator('.sg-hint')).toHaveText('Type a country first.');
+  await box.fill('Sampleshire');
+  await box.press('Enter');
+  await expect(page.locator('.sg-hint')).toContainText('No country by that name');
+  await expect(again).toHaveCount(0);
 });

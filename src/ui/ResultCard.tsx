@@ -74,7 +74,7 @@ const fitted = (name: string, px: number, room: number) => Math.min(px, Math.flo
 /** A name's line on its board: the jerseys first take their place. */
 function nameSize(u: CardUnit, won: boolean): number {
   const jersey = won ? 62 : 46;
-  const jerseys = u.thalas === 0 ? 0 : u.thalas > 3 ? jersey + 70 : u.thalas * (jersey + 10);
+  const jerseys = u.thalas === 0 ? 0 : u.thalas > 2 ? jersey + 70 : u.thalas * (jersey + 10);
   return fitted(u.label, won ? 72 : 52, 700 - jerseys);
 }
 
@@ -208,7 +208,7 @@ export function ResultCard({ card }: { card: CardModel }) {
               <div class="rc-board">
                 <div class="rc-name b up" style={{ fontSize: `${nameSize(u, u.name === card.winner)}px` }}>
                   {u.label}
-                  {u.thalas > 3 ? (
+                  {u.thalas > 2 ? (
                     <>
                       <JerseyIcon />
                       <span class="x">×{u.thalas}</span>

@@ -213,11 +213,16 @@
   more; the Super Ball turns row by row (`superBallMs`). A DRS lock holds presses for `DRS_MOMENT_MS`, so a test that
   locks straight after one is refused as `held`: wait it out. `cardBeatMs` moves the card and its knock together.
   `.drs-hand` is DRS in hand, `.drs` the call. The pop-ups (`setPopup`, one at a time) live in memory, outside the log.
+- Colour meanings (Release 6, 2026-12-12): a white tin is only ever a total, a filled yellow only runs won, filled white only live
+  now. Pop-up tiles are claret (`styles/marks.css`); exceptions the architect approved: the stripe on the result card, and the score
+  tins in Past Tests. Nothing on the game is seen under 15px, the scaled sample over included. A solo player "wins", a team
+  "win": use `verb()` in `src/shared/words.ts`. A total has no plus, in admin too.
 - Result card (2026-12-12): `src/shared/card.ts` makes the words from a `PastDetail` (pure; lines in `cardLines.ts`, each under the
   thing that must be true), `ui/ResultCard` draws it with its own colours, and `admin/cardImage.ts` makes the PNG through an SVG
   `foreignObject`, fonts written in. Test 1 must keep its approved card. `POST /api/backup` (`src/server/backup.ts`) is admin only.
 - Sample over (2026-12-12): slides past `RULE_SLIDES` are `SAMPLE_STEPS`; `src/shared/sample.ts` makes each step's view with the
-  real `gameView`, and `SampleOver` feeds it to the live `Over`. /rules plays `ui/SampleGame` instead. It is the one real list in the
+  real `gameView`, and `SampleOver` feeds it to the live `Over`. /rules plays `ui/SampleGame` instead, where a player types any country
+  (`src/shared/countries.ts`, all 195, so the box never gives the list away). It is the one real list in the
   repo (countries by population, the architect's exception), so it can never be a Test's question.
 - Past Tests (2026-12-12): `src/server/archive.ts` joins the store's history to the `-closed` logs by id (`t-` and the
   log's first time), read only. Don't add fields to `HistorySchema`: it is strict, so an older server would refuse the

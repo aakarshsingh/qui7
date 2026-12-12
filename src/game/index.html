@@ -122,14 +122,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #171415; }
 .unit-line .bat { width: 28px; height: 28px; color: var(--g-yellow); }
 .unit-said { flex: 1; min-width: 0; max-height: 46px; overflow: hidden; font: italic var(--t-call)/1.3 var(--text-font); color: var(--g-white); }
 .unit.timed .unit-said { font: 400 var(--t-label) var(--board-font); letter-spacing: .03em; text-transform: uppercase; color: var(--g-dim); }
-/* called on this answer: a filled white board, live; still in hand: an outline beside the name */
-.drs, .drs-hand { flex: none; padding: 1px 6px; border: 2px solid; font: 400 16px/1.2 var(--board-font); letter-spacing: .02em; }
-.drs { color: var(--g-ink); background: var(--g-lamp); border-color: var(--g-lamp); }
 .unit-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
 .unit-top .unit-name { min-width: 0; }
 /* on the standings it sits in the board's corner, so a long name with its jerseys keeps the whole line */
 .srow .board { position: relative; }
-.srow .drs-hand { position: absolute; top: 4px; right: 8px; padding: 0 5px; font-size: 15px; }
+.srow .drs-hand { position: absolute; top: 4px; right: 8px; padding: 0 5px; font-size: var(--t-print); }
 /* the DRS call as it is made: the whole screen, then gone */
 .drs-moment { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--g-claret); color: var(--g-white); animation: drs-moment var(--dur) ease-out both; }
 .drs-big { padding: 0 48px 18px; font: 400 var(--t-big)/1 var(--board-font); letter-spacing: .02em; color: var(--g-ink); background: var(--g-lamp); }
@@ -143,20 +140,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #171415; }
 .popup { z-index: 2; display: flex; animation: pop 300ms ease-out both; }
 .question .popup { top: 74px; left: 0; right: 0; justify-content: center; gap: 40px; }
 .answers .popup { top: 190px; left: 32px; width: 440px; flex-direction: column; gap: 26px; }
-.popup-k { display: block; margin-bottom: 8px; font: 400 var(--t-label)/1 var(--board-font); letter-spacing: .03em; text-transform: uppercase; color: var(--g-yellow); }
-.popup-tiles { display: flex; flex-wrap: wrap; gap: 4px; }
 .answers .popup-tiles { gap: 6px; }
-.letter, .rung { display: grid; place-content: center; justify-items: center; width: 38px; height: 44px; font: 400 28px/1 var(--board-font); color: var(--g-tin-ink); background: var(--g-tin); }
-.answers .letter { width: 46px; height: 54px; font-size: 34px; }
-.alphabet .letter { height: 58px; }
-.answers .alphabet .letter { height: 66px; font-size: 30px; }
-.letter small { font-size: 16px; line-height: 1.1; }
-.rung { width: 74px; height: 66px; font-size: 32px; }
-.answers .rung { width: 96px; height: 78px; font-size: 38px; }
-.rung small { font-size: 16px; line-height: 1.3; }
-.rung.thala { color: var(--g-ink); background: var(--g-yellow); }
-.rung.down { color: var(--g-white); background: var(--g-claret); }
-.popup-note { margin: 0; max-width: 1100px; padding: 14px 26px 16px; font: 500 30px/1.25 var(--text-font); text-align: center; color: var(--g-tin-ink); background: var(--g-tin); text-wrap: balance; overflow-wrap: anywhere; }
+.answers .letter { width: 46px; height: 54px; font-size: var(--t-theme); }
+/* the ten rare letters stand in two rows of five beside the answers */
+.answers .letters .popup-group:first-child .popup-tiles { width: 260px; }
+.answers .alphabet .letter { height: 66px; font-size: var(--t-name); }
+.answers .rung { width: 96px; height: 78px; font-size: var(--t-over); }
 .answers .popup-note { text-align: left; }
 @media (prefers-reduced-motion: reduce) { .drs-moment, .plate.lamp.about, .popup { animation: none; } }
 /* painted on the ground, never a tin */
@@ -190,7 +179,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #171415; }
 .sc-wide { display: inline-block; }
 .sc-wide i { font: italic 1.15em/1 var(--text-font); letter-spacing: 0; }
 /* the team behind a lone Wide's words: apart, smaller, fainter (T9); a dot between several (T8) */
-.sc-wide-by { font-size: .8em; opacity: .7; margin-left: .25em; }
+.sc-wide-by { font-size: max(var(--t-print), .8em); opacity: .7; margin-left: .25em; }
 .sc-wide-sep { opacity: .7; }
 
 /* stage 1: the question holds centre stage, the timeout line under it. Past this height it is set smaller (Over.tsx) */
@@ -256,20 +245,25 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #171415; }
 .pp-drs .k { margin-right: 12px; }
 
 /* ---------------------------------------------------------------- the sample over: its real screen in a frame, under the host's line */
-.sample-words { top: 64px; left: 32px; right: 32px; height: 68px; margin: 0; display: grid; place-content: center; text-align: center; font: 400 25px/1.25 var(--text-font); text-wrap: balance; }
+.sample-words { top: 64px; left: 32px; right: 32px; height: 68px; margin: 0; display: grid; place-content: center; text-align: center; font: 400 var(--t-row)/1.3 var(--text-font); text-wrap: balance; }
 .sample-screen { top: 132px; left: 118px; width: 1044px; height: 587px; overflow: hidden; background: var(--g-board); box-shadow: 0 0 0 2px var(--g-steel); }
 .sample-scale { position: relative; width: 1280px; height: 720px; transform: scale(.8156); transform-origin: 0 0; }
+/* scaled to .8156, the small sizes are set larger, so nothing is seen under 15px */
+.sample-scale { --t-print: 18.5px; --t-label: 19px; }
+.sample-scale .drs, .sample-scale .drs-hand, .sample-scale .sc-figure small, .sample-scale .sc-wide-by { font-size: 18.5px; }
 /* scaled, a row's own ground shows as a hairline */
 .sample-scale .unit { background: none; }
 
 /* ---------------------------------------------------------------- the answer sheet, on admin's press */
 .sheet-fit { top: 64px; left: 32px; right: 32px; bottom: 12px; }
-.sheet-scene .sheet { height: 100%; font-size: 17px; }
+.sheet-scene .sheet { height: 100%; font-size: var(--t-label); }
+.sheet-scene .sheet .sh-theme, .sheet-scene .sheet .sh-drs, .sheet-scene .sheet .sh-x2, .sheet-scene .sheet th { font-size: max(var(--t-print), .85em); }
+.sheet-scene .sheet .plus { color: var(--g-yellow); }
 .sheet-scene .sheet td, .sheet-scene .sheet th { padding: 3px 8px; }
 .sheet-scene .sheet .sh-text, .sheet-scene .sheet .sh-said { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .sheet-scene .sheet .sh-said { -webkit-line-clamp: 1; }
 .sheet-scene[data-teams="4"] .sheet td[data-unit], .sheet-scene[data-teams="4"] .sh-team { width: 14.5%; }
-.sheet-scene[data-teams="5"] .sheet { font-size: 15.5px; }
+.sheet-scene[data-teams="5"] .sheet { font-size: 16px; }
 .sheet-scene[data-teams="5"] .sheet td[data-unit], .sheet-scene[data-teams="5"] .sh-team { width: 12.6%; }
 
 /* ---------------------------------------------------------------- the final */
