@@ -17,15 +17,16 @@ import { Fragment } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { boardMoves, everyScoreIn, sortBoard } from '../../shared/board';
 import type { OverStage } from '../../shared/game/scenes';
-import { CARD_BEAT_MS, ROW_INTERVAL_MS, SCORE_MS, SCORE_PAUSE_MS, SORT_BEAT_MS, SORT_MOVE_MS, SORT_STEP_MS, TIN_LANDS_MS } from '../../shared/motion';
+import { cardBeatMs, MARK_PAUSE_MS, ROW_INTERVAL_MS, SCORE_MS, SCORE_PAUSE_MS, SORT_BEAT_MS, SORT_MOVE_MS, SORT_STEP_MS, TIN_LANDS_MS } from '../../shared/motion';
 import type { GameView, RowView, TimedOutView, WideView } from '../../shared/views';
 import { OVERS, TEA_AFTER, THALA_RANK } from '../../shared/vocab';
-import { AnswersPanel, type Chip } from '../../ui/AnswersPanel';
+import { AnswersPanel, BattingStrip, type Chip } from '../../ui/AnswersPanel';
 import { BallIcon } from '../../ui/icons';
 import { useMorph } from '../../ui/morph';
 import { Scorecard, useFit } from '../../ui/Scorecard';
 import { Timeout } from '../../ui/Timeout';
-import { clank } from '../sound';
+import { clank, crowd, flip, tap } from '../sound';
+import { DrsMoment, PopupCard, useDrsMoment } from './Extras';
 
 /** Time's up: the flash over the screen, and when the scatter starts under it. */
 const FLASH_MS = 800;
@@ -63,10 +64,11 @@ function Balls({ order, now, double }: { order: Order; now: number; double: numb
 /**
  * The stage on screen. It follows the view's stage, except that a change
  * seen live waits for its moment: the scatter starts under the time's-up
- * flash, and the card waits a beat after the last lock. `entered` says
+ * flash, and the card waits a beat after the last lock (`beatMs`), and its DRS
+ * moment. `entered` says
  * which stages arrived live, so their pieces hang in.
  */
-function useShownStage(stage: OverStage, live: boolean) {
+function useShownStage(stage: OverStage, live: boolean, beatMs: number) {
   const [shown, setShown] = useState(stage);
   const [flash, setFlash] = useState(0);
   const entered = useRef({ answers: false, card: false });
@@ -89,7 +91,7 @@ function useShownStage(stage: OverStage, live: boolean) {
       const t = setTimeout(() => {
         entered.current.card = true;
         setShown('card');
-      }, CARD_BEAT_MS);
+      }, beatMs);
       return () => clearTimeout(t);
     }
     setShown(stage); // going back (an undo) is drawn at once
@@ -98,16 +100,35 @@ function useShownStage(stage: OverStage, live: boolean) {
   return { shown, flash, entered: entered.current };
 }
 
-/** When each row turns, from the first row after `from` to `to`: one per interval, no holds. */
-export function flipTimes(from: number, to: number): [rank: number, atMs: number][] {
-  return Array.from({ length: Math.max(0, to - from) }, (_, i) => [from + 1 + i, i * ROW_INTERVAL_MS]);
+/** When each row turns, from the first row after `from` to `to`: one per interval, with a pause before each called one. */
+export function flipTimes(from: number, to: number, marked: ReadonlySet<number>): [rank: number, atMs: number][] {
+  let at = -ROW_INTERVAL_MS;
+  return Array.from({ length: Math.max(0, to - from) }, (_, i) => {
+    const rank = from + 1 + i;
+    at += ROW_INTERVAL_MS + (marked.has(rank) ? MARK_PAUSE_MS : 0);
+    return [rank, at];
+  });
 }
+
+/** The drum roll before a called row, never longer than this. */
+const DRUM_MS = 2_000;
+
+/** The crowd as a row turns: a roar for the Thala, applause for runs or a DRS save, a groan in the tail, one flap if nobody called it. */
+function turnSound(row: RowView | undefined): void {
+  if (!row?.hits?.length) return flip();
+  if (row.rank === THALA_RANK) crowd('roar');
+  else crowd(row.hits.some((h) => h.runs >= 0) ? 'applause' : 'groan');
+}
+
+/** Whether the over's last team called DRS on it: the card waits for that moment too. */
+export const lastDrs = (over: { order: readonly string[]; calls: Record<string, { drs: boolean }> }): boolean => over.calls[over.order.at(-1)!]?.drs === true;
 
 /**
  * Rows turned on screen. The server reveals a wave at once; seen live, the
- * rows turn one at a time. `live` lists the rows that turned in view.
+ * rows turn one at a time, starting after `waitMs`. `turned` lists the rows
+ * that turned in view.
  */
-function useFlipped(revealed: number, live: boolean) {
+export function useFlipped(revealed: number, live: boolean, rows: readonly RowView[], waitMs = 0) {
   const [flipped, setFlipped] = useState(revealed);
   const turned = useRef(new Set<number>());
   const at = useRef(revealed);
@@ -120,14 +141,26 @@ function useFlipped(revealed: number, live: boolean) {
       setFlipped(revealed);
       return;
     }
-    const timers = flipTimes(at.current, revealed).map(([rank, ms]) =>
-      setTimeout(() => {
+    const drums: (() => void)[] = [];
+    const turns = flipTimes(at.current, revealed, new Set(rows.filter((r) => r.lit).map((r) => r.rank)));
+    const timers = turns.flatMap(([rank, ms], i) => {
+      const row = rows.find((r) => r.rank === rank);
+      const turn = setTimeout(() => {
+        drums.forEach((stop) => stop());
+        turnSound(row);
         turned.current.add(rank);
         at.current = rank;
         setFlipped(rank);
-      }, ms),
-    );
-    return () => timers.forEach(clearTimeout);
+      }, waitMs + ms);
+      if (!row?.lit) return [turn];
+      // From a moment after the row before it, until it turns.
+      const from = Math.max(i === 0 ? 0 : turns[i - 1]![1] + 200, ms - DRUM_MS);
+      return [setTimeout(() => drums.push(crowd('drum')), waitMs + from), turn];
+    });
+    return () => {
+      timers.forEach(clearTimeout);
+      drums.forEach((stop) => stop());
+    };
   }, [revealed, live]);
 
   return { flipped, turned: turned.current };
@@ -271,13 +304,25 @@ function useBoard(batting: string[], runs: Record<string, number>, thalas: Recor
   return { totals: b.totals, swap: b.swap, order: b.sorting?.order ?? (done ? sortBoard(batting, runs, thalas) : batting), moving: b.sorting?.moving ?? null };
 }
 
-export function Over({ view, live, review = false }: { view: GameView; live: boolean; review?: boolean }) {
+/** `beatMs`: the wait before the card; the sample over has none, since the host's Next brings it. */
+export function Over({ view, live, review = false, beatMs }: { view: GameView; live: boolean; review?: boolean; beatMs?: number }) {
   const over = view.over!;
   const q = over.question;
-  const { shown, flash, entered } = useShownStage(view.overStage!, live);
-  const { flipped, turned } = useFlipped(over.revealed, live);
+  const { shown, flash, entered } = useShownStage(view.overStage!, live, beatMs ?? cardBeatMs(lastDrs(over)));
+  const { flipped, turned } = useFlipped(over.revealed, live, over.rows);
+  const moment = useDrsMoment(over.calls, live);
   const lampsLive = useCameOnLive(over.lit, live);
   const widesLive = useCameOnLive(over.widesShown, live);
+  useEffect(() => {
+    if (widesLive) crowd('ooh');
+  }, [widesLive]);
+  // A tap for each answer locked in view; a DRS call has its gasp instead.
+  const locked = useRef(Object.keys(over.calls).length);
+  useEffect(() => {
+    const calls = Object.values(over.calls);
+    if (live && calls.length > locked.current && !calls.at(-1)!.drs) tap();
+    locked.current = calls.length;
+  }, [over.calls, live]);
   const root = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLDivElement>(null);
   // A long question is set smaller, so it stays clear of the source or the board. Before the morph measures.
@@ -329,6 +374,7 @@ export function Over({ view, live, review = false }: { view: GameView; live: boo
           moving={board.moving}
           calls={over.calls}
           unitIn={shown === 'answers' ? over.unitIn : null}
+          drsInHand={review ? [] : view.drsInHand}
           runs={board.totals}
           swap={board.swap}
           thalas={thalas}
@@ -342,6 +388,9 @@ export function Over({ view, live, review = false }: { view: GameView; live: boo
       <div class="q-source" data-morph="source">
         Source: {q.source} · as of {q.asOf}
       </div>
+      {shown === 'question' && !view.popup ? <BattingStrip order={over.order} drsInHand={view.drsInHand} /> : null}
+      {view.popup && shown !== 'card' ? <PopupCard key={view.popup.kind} popup={view.popup} powerplay={over.powerplay} /> : null}
+      {moment ? <DrsMoment key={moment} unit={moment} /> : null}
       {flash > 0 ? <div class="flash on" key={flash} style={{ '--dur': `${FLASH_MS}ms` }} aria-hidden="true" /> : null}
     </div>
   );

@@ -2,19 +2,23 @@
  * The final: the Test result as one board, the winner's row larger and
  * yellow, the others equal, jerseys, totals on tins, and the result in words ("TEAM win by N runs").
  * Level after Thalas → the Super Ball (a mini over on the backup list, one
- * answer each, one reveal) → a Tied Test. When the Test counts towards a
+ * answer each, its rows turned one at a time) → a Tied Test. When the Test counts towards a
  * series, the series table follows: players ranked by runs across its Tests,
  * then Tests won, each with their team names in light. Otherwise nothing
  * about series shows.
  */
-import { useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { LAMPS_MS, ROW_INTERVAL_MS } from '../../shared/motion';
 import { runsText } from '../../shared/runs';
 import type { GameView } from '../../shared/views';
 import { AnswersPanel } from '../../ui/AnswersPanel';
 import { Jerseys } from '../../ui/icons';
 import { Fit, Scorecard, useFit } from '../../ui/Scorecard';
 import { Tins } from '../../ui/Tins';
-import { XI } from '../../shared/vocab';
+import { XI, type UnitKind } from '../../shared/vocab';
+import { verb } from '../../shared/words';
+import { crowd } from '../sound';
+import { useFlipped } from './Over';
 import { Header } from './SetOrder';
 
 type Result = NonNullable<GameView['result']>;
@@ -22,17 +26,20 @@ type Result = NonNullable<GameView['result']>;
 /** With more players than this, a series row is one line: the player, then the teams. */
 const TWO_LINE_ROWS = 10;
 
-export function resultText(result: Result): string {
+/** `units`: who played, since a solo player "wins" and a team "win". */
+export function resultText(result: Result, units: readonly { name: string; kind: UnitKind }[]): string {
   switch (result.kind) {
     case 'superBall':
       return `Level: the Super Ball decides between ${new Intl.ListFormat('en-GB').format(result.contenders)}`;
     case 'tied':
       return 'Tied Test';
-    case 'win':
-      if (result.by === 'thalas') return `${result.winner} win on Thalas`;
-      if (result.by === 'superBall') return `${result.winner} win the Super Ball`;
-      if (result.margin === 0) return `${result.winner} win`;
-      return `${result.winner} win by ${result.margin} run${result.margin === 1 ? '' : 's'}`;
+    case 'win': {
+      const wins = `${result.winner} ${verb('win', result.winner, units)}`;
+      if (result.by === 'thalas') return `${wins} on Thalas`;
+      if (result.by === 'superBall') return `${wins} the Super Ball`;
+      if (result.margin === 0) return wins;
+      return `${wins} by ${result.margin} run${result.margin === 1 ? '' : 's'}`;
+    }
   }
 }
 
@@ -48,7 +55,7 @@ export function Final({ view }: { view: GameView }) {
       <div class="final-table">
         {result ? (
           <div class="result" ref={words}>
-            {resultText(result)}
+            {resultText(result, view.units)}
           </div>
         ) : null}
         {view.standings.map((s) => (
@@ -89,7 +96,7 @@ export function Final({ view }: { view: GameView }) {
   );
 }
 
-/** The Super Ball: the backup list's question, one answer each, then all rows at once. */
+/** The Super Ball: the backup list's question, one answer each; then the lamps, the rows one at a time, and the Wides. */
 export function SuperBall({ view, live }: { view: GameView; live: boolean }) {
   const sb = view.superBall!;
   const q = sb.question;
@@ -99,6 +106,24 @@ export function SuperBall({ view, live }: { view: GameView; live: boolean }) {
   if (sb.revealed && !was.current) revealedLive.current = live;
   was.current = sb.revealed;
   const runs = Object.fromEntries(view.standings.map((s) => [s.name, s.runs]));
+  const { flipped, turned } = useFlipped(sb.revealed ? XI : 0, live, sb.rows, LAMPS_MS);
+  // The Wides after the last row, as in an over.
+  const [widesShown, setWidesShown] = useState(sb.revealed);
+  useEffect(() => {
+    if (!sb.revealed) return setWidesShown(false);
+    if (flipped < XI) return;
+    if (!live) return setWidesShown(true);
+    const t = setTimeout(() => {
+      setWidesShown(true);
+      if (sb.wides.length > 0) crowd('ooh');
+    }, ROW_INTERVAL_MS);
+    return () => clearTimeout(t);
+  }, [sb.revealed, flipped, live]);
+  /** A team's runs go up with its row; a Wide's, and a Timed out's, at the end. */
+  const landed = (unit: string) => {
+    const row = sb.rows.find((r) => r.hits?.some((h) => h.unit === unit));
+    return row ? row.rank <= flipped : widesShown;
+  };
 
   return (
     <div class="scene over-screen card super-ball" data-scene="superBall">
@@ -116,11 +141,13 @@ export function SuperBall({ view, live }: { view: GameView; live: boolean }) {
         rows={sb.rows}
         measure={q.measure}
         wides={sb.wides}
-        widesShown={sb.revealed}
+        widesShown={widesShown}
+        widesLit={sb.revealed && sb.wides.length > 0}
         widesLive={revealedLive.current}
         powerplay={false}
-        flipped={sb.revealed ? XI : 0}
-        flippedLive={revealedLive.current ? new Set(sb.rows.map((r) => r.rank)) : undefined}
+        flipped={flipped}
+        lampsLive={revealedLive.current}
+        flippedLive={turned}
       />
       {/* Revealed: each contender's runs on the ball beside the level totals, so the room sees why (T18) */}
       <AnswersPanel
@@ -130,7 +157,7 @@ export function SuperBall({ view, live }: { view: GameView; live: boolean }) {
         runs={runs}
         card={sb.revealed}
         overLabel="Super Ball"
-        chips={Object.fromEntries(Object.entries(sb.runs).map(([unit, r]) => [unit, [{ key: 'sb', runs: r }]]))}
+        chips={Object.fromEntries(Object.entries(sb.runs).filter(([unit]) => landed(unit)).map(([unit, r]) => [unit, [{ key: 'sb', runs: r }]]))}
         live={live}
       />
       <div class="q-source">

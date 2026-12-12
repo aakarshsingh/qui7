@@ -5,7 +5,8 @@
  * Remove (T6); the Roster panel beside it is only the form. The switch is
  * off unless the host turns it on and names the series.
  * A question set can also be uploaded from a file (the way to get sets onto
- * a hosted server); the server checks it and the list updates by itself.
+ * a hosted server); the server checks it and the list updates by itself. A set
+ * whose only problem is a family played twice is asked about: Add anyway, or Cancel.
  * An uploaded set can be deleted (Delete, then Confirm delete), unless it is loaded.
  * Every valid set has Preview, which opens it in the preview (screens/Preview) without loading it.
  */
@@ -40,14 +41,26 @@ function uploadNote(status: number, body: { id?: string; problems?: string[] } |
   return { ok: false, text: `not saved: the server answered ${status}.` };
 }
 
+/** One file's line: what came of it, or (`ask`) the repeat the host must allow first. Nothing is saved while it asks. */
+interface UploadLine {
+  file: string;
+  ok: boolean;
+  text: string;
+  ask?: Record<string, unknown>;
+}
+
 /** Sends one file as a question set; the outcome in plain words. */
-async function sendFile(file: File): Promise<{ ok: boolean; text: string }> {
+async function sendFile(file: File): Promise<UploadLine> {
   let set: unknown;
   try {
     set = JSON.parse(await file.text());
   } catch {
-    return { ok: false, text: 'not saved: not valid JSON.' };
+    return { file: file.name, ok: false, text: 'not saved: not valid JSON.' };
   }
+  return sendSet(file.name, set);
+}
+
+async function sendSet(file: string, set: unknown): Promise<UploadLine> {
   let key: string | null = null;
   try {
     key = localStorage.getItem(KEY_STORE);
@@ -58,11 +71,16 @@ async function sendFile(file: File): Promise<{ ok: boolean; text: string }> {
     const res = await fetch(UPLOAD_PATH, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(key ? { [KEY_HEADER]: key } : {}) },
-      body: JSON.stringify({ name: setNameOf(file.name), set }),
+      body: JSON.stringify({ name: setNameOf(file), set }),
     });
-    return uploadNote(res.status, await res.json().catch(() => null));
+    const body = await res.json().catch(() => null);
+    // A family played twice and nothing else wrong: the host's call.
+    if (res.status === 409 && body?.repeat === true) {
+      return { file, ok: false, text: (body.problems ?? []).join('; '), ask: set as Record<string, unknown> };
+    }
+    return { file, ...uploadNote(res.status, body) };
   } catch {
-    return { ok: false, text: 'not saved: could not reach the server.' };
+    return { file, ok: false, text: 'not saved: could not reach the server.' };
   }
 }
 
@@ -70,19 +88,24 @@ async function sendFile(file: File): Promise<{ ok: boolean; text: string }> {
 function Upload() {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const [notes, setNotes] = useState<{ ok: boolean; text: string }[]>([]);
+  const [notes, setNotes] = useState<UploadLine[]>([]);
 
   const send = async (files: File[]) => {
     setBusy(true);
-    setNotes([]);
-    const out: { ok: boolean; text: string }[] = [];
+    // A question still open stays, unless its file is sent again.
+    setNotes((all) => all.filter((n) => n.ask && !files.some((f) => f.name === n.file)));
     for (const file of files) {
       const note = await sendFile(file);
-      out.push({ ok: note.ok, text: `${file.name}: ${note.text}` });
-      setNotes([...out]);
+      setNotes((all) => [...all, note]);
     }
     setBusy(false);
     if (input.current) input.current.value = '';
+  };
+  const settle = (asked: UploadLine, now: UploadLine) => setNotes((all) => all.map((n) => (n === asked ? now : n)));
+  const addAnyway = async (asked: UploadLine) => {
+    setBusy(true);
+    settle(asked, await sendSet(asked.file, { ...asked.ask, allowRepeats: true }));
+    setBusy(false);
   };
 
   return (
@@ -104,11 +127,25 @@ function Upload() {
       </button>
       {notes.length ? (
         <ul class="upload-notes" role="status">
-          {notes.map((n, i) => (
-            <li key={i} class={n.ok ? 'preview' : 'repeat bad'}>
-              {n.text}
-            </li>
-          ))}
+          {notes.map((n, i) =>
+            n.ask ? (
+              <li key={i} class="repeat asks" role="group" aria-label={`Repeat in ${n.file}`}>
+                <span>
+                  {n.file}: <strong>It is a repeat. Add anyway?</strong> {n.text}.
+                </span>
+                <button type="button" class="secondary danger armed" disabled={busy} onClick={() => void addAnyway(n)}>
+                  Add anyway
+                </button>
+                <button type="button" class="link" disabled={busy} onClick={() => settle(n, { file: n.file, ok: false, text: 'not saved.' })}>
+                  Cancel
+                </button>
+              </li>
+            ) : (
+              <li key={i} class={n.ok ? 'preview' : 'repeat bad'}>
+                {n.file}: {n.text}
+              </li>
+            ),
+          )}
         </ul>
       ) : (
         <span class="sub">One or more .json files; each is checked before it is saved.</span>
@@ -154,6 +191,7 @@ function QuestionSets({
             />
             <span class="nm">{set.id}</span>
             {set.sample ? <span class="tag">sample</span> : null}
+            {set.repeatAllowed ? <span class="tag">repeat allowed</span> : null}
             <span class={`meta ${set.ok ? '' : 'bad'}`}>{set.ok ? set.notes[0] : `Not valid: ${set.notes.slice(0, 2).join('; ')}`}</span>
           </label>
           {set.ok ? (
@@ -195,23 +233,34 @@ function Entries({ view, store, press, edit }: { view: AdminView; store: StoreVi
   const { roster } = store;
   const picked = view.units.map((u) => u.entry);
   const [chosen, setChosen] = useState<string[]>(picked);
-  // Follow the server when its pick changes (another press, or a reload).
-  useEffect(() => setChosen(view.units.map((u) => u.entry)), [picked.join()]);
+  const was = useRef(picked);
+  // Follow the server when its pick changes (another press, or a reload); but a team only removed
+  // from the roster leaves the boxes ticked since as they are.
+  useEffect(() => {
+    const gone = was.current.filter((id) => !picked.includes(id));
+    const onlyRemoved = gone.length > 0 && gone.every((id) => !roster.entries.some((e) => e.id === id)) && picked.every((id) => was.current.includes(id));
+    was.current = picked;
+    if (!onlyRemoved) setChosen(picked);
+  }, [picked.join()]);
 
   const names = new Map(roster.players.map((p) => [p.id, p.name]));
   /** A solo player under their own name: the name says it all. */
   const ownName = (e: (typeof roster.entries)[number]) => e.members.length === 1 && (names.get(e.members[0]!) ?? '').toUpperCase() === e.name;
   const entries = roster.entries.filter((e) => chosen.includes(e.id));
-  const full = chosen.length >= MAX_UNITS;
+  // Only teams still on the roster count: one removed while ticked must not fill a place.
+  const full = entries.length >= MAX_UNITS;
   const players = entries.flatMap((e) => e.members.map((m) => names.get(m) ?? m));
   const repeats = view.setId ? alreadyPlayed(store.played, view.setId, players) : [];
-  const same = entries.length === picked.length && entries.every((e) => picked.includes(e.id));
+  const playersOf = (e: (typeof entries)[number]) => e.members.map((m) => names.get(m) ?? m);
+  /** Already in this Test, under this name and with these players. */
+  const inTest = (e: (typeof entries)[number]) => view.units.some((u) => u.entry === e.id && u.name === e.name && u.players.join() === playersOf(e).join());
+  const same = entries.length === picked.length && entries.every(inTest);
 
   const toggle = (id: string, on: boolean) => setChosen(on ? [...chosen, id] : chosen.filter((c) => c !== id));
   const use = () =>
     press({
       type: 'pickUnits',
-      units: entries.map((e) => ({ entry: e.id, name: e.name, kind: e.kind, players: e.members.map((m) => names.get(m) ?? m) })),
+      units: entries.map((e) => ({ entry: e.id, name: e.name, kind: e.kind, players: playersOf(e) })),
     });
 
   return (
@@ -241,7 +290,7 @@ function Entries({ view, store, press, edit }: { view: AdminView; store: StoreVi
         })}
       </div>
       <span class="cap-note">
-        {chosen.length} picked · at most {MAX_UNITS} in a Test (4 is the sweet spot)
+        {entries.length} picked · at most {MAX_UNITS} in a Test (4 is the sweet spot)
       </span>
       {repeats.length > 0 ? (
         <div class="repeat" role="alert">

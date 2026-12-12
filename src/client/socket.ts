@@ -16,6 +16,7 @@
  */
 import type { ClientMessage, ServerMessage } from '../server/http';
 import type { SetPreview } from '../server/session';
+import type { PastDetail } from '../shared/past';
 import type { AdminView, GameView } from '../shared/views';
 
 export type Role = 'admin' | 'game';
@@ -30,6 +31,12 @@ export interface SocketHandlers<R extends Role> {
   onKeyRefused?: () => void;
   /** A question set for admin's preview, after a `previewSet` or an `editSet`. */
   onPreview?: (preview: SetPreview) => void;
+  /** A played Test, after a `pastTest`. */
+  onPastTest?: (detail: PastDetail) => void;
+  /** The show window: admin pressed Test sound. */
+  onTestSound?: () => void;
+  /** Admin: the show window just played a sound. */
+  onPlayed?: () => void;
 }
 
 export interface ConnectOptions {
@@ -69,7 +76,27 @@ export function serverNow(): number {
 export function socketUrl(role: Role, where: Location = location, key: string | null = null): string {
   const proto = where.protocol === 'https:' ? 'wss:' : 'ws:';
   const host = import.meta.env?.DEV ? `${where.hostname}:${DEV_SERVER_PORT}` : where.host;
-  return `${proto}//${host}/ws?role=${role}${key ? `&key=${encodeURIComponent(key)}` : ''}`;
+  return `${proto}//${host}/ws?role=${role}${key ? `&key=${encodeURIComponent(key)}` : ''}${role === 'game' ? `&window=${windowId()}` : ''}`;
+}
+
+const WINDOW_KEY = 'qui7-window';
+let ownId: string | null = null;
+
+/** This game window's own id, the same after a reload, so the server knows the show window again (src/server/windows.ts). */
+function windowId(): string {
+  if (ownId) return ownId;
+  try {
+    ownId = sessionStorage.getItem(WINDOW_KEY);
+  } catch {
+    // Storage blocked: a new id each load.
+  }
+  ownId ??= `w-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+  try {
+    sessionStorage.setItem(WINDOW_KEY, ownId);
+  } catch {
+    // As above.
+  }
+  return ownId;
 }
 
 export function connect<R extends Role>(role: R, handlers: SocketHandlers<R>, options: ConnectOptions = {}): Link {
@@ -161,6 +188,9 @@ export function connect<R extends Role>(role: R, handlers: SocketHandlers<R>, op
         return;
       }
       if (message.type === 'pong') return;
+      if (message.type === 'testSound') return handlers.onTestSound?.();
+      if (message.type === 'played') return handlers.onPlayed?.();
+      if (message.type === 'pastTest') return handlers.onPastTest?.(message.detail);
       if (message.type === 'rejected') {
         handlers.onRejected?.(message.reason);
         return;

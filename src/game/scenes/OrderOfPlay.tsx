@@ -13,13 +13,15 @@
 import { Fragment } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { battingOrder } from '../../shared/game/batting';
-import { FLAP_ROW_MS, FLAP_SETTLE_MS } from '../../shared/motion';
+import { FLAP_ROW_MS, FLAP_SETTLE_MS, FLAP_STILL_MS } from '../../shared/motion';
 import type { GameView } from '../../shared/views';
 import { OVERS, TEA_AFTER } from '../../shared/vocab';
 import { BatIcon, Jerseys } from '../../ui/icons';
 import { prefersReducedMotion } from '../../ui/morph';
+import { DrsBadge } from '../../ui/AnswersPanel';
 import { Fit } from '../../ui/Scorecard';
 import { Shutter } from '../../ui/Shutter';
+import { StillToPlay } from '../../ui/StillToPlay';
 import { SplitFlap } from '../../ui/SplitFlap';
 import { Tins } from '../../ui/Tins';
 import { clatter } from '../sound';
@@ -77,21 +79,19 @@ export function OrderOfPlay({ view, toss = false, covered = false }: { view: Gam
               <span class="board">
                 <Fit class="nm">{s.name}</Fit>
                 <Jerseys count={s.thalas} />
+                {next <= OVERS && view.drsInHand.includes(s.name) ? <DrsBadge /> : null}
                 {s.name === firstIn ? <BatIcon class="bat" title="Bats first" /> : null}
               </span>
               <Tins value={s.runs} />
             </div>
           ))}
-          {view.stillToPlay ? (
-            <div class="still-to-play">
-              <span class="k">Still to play</span>
-              {view.stillToPlay.map((theme) => (
-                <span class="still" key={theme}>
-                  {theme}
-                </span>
-              ))}
+          {next === OVERS && view.drsInHand.length > 0 ? (
+            <div class="last-drs">
+              <span class="k">Last chance for DRS</span>
+              <span>{view.drsInHand.join(', ')}</span>
             </div>
           ) : null}
+          {view.stillToPlay ? <StillToPlay themes={view.stillToPlay} /> : null}
         </div>
       )}
     </div>
@@ -105,7 +105,7 @@ function TossBoard({ batting, live, covered, stillToPlay }: { batting: string[];
   // One clatter for the names, cut short by the covers or by leaving early (as on the order of play).
   const stopClatter = useRef(() => {});
   useEffect(() => {
-    if (animate && !covered) stopClatter.current = clatter((batting.length - 1) * FLAP_ROW_MS + FLAP_SETTLE_MS);
+    if (live && !covered) stopClatter.current = clatter(animate ? (batting.length - 1) * FLAP_ROW_MS + FLAP_SETTLE_MS : FLAP_STILL_MS);
     return () => stopClatter.current();
   }, []);
   useEffect(() => {
@@ -126,16 +126,7 @@ function TossBoard({ batting, live, covered, stillToPlay }: { batting: string[];
           ) : null}
         </div>
       ))}
-      {stillToPlay ? (
-        <div class="still-to-play">
-          <span class="k">Still to play</span>
-          {stillToPlay.map((theme) => (
-            <span class="still" key={theme}>
-              {theme}
-            </span>
-          ))}
-        </div>
-      ) : null}
+      {stillToPlay ? <StillToPlay themes={stillToPlay} /> : null}
     </div>
   );
 }

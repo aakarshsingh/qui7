@@ -21,7 +21,7 @@ import { currentOver, type GameState } from '../../src/shared/game/reducer';
 import { nextAction } from '../../src/shared/game/scenes';
 import { runsText } from '../../src/shared/runs';
 import { runsFor } from '../../src/shared/scoring';
-import { batchBusyMs, CARD_BUSY_MS, FLIP_MS, ROLL_MAX_MS } from '../../src/shared/motion';
+import { batchBusyMs, CARD_BUSY_MS, FLIP_MS, superBallMs } from '../../src/shared/motion';
 import { OVERS, TEA_AFTER, XI } from '../../src/shared/vocab';
 
 type Body = Command extends infer C ? (C extends Command ? Omit<C, 'seq'> : never) : never;
@@ -187,7 +187,7 @@ async function watchPlate(game: Page, name: string) {
 }
 
 test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, then the card by itself', async ({ page, context }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(150_000);
   const { server, state } = await serve((send, state) => {
     setUp(send, THREE);
     const at = state().order!.overs.indexOf(GEOGRAPHY) + 1;
@@ -222,10 +222,10 @@ test('an over from admin: the timeout, suggestions, drag, DRS, Timed out, Fix, t
   const lockIns = page.getByRole('region', { name: 'Lock-ins' });
   const runs = page.getByRole('region', { name: 'Runs' });
   const key = page.getByRole('region', { name: 'Answer key' });
-  /** A unit's runs before this over, as the Runs table writes them, plus `more`. */
+  /** A unit's runs before this over, as the Runs table writes them (a total has no plus), plus `more`. */
   const runsBefore = (name: string, more = 0) => {
     const n = state().overs.slice(0, -1).reduce((sum, o) => sum + runsFor(o.calls[name]!, o), more);
-    return n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0';
+    return n < 0 ? `−${-n}` : String(n);
   };
 
   await test.step('the key: ranks 1–11 with figures, aliases and runs, then the near misses', async () => {
@@ -537,7 +537,7 @@ test('the entry and all 11 rows fit a laptop, even with an alias on every row an
   await page.locator('.entry input.answer').fill(sample.questions[SPORTS].ranks[1].aliases[0]);
   await expect(page.getByRole('option').first()).toContainText(answerOf(SPORTS, 2));
   await page.locator('.entry input.answer').fill(sample.questions[SPORTS].ranks[0].aliases[0]);
-  await expect(page.locator('.entry .will-score')).toHaveText(/ have that answer$/);
+  await expect(page.locator('.entry .will-score')).toHaveText(/ (have|has) that answer$/);
 });
 
 test('a team that has used its DRS sees "DRS used" in words', async ({ page }) => {
@@ -575,7 +575,9 @@ test('Tea: the leaders, the toss, the pick and the confirm; the Powerplay double
   await expect.poll(() => state().powerplay!.leader).not.toBeNull();
   const leader = state().powerplay!.leader!;
   await expect(tea.locator('.leaders')).toContainText(`${leader} won the toss`);
-  await expect(next).toHaveText(`${leader} pick 5, 6 or 7`);
+  // A solo player picks, a team pick: the toss decides which.
+  const picks = state().units.find((u) => u.name === leader)!.kind === 'solo' ? 'picks' : 'pick';
+  await expect(next).toHaveText(`${leader} ${picks} 5, 6 or 7`);
 
   // Admin sees the themes behind 5–7.
   const themes = state().order!.overs;
@@ -601,6 +603,7 @@ test('Tea: the leaders, the toss, the pick and the confirm; the Powerplay double
 });
 
 test('a level final runs the Super Ball from admin; close of play writes history', async ({ page, context }) => {
+  test.setTimeout(60_000);
   const { server, data, state } = await serve((send, state) => {
     setUp(send, TWO);
     for (let n = 1; n <= OVERS; n += 1) {
@@ -620,6 +623,8 @@ test('a level final runs the Super Ball from admin; close of play writes history
   const key = page.getByRole('region', { name: 'Answer key' });
   await expect(key).toContainText(sample.superBall.text);
   const [a, b] = state().superBall!.order as [string, string];
+  // A solo player wins, a team win.
+  const wins = state().units.find((u) => u.name === a)!.kind === 'solo' ? 'wins' : 'win';
   const turn = page.getByRole('region', { name: 'The turn' });
   let entry = turn.getByRole('form', { name: `Answer for ${a}` });
   await expect(entry.getByLabel('DRS')).toHaveCount(0);
@@ -642,7 +647,7 @@ test('a level final runs the Super Ball from admin; close of play writes history
   const board = game.locator('[data-scene="superBall"]');
   await expect(board.locator('.k-over')).toHaveText('Super Ball');
   await expect(board.locator(`.unit[data-unit="${a}"] .chip`)).toHaveText('+1');
-  await expect(board.locator(`.unit[data-unit="${b}"] .chip`)).toHaveText('−2');
+  await expect(board.locator(`.unit[data-unit="${b}"] .chip`)).toHaveText('−2', { timeout: superBallMs(11, 1, true) + 2_000 });
   // Seen, not only there: each chip clear of its name board.
   for (const u of [a, b]) {
     const chip = (await board.locator(`.unit[data-unit="${u}"] .chip`).boundingBox())!;
@@ -652,10 +657,10 @@ test('a level final runs the Super Ball from admin; close of play writes history
   await expect(board.locator('.sc-wides-list')).toContainText('qqqq');
   await expect(board.locator('.sc-wide-by')).toHaveText(`(${b})`);
   await game.close();
-  await expect(result.locator('.result-line')).toHaveText(`${a} win the Super Ball`);
+  await expect(result.locator('.result-line')).toHaveText(`${a} ${wins} the Super Ball`);
   await expect(result.locator('.crown')).toHaveCount(1);
 
-  await page.waitForTimeout(ROLL_MAX_MS + 100);
+  while (server.session.busy()) await page.waitForTimeout(100);
   await expect(next).toHaveText('Close of play');
   await next.click();
   await expect.poll(() => state().scene).toBe('closed');
@@ -664,6 +669,49 @@ test('a level final runs the Super Ball from admin; close of play writes history
   expect(history).toHaveLength(1);
   expect(history[0]!.set).toBe(SET_ID);
   expect(history[0]!.outcome).toEqual({ kind: 'win', winner: a, margin: 0, by: 'superBall' });
+
+  // The result card, from Close of play: reworded, then downloaded as a picture.
+  await page.getByRole('button', { name: 'Make the result card' }).click();
+  await expect(page.locator('.rc h1')).toHaveText(`${a} ${wins} the Super Ball`);
+  await page.getByLabel('Award').first().fill('Made-up Medal');
+  await expect(page.locator('.rc-award').first()).toContainText('Made-up Medal');
+  const [picture] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download card' }).click()]);
+  expect(picture.suggestedFilename()).toMatch(/^qui7-test-1-.*\.png$/);
+  const png = readFileSync(await picture.path());
+  expect([png.subarray(1, 4).toString(), png.readUInt32BE(16)]).toEqual(['PNG', 1080]);
+  expect(png.readUInt32BE(20)).toBeGreaterThanOrEqual(1920);
+  expect(png.length, 'not a blank picture').toBeGreaterThan(80_000);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+
+  // Past Tests: here at once, and on admin's first screen once the next Test starts; it opens over by over.
+  const past = page.getByRole('region', { name: 'Past Tests' });
+  await expect(past.locator('.past-row')).toContainText(`${a} ${wins} the Super Ball`);
+  await next.click();
+  await expect.poll(() => state().scene).toBe('setup');
+  await page.reload();
+  await openAdmin(page, server.url);
+  // Counted towards a series after the event, then taken out.
+  const kept = () => new Store(join(data, 'store')).tests[0]!.series;
+  await past.getByRole('button', { name: 'Count towards a series' }).click();
+  await past.getByLabel('Series for Test 1').fill('Winter Series');
+  await past.getByLabel('Series for Test 1').press('Enter');
+  await expect(past.getByRole('button', { name: 'In Winter Series: change' })).toBeVisible();
+  expect(kept()).toBe('Winter Series');
+  expect(state().scene, 'Enter saved the series and pressed nothing else').toBe('setup');
+  await past.getByRole('button', { name: 'In Winter Series: change' }).click();
+  await past.getByRole('button', { name: 'Take it out' }).click();
+  await expect(past.getByRole('button', { name: 'Count towards a series' })).toBeVisible();
+  expect(kept()).toBeNull();
+  await past.getByRole('button', { name: /^Open Test 1/ }).click();
+  const played = page.getByRole('region', { name: 'Test 1', exact: true });
+  await expect(played.locator('.sheet tbody tr')).toHaveCount(OVERS + 1);
+  await expect(played.locator('[data-over="superBall"]')).toContainText('qqqq');
+  await played.locator('[data-over="superBall"] summary').click();
+  await expect(played.locator('[data-over="superBall"] li')).toHaveCount(11);
+  await page.keyboard.press('Enter');
+  expect(state().scene, 'Enter presses nothing unseen').toBe('setup');
+  await played.getByRole('button', { name: 'Back' }).click();
+  await expect(past).toBeVisible();
 });
 
 test('Playing conditions: Next steps through the slides and back; Undo steps back a slide with no Third umpire', async ({ page, context }) => {
@@ -693,8 +741,11 @@ test('Playing conditions: Next steps through the slides and back; Undo steps bac
     await expect(next).toHaveText(label);
     await next.click();
   }
-  await expect(next).toHaveText('Back to the order of play');
+  // The sample over comes next; the host who doesn't want it goes back from here, or from any step of it.
+  await expect(next).toHaveText('Sample over 1 of 6: The question');
   await next.click();
+  await expect(game.locator('.sample-over[data-step="1"]')).toBeVisible();
+  await page.locator('.admin-main').getByRole('button', { name: 'Back to the order of play' }).click();
   await expect.poll(() => state().scene).toBe('board');
   await expect(next).toHaveText('Start over 1');
   await expect(game.locator('[data-scene="board"]')).toBeVisible();
@@ -927,7 +978,7 @@ test('one answer, one team: a held row can not be tapped, dragged, suggested or 
   await expect(box).toHaveValue('');
   await box.fill(held);
   await expect(page.getByRole('option').filter({ hasText: held })).toHaveCount(0);
-  await expect(entry.locator('.will-score')).toHaveText(`${a} have that answer`);
+  await expect(entry.locator('.will-score')).toHaveText(new RegExp(`^${a} (have|has) that answer$`));
   await expect(entry.getByRole('button', { name: 'Lock' })).toBeDisabled();
   await box.press('Enter');
   await expect.poll(() => currentOver(state())!.calls[b]).toBeUndefined();
@@ -950,7 +1001,7 @@ test('one answer, one team: a held row can not be tapped, dragged, suggested or 
   await row.click();
   await expect(fixBox).toHaveValue(q.ranks[4].answer);
   await fixBox.fill(held);
-  await expect(fix.locator('.will-score')).toHaveText(`${a} have that answer`);
+  await expect(fix.locator('.will-score')).toHaveText(new RegExp(`^${a} (have|has) that answer$`));
   await expect(fix.getByRole('button', { name: 'Save fix' })).toBeDisabled();
   expect(currentOver(state())!.calls[b]!.result).toEqual({ kind: 'rank', rank: 5 });
 });

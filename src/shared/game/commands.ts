@@ -6,6 +6,7 @@
  * One answer belongs to one team: Lock and Fix refuse an answer another team
  * holds this over (T22).
  */
+import { verb } from '../words';
 import { fold } from '../match';
 import { QuestionSetSchema, type ListEntry, type QuestionSet } from '../schema';
 import { canCallDrs } from '../scoring';
@@ -169,10 +170,10 @@ export function decide(state: GameState, command: Command, env: Env): Decision {
       if (!isText(command.text)) return reject('type the answer first');
       if (!isRank(command.rank)) return reject('the rank must be a whole number, or none for a Wide');
       if (command.drs && sb) return reject('DRS is not used in the Super Ball');
-      if (command.drs && !canCallDrs(callsOf(state, command.unit))) return reject(`${command.unit} has used their DRS`);
+      if (command.drs && !canCallDrs(callsOf(state, command.unit))) return reject(`${command.unit} ${verb('have', command.unit, state.units)} used their DRS`);
       const list = sb ? state.set!.superBall! : state.set!.questions[over!.theme]!;
       const held = holder(sb ? sb.calls : over!.calls, list, command.unit, command);
-      if (held) return reject(`${held} have that answer`);
+      if (held) return reject(`${held} ${verb('have', held, state.units)} that answer`);
       return accept({
         type: 'answerLocked',
         unit: command.unit,
@@ -186,9 +187,9 @@ export function decide(state: GameState, command: Command, env: Env): Decision {
       if (!isText(command.text)) return reject('type the answer first');
       if (!isRank(command.rank)) return reject('the rank must be a whole number, or none for a Wide');
       const earlier = state.overs.slice(0, -1).flatMap((o) => (o.calls[command.unit] ? [o.calls[command.unit]!] : []));
-      if (command.drs && !canCallDrs(earlier)) return reject(`${command.unit} has used their DRS`);
+      if (command.drs && !canCallDrs(earlier)) return reject(`${command.unit} ${verb('have', command.unit, state.units)} used their DRS`);
       const held = holder(over!.calls, state.set!.questions[over!.theme]!, command.unit, command);
-      if (held) return reject(`${held} have that answer`);
+      if (held) return reject(`${held} ${verb('have', held, state.units)} that answer`);
       return accept({
         type: 'lockFixed',
         unit: command.unit,

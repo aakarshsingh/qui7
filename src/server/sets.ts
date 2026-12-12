@@ -9,7 +9,7 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { QuestionSetSchema, describeIssues, type QuestionSet } from '../shared/schema';
+import { QuestionSetSchema, describeIssues, onlyRepeats, repeatedFamilies, type QuestionSet } from '../shared/schema';
 import { replaceFile } from './files';
 
 export interface SetListing {
@@ -21,6 +21,8 @@ export interface SetListing {
   sample?: boolean;
   /** In the upload folder (data/tests/), so admin may delete it; never a sample. */
   removable?: boolean;
+  /** A family plays twice in it, and the host allowed that (`allowRepeats` in the file). */
+  repeatAllowed?: boolean;
 }
 
 /** The part of a set an edit changes: an over, by its theme, or the Super Ball. */
@@ -80,7 +82,8 @@ export class SetLibrary {
       if (!parsed) return { id, ok: false, notes: ['not valid JSON'], ...removable };
       if (!parsed.success) return { id, ok: false, notes: describeIssues(parsed.error.issues), ...removable };
       const set = parsed.data;
-      return { id, ok: true, notes: [`Test ${set.test}, ${set.date}`], test: set.test, sample: set.sample === true, ...removable };
+      const repeat = set.allowRepeats && repeatedFamilies(set.questions).length > 0 ? { repeatAllowed: true } : {};
+      return { id, ok: true, notes: [`Test ${set.test}, ${set.date}`], test: set.test, sample: set.sample === true, ...removable, ...repeat };
     });
   }
 
@@ -143,7 +146,8 @@ export class SetLibrary {
 /** A name an uploaded set may take: letters, digits, dashes and underscores, up to 64. */
 const SET_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
-export type SaveOutcome = { ok: true; id: string } | { ok: false; problems: string[] };
+/** `repeat`: a repeated family is the only problem, so the host may send the set again with `allowRepeats: true`. */
+export type SaveOutcome = { ok: true; id: string } | { ok: false; problems: string[]; repeat?: true };
 
 /**
  * Checks an uploaded set and writes it to `dir` as `<name>.json`, replacing a
@@ -154,7 +158,7 @@ export function saveSet(dir: string, name: unknown, raw: unknown): SaveOutcome {
     return { ok: false, problems: ['name: use letters, digits, dashes and underscores (up to 64), not starting with "roster"'] };
   }
   const parsed = QuestionSetSchema.safeParse(raw);
-  if (!parsed.success) return { ok: false, problems: describeIssues(parsed.error.issues) };
+  if (!parsed.success) return { ok: false, problems: describeIssues(parsed.error.issues), ...(onlyRepeats(raw) ? { repeat: true as const } : {}) };
   mkdirSync(dir, { recursive: true });
   replaceFile(join(dir, `${name}.json`), `${JSON.stringify(raw, null, 2)}\n`);
   return { ok: true, id: `${basename(dir)}/${name}` };

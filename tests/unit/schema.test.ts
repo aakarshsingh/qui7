@@ -6,6 +6,7 @@ import {
   RosterSchema,
   SeriesSchema,
   describeIssues,
+  onlyRepeats,
   type QuestionSet,
 } from '../../src/shared/schema';
 import { FAMILIES } from '../../src/shared/vocab';
@@ -88,6 +89,42 @@ describe('question set schema', () => {
     b!.family = a!.family;
     b!.shape = a!.shape;
     expect(problems(set).join('\n')).toMatch(/family/);
+  });
+
+  describe('a family used twice', () => {
+    const repeat = () => {
+      const set = sampleSet();
+      const [a, b] = Object.values(set.questions);
+      b!.family = a!.family;
+      b!.shape = a!.shape;
+      return set;
+    };
+
+    it('is accepted only with allowRepeats: true', () => {
+      expect(problems({ ...repeat(), allowRepeats: true })).toEqual([]);
+      expect(problems({ ...repeat(), allowRepeats: false })).toHaveLength(1);
+      expect(problems({ ...repeat(), allowRepeats: 'yes' }).join()).toContain('allowRepeats');
+      const [first, second] = Object.keys(repeat().questions);
+      const [line] = problems(repeat());
+      expect(line).toContain(first);
+      expect(line).toContain(second);
+    });
+
+    it('is the host\'s call only when nothing else is wrong', () => {
+      expect(onlyRepeats(repeat())).toBe(true);
+      expect(onlyRepeats(sampleSet()), 'a clean set').toBe(false);
+      expect(onlyRepeats({ ...repeat(), allowRepeats: 'yes' })).toBe(false);
+      for (const spoil of [
+        (q: QuestionSet['questions'][string]) => q.ranks.pop(),
+        (q: QuestionSet['questions'][string]) => (q.shape = 'Z9'),
+        (q: QuestionSet['questions'][string]) => q.ranks[0]!.aliases.push(q.ranks[1]!.answer),
+      ]) {
+        const set = repeat();
+        spoil(Object.values(set.questions)[3]!);
+        expect(onlyRepeats(set)).toBe(false);
+        expect(problems({ ...set, allowRepeats: true }), 'the field excuses nothing else').not.toEqual([]);
+      }
+    });
   });
 
   it('rejects a shape code from another family', () => {

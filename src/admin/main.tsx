@@ -24,11 +24,17 @@ import { useEffect } from 'preact/hooks';
 import { connect, type Link, type Status } from '../client/socket';
 import type { SetPreview } from '../server/session';
 import type { RosterEdit } from '../server/store';
+import type { PastDetail } from '../shared/past';
 import type { AdminView } from '../shared/views';
+import { OVERS } from '../shared/vocab';
 import { ControlBar, nextReady, pressNext, sceneName, type Press } from './ControlBar';
+import type { PopupSwitch } from './Popups';
+import type { SoundCheckSend } from './SoundCheck';
+import { DrsReminder } from './DrsReminder';
 import { FinalScreen } from './screens/Final';
 import { Lock } from './screens/Lock';
 import { OverScreen } from './screens/Over';
+import { PastTestScreen, PastTestsPanel, type PastTab } from './screens/PastTests';
 import { PowerplayScreen } from './screens/Powerplay';
 import { PreviewScreen } from './screens/Preview';
 import { ReviewRow } from './screens/Review';
@@ -46,8 +52,14 @@ const status = signal<Status>('closed');
 /** The state number a press went out from, until the server answers. */
 const waitingOn = signal<number | null>(null);
 const notice = signal<string | null>(null);
+/** Counts the sounds the show window has played, for the light in the bar. */
+const played = signal(0);
 /** The question set open in the preview, as the server last sent it; null when closed. */
 const preview = signal<SetPreview | null>(null);
+/** The played Test open on screen; null when closed. */
+const past = signal<PastDetail | null>(null);
+/** What it opens as: its answer sheet or its result card. */
+let pastTab: PastTab = 'sheet';
 /** The server refused this device's admin key; the lock screen asks for it. */
 const keyRefused = signal(false);
 /** The key being tried was typed on the lock screen, so a refusal means it didn't match. */
@@ -112,6 +124,7 @@ function unlock() {
         view.value = v;
         // The preview is a setup screen: past setup it is gone, not waiting for the next Test.
         if (v.scene !== 'setup') preview.value = null;
+        if (v.scene !== 'setup' && v.scene !== 'closed') past.value = null;
       }),
     onStatus: (s) =>
       batch(() => {
@@ -124,6 +137,11 @@ function unlock() {
         say(reason);
       }),
     onPreview: (p) => (preview.value = p),
+    onPastTest: (d) => {
+      past.value = d;
+      scrollTo(0, 0);
+    },
+    onPlayed: () => (played.value += 1),
     onKeyRefused: () => {
       keepKey(null);
       lock();
@@ -166,6 +184,7 @@ function lock() {
     waitingOn.value = null;
     notice.value = null;
     preview.value = null;
+    past.value = null;
   });
 }
 
@@ -208,6 +227,17 @@ function previewSet(setId: string) {
   if (!link?.send({ type: 'previewSet', setId })) say('Not connected to the server.');
 }
 
+/** Opens a played Test: the server answers with it. */
+function openPast(id: string, tab: PastTab) {
+  pastTab = tab;
+  if (!link?.send({ type: 'pastTest', id })) say('Not connected to the server.');
+}
+
+/** Counts a past Test towards a series, or takes it out; the list comes back with it. */
+function setTestSeries(id: string, name: string | null) {
+  if (!link?.send({ type: 'setTestSeries', id, name })) say('Not connected to the server.');
+}
+
 /** New words for one over (or the Super Ball) of an uploaded set; the server writes the file and answers with the set. */
 function saveWords(setId: string, part: string, text: string, smallPrint: string) {
   if (!link?.send({ type: 'editSet', setId, part, text, smallPrint })) say('Not connected to the server.');
@@ -225,12 +255,25 @@ function sound(on: boolean) {
   if (!link?.send({ type: 'setSound', on })) say('Not connected to the server.');
 }
 
+/** The pop-ups on the game: outside the log too. */
+const showPopup: PopupSwitch = (popup) => void (link?.send({ type: 'setPopup', popup }) || say('Not connected to the server.'));
+
+/** The answer sheet on the game, the same way. */
+const sheet = (on: boolean) => void (link?.send({ type: 'setSheet', on }) || say('Not connected to the server.'));
+
+/** The sound check: the volume, the show window and Test sound, outside the log too. */
+const soundCheck: SoundCheckSend = {
+  volume: (volume) => void (link?.send({ type: 'setVolume', volume }) || say('Not connected to the server.')),
+  show: (n) => void (link?.send({ type: 'setShowWindow', n }) || say('Not connected to the server.')),
+  test: () => void (link?.send({ type: 'testSound' }) || say('Not connected to the server.')),
+};
+
 /** Enter presses Next, unless the host is typing, on another button, or in the preview. */
 function useEnterForNext() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Not from the preview: Enter there would set the order of play unseen.
-      if (e.key !== 'Enter' || e.repeat || e.defaultPrevented || preview.value) return;
+      // Not from the preview or a past Test: Enter there would press a Next the host isn't looking at.
+      if (e.key !== 'Enter' || e.repeat || e.defaultPrevented || preview.value || past.value) return;
       const t = e.target as HTMLElement | null;
       if (t && t !== document.body && t.closest('input, textarea, select, button, a, [contenteditable]')) return;
       const v = view.value;
@@ -244,23 +287,28 @@ function useEnterForNext() {
 }
 
 function Screen({ v }: { v: AdminView }) {
+  if (past.value) return <PastTestScreen key={past.value.test.id} detail={past.value} first={pastTab} onClose={() => (past.value = null)} />;
   if (v.scene === 'setup' && v.store) {
     if (preview.value) return <PreviewScreen preview={preview.value} onClose={() => (preview.value = null)} onSave={saveWords} />;
     return (
       <main class="admin-main setup">
         <TestSetup view={v} store={v.store} press={press} edit={edit} removeSet={removeSet} previewSet={previewSet} />
-        <Roster roster={v.store.roster} edit={edit} />
+        <div class="setup-side">
+          <Roster roster={v.store.roster} edit={edit} />
+          <PastTestsPanel tests={v.store.past} names={v.store.seriesNames} open={openPast} setSeries={setTestSeries} />
+        </div>
       </main>
     );
   }
-  if (v.scene === 'over' || v.scene === 'superBall') return <OverScreen view={v} press={press} />;
-  if (v.scene === 'tea') return <PowerplayScreen view={v} press={press} />;
-  if (v.scene === 'final' || v.scene === 'closed') return <FinalScreen view={v} press={press} />;
+  if (v.scene === 'over' || v.scene === 'superBall') return <OverScreen view={v} press={press} popup={showPopup} />;
+  if (v.scene === 'tea') return <PowerplayScreen view={v} press={press} sheet={sheet} />;
+  if (v.scene === 'final' || v.scene === 'closed') return <FinalScreen view={v} press={press} openPast={openPast} setSeries={setTestSeries} sheet={sheet} />;
   return (
     <main class="admin-main">
       <section class="panel scene-card" aria-label={sceneName(v)}>
         <h2>{sceneName(v)}</h2>
         <p>{v.next ? `Next: ${v.next.label}.` : 'Nothing left to do in this Test.'}</p>
+        {v.scene === 'board' && v.overs.length === OVERS - 1 ? <DrsReminder view={v} last /> : null}
         {v.scene === 'board' ? (
           <div class="row">
             <button class="secondary" disabled={!v.allowed.includes('showConditions')} onClick={() => press({ type: 'showConditions' })}>
@@ -277,7 +325,7 @@ function Screen({ v }: { v: AdminView }) {
             </button>
           </div>
         ) : null}
-        <ReviewRow view={v} press={press} />
+        <ReviewRow view={v} press={press} sheet={sheet} />
       </section>
     </main>
   );
@@ -291,7 +339,7 @@ function App() {
     <div class="app">
       {v ? (
         <>
-          <ControlBar view={v} status={status.value} waiting={waitingOn.value !== null} press={press} undo={undo} lock={lock} sound={sound} newTest={newTest} />
+          <ControlBar view={v} status={status.value} waiting={waitingOn.value !== null} press={press} undo={undo} lock={lock} sound={sound} soundCheck={soundCheck} played={played.value} newTest={newTest} />
           <Screen v={v} />
         </>
       ) : (

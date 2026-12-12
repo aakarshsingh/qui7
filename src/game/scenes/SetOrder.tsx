@@ -7,7 +7,7 @@
 import { Fragment } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import type { GameView } from '../../shared/views';
-import { FLAP_SETTLE_MS } from '../../shared/motion';
+import { FLAP_SETTLE_MS, FLAP_STILL_MS } from '../../shared/motion';
 import { TEA_AFTER } from '../../shared/vocab';
 import { prefersReducedMotion } from '../../ui/morph';
 import { SplitFlap } from '../../ui/SplitFlap';
@@ -29,7 +29,7 @@ export function SetOrder({ view, live, covered }: { view: GameView; live: boolea
   // covers: Bad light cuts it short, as does leaving the board early (the toss, an undo).
   const stopClatter = useRef(() => {});
   useEffect(() => {
-    if (animate && !covered) stopClatter.current = clatter((overs.length - 1) * ROW_DELAY_MS + FLAP_SETTLE_MS);
+    if (live && !covered) stopClatter.current = clatter(animate ? (overs.length - 1) * ROW_DELAY_MS + FLAP_SETTLE_MS : FLAP_STILL_MS);
     return () => stopClatter.current();
   }, []);
   useEffect(() => {

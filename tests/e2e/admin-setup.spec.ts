@@ -4,7 +4,7 @@
  * the series switch. Pages are built into a temp folder and served by the
  * real server, with a temp data folder whose store may be seeded first.
  */
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -282,6 +282,43 @@ test('Test setup: a set, 1 to 5 entries, the repeat warning and the series switc
   await expect.poll(() => state().series).toEqual({ on: false, name: null });
 });
 
+test('a picked team follows its edit, and removed teams leave room: three removed, three added again, all three picked', async ({ page }) => {
+  const { server, state } = await serve({
+    seed: (store) => ['Ashaa', 'Binaa', 'Chitraa'].forEach((p) => store.edit({ op: 'saveEntry', name: '', players: [p] })),
+  });
+  await page.goto(`${server.url}/admin/`);
+  await unlock(page);
+  const setup = page.getByRole('region', { name: 'Test setup' });
+  const players = page.getByRole('region', { name: 'Roster' }).getByLabel('Players');
+  const team = (n: string) => setup.locator(`.team[data-entry="${n}"]`);
+  const inTest = () => state().units.map((u) => u.name);
+  for (const n of ['ASHAA', 'BINAA', 'CHITRAA']) await setup.getByLabel(n).check();
+  await setup.getByRole('button', { name: 'Use these 3' }).click();
+  await expect.poll(inTest).toEqual(['ASHAA', 'BINAA', 'CHITRAA']);
+
+  // An edit reaches the Test by itself.
+  await team('BINAA').getByRole('button', { name: 'Edit' }).click();
+  await expect(players, 'loaded into the form').toHaveValue('Binaa');
+  await players.fill('Esha');
+  await players.press('Enter');
+  await expect.poll(inTest).toEqual(['ASHAA', 'ESHA', 'CHITRAA']);
+  await expect(setup.getByLabel('ESHA')).toBeChecked();
+
+  // All three removed and added again: none of the old ones counts, and all three can be ticked at once.
+  for (const n of ['ASHAA', 'ESHA', 'CHITRAA']) {
+    await team(n).getByRole('button', { name: 'Remove' }).click();
+    await expect(team(n)).toHaveCount(0);
+  }
+  await expect(setup.locator('.cap-note')).toContainText('0 picked');
+  for (const [p, n] of [['Asha', 'ASHA'], ['Bina', 'BINA'], ['Chitra', 'CHITRA']] as const) {
+    await players.fill(p);
+    await players.press('Enter');
+    await setup.getByLabel(n).check();
+  }
+  await setup.getByRole('button', { name: 'Use these 3' }).click();
+  await expect.poll(inTest).toEqual(['ASHA', 'BINA', 'CHITRA']);
+});
+
 test('a double click on Next sends one command, and Enter presses Next', async ({ page }) => {
   const { server, state } = await serve({ script: (send) => setUp(send) });
   const commands: string[] = [];
@@ -363,6 +400,49 @@ test('uploads several question sets at once: each file saved or refused on its o
   await expect(sets).toContainText('tests/test-5');
   await expect(sets).toContainText('tests/test-6');
   await expect(sets).not.toContainText('tests/broken');
+});
+
+test('a set that only repeats a family is asked about, file by file: Cancel saves nothing, Add anyway saves it and marks it', async ({ page }) => {
+  const { server, data } = await serve({ uploads: true });
+  await page.goto(`${server.url}/admin/`);
+  await unlock(page);
+  const [a, b] = THEMES as [string, string];
+  const { family, shape } = sample.questions[a];
+  const repeat = { ...sample, questions: { ...sample.questions, [b]: { ...sample.questions[b], family, shape } } };
+  const worse = { ...repeat, questions: { ...repeat.questions, [a]: { ...sample.questions[a], ranks: [] } } };
+  const file = (name: string, set: unknown) => ({ name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(set)) });
+  const saved = () => (existsSync(join(data, 'tests')) ? readdirSync(join(data, 'tests')).sort() : []);
+  await page.getByLabel('Question set file').setInputFiles([
+    file('twice-1.json', repeat),
+    file('clean.json', sample),
+    file('twice-2.json', repeat),
+    file('worse.json', worse),
+    file('allowed.json', { ...repeat, allowRepeats: true }),
+  ]);
+  const notes = page.locator('.upload-notes li');
+  await expect(notes).toHaveCount(5);
+  const ask = (name: string) => page.getByRole('group', { name: `Repeat in ${name}` });
+  await expect(ask('twice-1.json')).toContainText('It is a repeat. Add anyway?');
+  for (const word of [family, a, b]) await expect(ask('twice-1.json')).toContainText(word);
+  for (const answer of ANSWERS) expect(await ask('twice-1.json').textContent()).not.toContain(answer);
+  await expect(notes.nth(1)).toHaveText('clean.json: saved as tests/clean.');
+  await expect(notes.nth(3)).toContainText('worse.json: not saved:');
+  await expect(notes.nth(4)).toHaveText('allowed.json: saved as tests/allowed.');
+  await expect(page.getByRole('button', { name: 'Add anyway' })).toHaveCount(2);
+  expect(saved(), 'nothing saved while it asks').toEqual(['allowed.json', 'clean.json']);
+
+  await ask('twice-1.json').getByRole('button', { name: 'Cancel' }).click();
+  await expect(notes.nth(0)).toHaveText('twice-1.json: not saved.');
+  await ask('twice-2.json').getByRole('button', { name: 'Add anyway' }).click();
+  await expect(notes.nth(2)).toHaveText('twice-2.json: saved as tests/twice-2.');
+  expect(saved()).toEqual(['allowed.json', 'clean.json', 'twice-2.json']);
+  expect(JSON.parse(readFileSync(join(data, 'tests', 'twice-2.json'), 'utf8')).allowRepeats).toBe(true);
+
+  const row = (id: string) => page.locator(`.set[data-set="${id}"]`);
+  await expect(row('tests/twice-2')).toContainText('repeat allowed');
+  await expect(row('tests/clean')).not.toContainText('repeat allowed');
+  await row('tests/twice-2').getByRole('radio').click();
+  await expect.poll(() => server.session.state.setId).toBe('tests/twice-2');
 });
 
 test('deletes an uploaded question set after Confirm delete; Cancel keeps it; no Delete on a sample or the loaded set', async ({ page }) => {

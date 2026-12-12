@@ -4,11 +4,12 @@
  * close play), and, after close of play, that the Test is saved to history.
  */
 import { resultText } from '../../game/scenes/Final';
+import { runsText } from '../../shared/runs';
 import type { AdminView } from '../../shared/views';
 import { JerseyIcon } from '../../ui/icons';
-import { signed } from '../AnswerKey';
 import type { Press } from '../ControlBar';
-import { ReviewRow } from './Review';
+import { PastTestsPanel, type OpenPast, type SetTestSeries } from './PastTests';
+import { ReviewRow, type SheetSwitch } from './Review';
 
 const Crown = () => (
   <svg class="crown" viewBox="0 0 24 24" role="img" aria-label="Winner">
@@ -17,7 +18,7 @@ const Crown = () => (
   </svg>
 );
 
-export function FinalScreen({ view, press }: { view: AdminView; press: Press }) {
+export function FinalScreen({ view, press, openPast, setSeries, sheet }: { view: AdminView; press: Press; openPast: OpenPast; setSeries: SetTestSeries; sheet: SheetSwitch }) {
   const result = view.result;
   const winner = result?.kind === 'win' ? result.winner : null;
   const closed = view.scene === 'closed';
@@ -25,7 +26,7 @@ export function FinalScreen({ view, press }: { view: AdminView; press: Press }) 
     <main class="admin-main">
       <section class="panel final-admin" aria-label="The result">
         <h2>{closed ? 'Close of play' : 'The result'}</h2>
-        {result ? <p class="result-line">{resultText(result)}</p> : null}
+        {result ? <p class="result-line">{resultText(result, view.units)}</p> : null}
         <table class="runs-table">
           <tbody>
             {view.standings.map((s) => (
@@ -35,7 +36,7 @@ export function FinalScreen({ view, press }: { view: AdminView; press: Press }) 
                   {s.name === winner ? <Crown /> : null}
                   {s.name}
                 </td>
-                <td class={`true ${s.runs < 0 ? 'minus' : ''}`}>{signed(s.runs)}</td>
+                <td class={`true ${s.runs < 0 ? 'minus' : ''}`}>{runsText(s.runs, { plus: false })}</td>
                 <td>
                   {Array.from({ length: s.thalas }, (_, i) => (
                     <JerseyIcon key={i} title="Thala" class="jersey" />
@@ -56,8 +57,18 @@ export function FinalScreen({ view, press }: { view: AdminView; press: Press }) 
               ? ''
               : 'Next closes play and saves the Test to history.'}
         </p>
-        <ReviewRow view={view} press={press} />
+        {/* The Test just closed is the newest of the past ones */}
+        {closed && view.store?.past[0]?.log ? (
+          <div class="row">
+            <button type="button" class="primary" onClick={() => openPast(view.store!.past[0]!.id, 'card')}>
+              Make the result card
+            </button>
+            <span class="sub">One picture of the night, to share.</span>
+          </div>
+        ) : null}
+        <ReviewRow view={view} press={press} sheet={sheet} />
       </section>
+      {closed && view.store ? <PastTestsPanel tests={view.store.past} names={view.store.seriesNames} open={openPast} setSeries={setSeries} /> : null}
     </main>
   );
 }

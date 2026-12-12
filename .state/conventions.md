@@ -129,7 +129,7 @@
   `LowSync`, written by `replaceFile` in `server/files`, which retries a rename Windows refuses; not lowdb 8, which needs Node 26, and not
   `JSONFileSyncPreset`, which goes in-memory under `NODE_ENV=test`). They stay
   outside the event log: roster edits are their own socket message, so Undo
-  never touches them. History keeps player names, so past results outlive
+  never touches them; in setup a picked team's edit also writes a `unitsPicked` event, so the Test follows. History keeps player names, so past results outlive
   the roster. Check pages against the real server with `npm run serve:dev`
   plus `npm run dev`.
 - Admin connects only after the share check and drops the socket and view
@@ -188,6 +188,12 @@
 - Sound (16F1, 16F8, 16F9): admin's `setSound` is the one switch, kept in the store, outside
   the log; the game follows the view's `sound` and wakes Chrome's audio on a click or key.
   A sound as long as an animation returns a stop: cut it on unmount and under covers. The
+  Only the show window gets `sound` (`src/server/windows.ts`: the first page id to connect, kept in the store;
+  admin can choose another), so game views differ per socket. `played` and `testSound` messages sit outside the log.
+  The murmur's level follows the view (`src/game/soundscape.ts`, `BED`), and the 77's last ticks follow the server's
+  clock; moments play where they are drawn. The crowd is CC0 files in `src/public/sounds/`, never hotlinked: add a source
+  to `CREDITS.md` with any new one. The e2e fake keeps them, taps, flips and ticks in `extras`, apart from `sounds`.
+  A sound that can't start within `LATE_MS` is dropped; sounds never depend on reduced motion. The
   e2e fake audio runs only after a trusted click or key (Playwright's evaluate counts as a
   gesture) and tells sounds apart by burst length (`CLANK_S`, `KNOCK_S`).
 - One answer, one team (16F7, T22): `decide` refuses a held row, and the schema a name
@@ -199,6 +205,33 @@
 - Deleting a set (fast path, 2026-12-12): admin's `removeSet` socket message, setup only, never the
   loaded set; `SetLibrary` deletes only from its `uploadDir` (sets listed `removable`) and moves the
   file to `data/backups/sets/`. Delete, then Confirm delete, on a `.set` row (not `.team`: tests count those).
+- Repeated families (2026-12-12): one family per Test stays the rule; `allowRepeats: true` in the set file is the
+  host's override, and it lives there because a set is checked again whenever it is read, edited or loaded.
+  `POST /api/sets` answers 409 `{ ok: false, repeat: true, problems }` when `onlyRepeats` holds; admin asks, then
+  sends the set again with the field. quiz-creator's Test picker sends the field itself: never rename it.
+- Reveal (first-game feedback, 2026-12-12): rows turn `ROW_INTERVAL_MS` apart and a called one waits `MARK_PAUSE_MS`
+  more; the Super Ball turns row by row (`superBallMs`). A DRS lock holds presses for `DRS_MOMENT_MS`, so a test that
+  locks straight after one is refused as `held`: wait it out. `cardBeatMs` moves the card and its knock together.
+  `.drs-hand` is DRS in hand, `.drs` the call. The pop-ups (`setPopup`, one at a time) live in memory, outside the log.
+- Colour meanings (Release 6, 2026-12-12): a white tin is only ever a total, a filled yellow only runs won, filled white only live
+  now. Pop-up tiles are claret (`styles/marks.css`); exceptions the architect approved: the stripe on the result card, and the score
+  tins in Past Tests. Nothing on the game is seen under 15px, the scaled sample over included. A solo player "wins", a team
+  "win": use `verb()` in `src/shared/words.ts`. A total has no plus, in admin too.
+- Game 2 feedback (2026-12-13): `BattingStrip` stands over the question, still, and a pop-up takes its place; `.turn-tag` says In now
+  and Next. Themes still to play are `ui/StillToPlay`: a shuffled handful, never in a row or column beside 5, 6, 7, which the room
+  read as their order. `setTestSeries` gives a past Test a series (history only, outside the log). A Test is dated by its first
+  over, not by Close of play. No two teams on a result card share a style (`giveStyles`).
+- Result card (2026-12-12): `src/shared/card.ts` makes the words from a `PastDetail` (pure; lines in `cardLines.ts`, each under the
+  thing that must be true), `ui/ResultCard` draws it with its own colours, and `admin/cardImage.ts` makes the PNG through an SVG
+  `foreignObject`, fonts written in. Test 1 must keep its approved card. `POST /api/backup` (`src/server/backup.ts`) is admin only.
+- Sample over (2026-12-12): slides past `RULE_SLIDES` are `SAMPLE_STEPS`; `src/shared/sample.ts` makes each step's view with the
+  real `gameView`, and `SampleOver` feeds it to the live `Over`. /rules plays `ui/SampleGame` instead, where a player types any country
+  (`src/shared/countries.ts`, all 195, so the box never gives the list away). It is the one real list in the
+  repo (countries by population, the architect's exception), so it can never be a Test's question.
+- Past Tests (2026-12-12): `src/server/archive.ts` joins the store's history to the `-closed` logs by id (`t-` and the
+  log's first time), read only. Don't add fields to `HistorySchema`: it is strict, so an older server would refuse the
+  store. `src/shared/past.ts` turns a state into overs, for the result card too; `full` (family, small print,
+  XI) is for admin's `pastTest` only. The game's answer sheet (`setSheet`, in memory) takes closed overs without it. Both draw `ui/AnswerSheet`.
 - Preview (fast path, 2026-12-12): every valid set row has Preview, which opens
   `screens/Preview` without loading the set: the seven overs and the Super Ball in the
   game's words, with the XI. Admin socket messages `previewSet` and `editSet` (setup only)

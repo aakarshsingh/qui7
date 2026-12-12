@@ -15,6 +15,7 @@ import {
   RosterSchema,
   SeriesSchema,
   describeIssues,
+  repeatedFamilies,
   type History,
   type QuestionSet,
   type Roster,
@@ -50,6 +51,8 @@ function summary(kind: Kind, data: unknown): string {
         set.superBall ? 'Super Ball list' : 'no Super Ball list',
       ];
       if (set.sample) parts.push('SAMPLE data');
+      const repeats = set.allowRepeats ? repeatedFamilies(set.questions) : [];
+      for (const r of repeats) parts.push(`repeat allowed: ${r.family} in "${r.other}" and "${r.theme}"`);
       return parts.join(', ');
     }
     case 'roster': {

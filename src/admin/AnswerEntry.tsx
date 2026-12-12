@@ -14,6 +14,8 @@
  * another team holds is never suggested or filled, and typed in full it is
  * refused in words: one answer, one team (T22).
  */
+import type { AdminView } from '../shared/views';
+import { verb } from '../shared/words';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { serverNow } from '../client/socket';
 import { rowOf, type CommandType } from '../shared/game/commands';
@@ -93,6 +95,8 @@ function Crease({ since }: { since: number }) {
 
 export interface EntryProps {
   unit: string;
+  /** Who plays, for the words: a team are in, a solo player is. */
+  units: AdminView['units'];
   list: KeyList;
   powerplay: boolean;
   /** Whether DRS may be ticked; null where DRS isn't used (the Super Ball). */
@@ -110,7 +114,7 @@ export interface EntryProps {
   held?: ReadonlyMap<number, string>;
 }
 
-export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, allowed, tapped = null, since = null, held }: EntryProps) {
+export function AnswerEntry({ unit, units, list, powerplay, drsAllowed, press, fix, allowed, tapped = null, since = null, held }: EntryProps) {
   const [text, setText] = useState(fix?.text ?? '');
   /** The picked suggestion; while set, the list is folded away. */
   const [chosen, setChosen] = useState<Suggestion | null>(fix ? forRank(list, fix.rank) : null);
@@ -212,7 +216,7 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
       }}
     >
       <div class="entry-head">
-        <span class="who-in">{fix ? `Fix ${unit}'s answer` : `${unit} are in`}</span>
+        <span class="who-in">{fix ? `Fix ${unit}'s answer` : `${unit} ${verb('are', unit, units)} in`}</span>
         {!fix && since !== null ? <Crease since={since} /> : null}
       </div>
       <input
@@ -266,17 +270,17 @@ export function AnswerEntry({ unit, list, powerplay, drsAllowed, press, fix, all
       </ul>
       <div class="entry-foot">
         {drsAllowed === true ? (
-          <label class="switch" title="Any negative on this answer becomes 0">
+          <label class={`switch drs-call ${drs ? 'on' : ''}`} title="Any negative on this answer becomes 0">
             <input type="checkbox" checked={drs} onChange={(e) => setDrs(e.currentTarget.checked)} />
-            DRS
+            {drs ? 'DRS called' : `Ask ${unit}: DRS?`}
           </label>
         ) : drsAllowed === false ? (
-          <span class="drs-used" title={`${unit} have used their DRS`}>
+          <span class="drs-used" title={`${unit} ${verb('have', unit, units)} used their DRS`}>
             DRS used
           </span>
         ) : null}
         <span class="will-score" title="Only you see this">
-          {holder ? `${holder} have that answer` : text.trim() && selected ? worth(selected, drsAllowed === true && drs, powerplay) : ''}
+          {holder ? `${holder} ${verb('have', holder, units)} that answer` : text.trim() && selected ? worth(selected, drsAllowed === true && drs, powerplay) : ''}
         </span>
       </div>
       <div class="entry-actions">

@@ -251,7 +251,8 @@ for (const [name, script] of Object.entries(SCENES)) {
 }
 
 test('screens: /rules', async ({ browser }) => {
-  test.setTimeout(120_000); // 6 slides at 3 sizes, each waiting for its pieces to hang in
+  const titles = [...RULE_SLIDES, 'A sample over'];
+  test.setTimeout(120_000); // 8 slides at 3 sizes, each waiting for its pieces to hang in
   for (const size of [{ width: 1920, height: 1080 }, { width: 1280, height: 650 }, { width: 390, height: 844 }]) {
     const page = await browser.newPage({ viewport: size });
     const server = servers[0] ?? (await serve(() => {}));
@@ -259,18 +260,18 @@ test('screens: /rules', async ({ browser }) => {
     const answers = [...Object.values<any>(sample.questions).flatMap((q) => [...q.ranks, ...q.nearMisses]), ...sample.superBall.ranks]
       .map((r) => r.answer)
       .filter((a) => !PUBLIC_TEXT.includes(a));
-    for (let n = 1; n <= RULE_SLIDES.length; n += 1) {
+    for (let n = 1; n <= titles.length; n += 1) {
       await expect(page.locator(`.slide[data-slide="${n}"]`)).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(2_500); // the pieces hang in, one after another
       const text = await page.evaluate(() => document.body.textContent ?? '');
       expect(answers.filter((a) => text.includes(a))).toEqual([]);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('How it works');
-      await expect(page.getByRole('status'), 'a slide change is announced').toHaveText(`Slide ${n} of ${RULE_SLIDES.length}: ${RULE_SLIDES[n - 1]}`);
+      await expect(page.getByRole('status'), 'a slide change is announced').toHaveText(`Slide ${n} of ${titles.length}: ${titles[n - 1]}`);
       await expectWordsFit(page, `/rules ${n} at ${size.width}px`, '.rules-page');
       if (size.width > 390) expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), `/rules ${n} fits a ${size.height}px window`).toBeLessThanOrEqual(0);
       await page.screenshot({ path: join(SHOTS, `rules-${n}-${size.width}.png`), fullPage: true });
-      if (n < RULE_SLIDES.length) await page.getByRole('button', { name: 'Next' }).click();
+      if (n < titles.length) await page.getByRole('button', { name: 'Next' }).click();
     }
     await page.close();
   }
@@ -577,7 +578,7 @@ test('the Wides line names every team, however many', async ({ browser }) => {
   await page.close();
 });
 
-test('the answers stage: the same rows in batting order, no stripe or This over; the bat alone marks the team in', async ({ browser }) => {
+test('the answers stage: the same rows in batting order, no stripe or This over; the team in has the bat, the white edge and In now', async ({ browser }) => {
   const server = await serve((send, state) => {
     setUp(send, false, [...FIVE]);
     send({ type: 'toss' });
@@ -1066,6 +1067,38 @@ test('the between-overs screens: five teams, the widest name in front with its T
     await end.close();
   }
   await (await at('final-level', (send, state) => toFinal(send, state, level, false, five))).close();
+
+  // The question with the longest batting strip: five teams, every name whole.
+  const asked = await at('question', (send) => {
+    setUp(send, false, five);
+    send({ type: 'toss' });
+    send({ type: 'openOver' });
+  });
+  await expect(asked.locator('.bat-slot')).toHaveCount(5);
+  const clear = await asked.evaluate(() => [document.querySelector('.bat-strip')!.getBoundingClientRect().bottom, document.querySelector('.o-text')!.getBoundingClientRect().top]);
+  expect(clear[0], 'above the question').toBeLessThanOrEqual(clear[1]!);
+  // Each team's DRS at the right of its own board, clear of the name.
+  const sides = await asked.locator('.bat-slot').evaluateAll((els) =>
+    els.map((e) => {
+      const [box, name, drs] = [e, e.querySelector('.bat-name')!, e.querySelector('.drs-hand')!].map((x) => x.getBoundingClientRect());
+      return { clear: name!.right <= drs!.left + 0.5, inside: drs!.right <= box!.right, right: box!.right - drs!.right < 20 };
+    }),
+  );
+  expect(sides).toEqual(Array(5).fill({ clear: true, inside: true, right: true }));
+  await asked.close();
+
+  // The answer sheet at its fullest: seven overs, five teams, the widest name; every line on one screen.
+  const server = await serve((send, state) => toFinal(send, state, widestLeads(state), false, five));
+  const page = await openGame(browser, server);
+  expect(server.session.setSheet(true, 'admin').ok).toBe(true);
+  await expect(page.locator('.sheet tbody tr')).toHaveCount(7);
+  await page.screenshot({ path: join(SHOTS, 'widest-sheet.png') });
+  expect(await bottomOf(page, '.sheet tfoot td')).toBeLessThanOrEqual(720);
+  const wide = await page.locator('.sheet').evaluate((el) => [...el.querySelectorAll('th, td')].filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => c.textContent));
+  expect(wide, 'nothing runs out of its column').toEqual([]);
+  expect(server.session.setSheet(false, 'admin').ok).toBe(true);
+  await expect(page.locator('[data-scene="final"]')).toBeVisible();
+  await page.close();
 });
 
 test('every page wears the Thala jersey as its favicon', async ({ page }) => {

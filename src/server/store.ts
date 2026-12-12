@@ -17,7 +17,8 @@ import { JSONFileSync } from 'lowdb/node';
 import { HistorySchema, RosterSchema, describeIssues, type Entry, type History, type Player, type Roster } from '../shared/schema';
 import { seriesTable, type SeriesRow } from '../shared/scoring';
 import { alreadyPlayed, type Played, type SetSummary, type StoreView } from '../shared/views';
-import { UNIT_NAME_MAX } from '../shared/vocab';
+import { UNIT_NAME_MAX, VOLUME_DEFAULT } from '../shared/vocab';
+import type { PastTest } from '../shared/past';
 import { replaceFile } from './files';
 
 export type HistoryTest = History['tests'][number];
@@ -29,6 +30,10 @@ interface Data {
   tests: HistoryTest[];
   /** Admin's sound switch (T24); absent in older files, which read as on. */
   sound?: boolean;
+  /** The game's volume, 0 to 100; absent reads as VOLUME_DEFAULT. */
+  volume?: number;
+  /** The show window's id (src/server/windows.ts), so it stays the one through a restart. */
+  showWindow?: string;
 }
 
 /**
@@ -120,7 +125,11 @@ export class Store {
         if (roster.entries.some((e) => e.id !== id && e.name === name)) return `${name} is already on the roster`;
         const members = names.map((n) => {
           const known = roster.players.find((p) => fold(p.name) === fold(n));
-          if (known) return known.id;
+          if (known) {
+            // Spelled anew in one of their own entries ("asha" → "Asha"): the new spelling is kept.
+            if (id !== undefined && entry(id)!.members.includes(known.id)) known.name = n;
+            return known.id;
+          }
           const added = { id: `p-${randomUUID().slice(0, 8)}`, name: n };
           roster.players.push(added);
           return added.id;
@@ -157,6 +166,15 @@ export class Store {
     });
   }
 
+  /**
+   * Counts a played Test towards a series after the event, or with null takes it out. A series
+   * already known by that name, however typed, is that series.
+   */
+  setTestSeries(test: HistoryTest, name: string | null): void {
+    const known = name === null ? undefined : this.seriesNames().find((s) => fold(s) === fold(name));
+    this.recordTest({ ...test, series: name === null ? null : (known ?? tidy(name)) });
+  }
+
   /** Takes a Test back out of history (its close of play was undone). */
   dropTest(id: string): void {
     if (!this.db.data.tests.some((t) => t.id === id)) return;
@@ -184,8 +202,8 @@ export class Store {
     return seriesTable(current ? [...tests, current] : tests);
   }
 
-  view(sets: SetSummary[]): StoreView {
-    return { roster: this.roster, sets, played: this.played(), seriesNames: this.seriesNames() };
+  view(sets: SetSummary[], past: PastTest[] = []): StoreView {
+    return { roster: this.roster, sets, played: this.played(), seriesNames: this.seriesNames(), past };
   }
 
   /** Admin's sound switch: on to begin with (T24). */
@@ -196,6 +214,26 @@ export class Store {
   setSound(on: boolean): void {
     this.db.update((data) => {
       data.sound = on;
+    });
+  }
+
+  get volume(): number {
+    return this.db.data.volume ?? VOLUME_DEFAULT;
+  }
+
+  setVolume(volume: number): void {
+    this.db.update((data) => {
+      data.volume = volume;
+    });
+  }
+
+  get showWindow(): string | null {
+    return this.db.data.showWindow ?? null;
+  }
+
+  setShowWindow(id: string): void {
+    this.db.update((data) => {
+      data.showWindow = id;
     });
   }
 
