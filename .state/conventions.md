@@ -205,6 +205,13 @@
 - Uploads go through `Session.saveSet` (v2.1): the file replaced is copied to `data/backups/sets/` first, and a changed copy of the loaded set
   is loaded again while setting up (`loaded: 'again'` in the answer), never once the order is set (`'old'`). The schema folds names with
   `match.ts`'s `fold`, so a set can't hold two rows the answer box reads as one.
+- The quiz page (v3): `/write/` (`src/write`) is a form (`src/shared/quizForm.ts`) checked with the server's own schema. It sends nothing
+  and holds no real question. Its sets carry `simple: true`, which excuses near misses and source links only; `QuestionSchema` (the corpus check) stays strict.
+  A change to a question's required fields needs `toSet` changed with it.
+- Guest host (v3): `src/server/guest.ts`. One pass at a time, kept in the store as a hash. A guest's socket is still role `admin`, so every new admin
+  message is refused to them until it is added to `ALLOWED`, and anything new in `adminView` or `StoreView` must be safe for them: `tests/integration/guest.test.ts`
+  marks the host's data HOSTONLY and looks for it. Whose a set or team is shows in its name (`guest-<pass>-…`, `g-<pass>-…`). Who hosted a Test is in the
+  store's `hosts`, beside the strict history. The host's admin is covered (`covered` in `src/admin/main.tsx`) while a guest has the quiz.
 - The log (v2.1): a last line cut short by a crash is dropped on opening and the file put right before the next event; opening never writes.
 - Deleting a set (fast path, 2026-12-12): admin's `removeSet` socket message, setup only, never the
   loaded set; `SetLibrary` deletes only from its `uploadDir` (sets listed `removable`) and moves the

@@ -107,6 +107,14 @@ Each Railway environment has its own volume, so upload sets in each one you use.
 
 **The result card.** At Close of play, **Make the result card** turns the Test into one tall picture for the group chat; **Card** beside any past Test does the same later. The app works out the facts by fixed rules: the runs over by over, the Thalas, each team's style, one award each, and the moment of the night. The lines are cricket puns that fit what happened, and they change from Test to Test. Reword anything, then **Download card**. It shows real answers, so don't send it to anyone who may still play that set. The picture is made in your browser; nothing is sent anywhere.
 
+## A quiz by someone else
+
+**Writing one.** Send a friend `/write/`. Seven questions, one at a time, each joining the list as it is locked in: a category (your seven are in the dropdown; any will do, and one used twice is numbered), the question, a subtitle and 11 answers. They write it by hand, or copy a brief for any AI and paste its reply, or paste a quiz or a list as they have it; all three end in the same boxes. **Preview** shows a question on the real game screen. Numbers, near misses and a source are extras. They can name the file, and download it. Nothing they type leaves their browser, and the page holds none of your questions. The file is marked `"simple": true`, which lets it in without the near misses and source links a set otherwise needs.
+
+**Hosting one.** On a server with an admin key, admin's first screen has **Guest host**: type their name, press **Hand over** and send them the link. It opens an admin of their own, with only the sets they upload, the teams they make and the sample; they never see your sets, roster, Past Tests or backup. It is shown once, works for 7 days, and **Take it back** ends it at once. Hand over only between Tests: it starts from a fresh setup.
+
+While they have it, your admin shows only that they do, so you can play too; **Open admin, answers and all** looks in. Taken back mid-Test, the Test is yours to finish. Every Test they began is kept in your Past Tests marked "Guest host" and their name.
+
 ## Rehearsal checklist
 
 Do this once before the night, with a second device as the Zoom audience:

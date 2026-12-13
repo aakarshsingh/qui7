@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Write a QUI7 quiz</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+/* The quiz page: the board's look, as the landing page. White is live or the one thing to press, yellow a label. */
+html { background: #171415; }
+body { margin: 0; }
+.write { min-height: 100vh; background: var(--g-board); color: var(--g-white); font: 400 17px/1.5 var(--text-font); }
+.write .head { display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 max(24px, 50% - 596px); background: var(--g-claret); border-bottom: 4px solid var(--g-yellow); box-shadow: 0 4px 0 var(--g-red); font: 400 30px/1 var(--board-font); letter-spacing: .02em; text-transform: uppercase; }
+.write .head a { color: inherit; text-decoration: none; }
+.write .head i { font-style: normal; color: var(--g-yellow); }
+.write .head .how { font-size: 18px; text-decoration: underline; text-underline-offset: 5px; }
+.write main { max-width: 1240px; margin: 0 auto; padding: 30px 24px 48px; box-sizing: border-box; display: grid; gap: 26px; }
+.write h1 { margin: 0; font: 400 40px/1.1 var(--board-font); letter-spacing: .02em; text-transform: uppercase; }
+.write p { margin: 0; }
+.lead p { margin-top: 6px; color: var(--g-dim); }
+.write .dim { color: var(--g-dim); }
+.write button { min-height: 44px; padding: 8px 18px; border: 2px solid var(--g-slat); border-radius: 0; background: none; color: var(--g-white); font: 400 18px var(--board-font); letter-spacing: .02em; cursor: pointer; }
+.write button:hover:enabled { border-color: var(--g-white); }
+.write button:disabled { opacity: .45; cursor: default; }
+.write button.main { background: var(--g-white); border-color: var(--g-white); color: var(--g-ink); }
+.write button.link { min-height: 0; padding: 0; border: 0; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.write input, .write textarea, .write select { box-sizing: border-box; width: 100%; padding: 9px 12px; border: 2px solid var(--g-slat); border-radius: 0; background: var(--g-back); color: var(--g-white); font: 17px/1.4 var(--text-font); color-scheme: dark; }
+.write select, .write input[type=number], .write input[type=date] { min-height: 46px; font-family: var(--board-font); }
+.write textarea { resize: vertical; }
+.write ::placeholder { color: #a89e98; opacity: 1; }
+.write :focus-visible { outline: 3px solid var(--g-yellow); outline-offset: 1px; }
+
+/* three ways to start; each ends in the boxes below */
+.ways { display: grid; gap: 16px; }
+.ways .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.write button[aria-pressed=true] { background: var(--g-claret); border-color: var(--g-white); }
+.steps { margin: 0; padding: 18px 20px 20px 46px; background: var(--g-back); display: grid; gap: 18px; }
+.steps > li::marker { font: 400 22px var(--board-font); color: var(--g-yellow); }
+.steps .row { margin-top: 8px; }
+.write .steps textarea, .write .bring textarea { background: var(--g-board); }
+.bring { display: grid; gap: 10px; }
+.ways > .bring { padding: 18px 20px 20px; background: var(--g-back); }
+.came { padding: 12px 16px; border: 2px solid var(--g-slat); }
+.came strong { display: block; margin-top: 4px; font-weight: 600; color: var(--g-minus); }
+.preview { width: min(1180px, 96vw); max-width: none; max-height: none; padding: 0; border: 0; background: var(--g-board); color: var(--g-white); }
+.preview::backdrop { background: rgba(0, 0, 0, .8); }
+.preview iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; }
+.preview .row { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px 16px 16px; }
+.preview .main { margin-left: auto; }
+/* the seven and the spare, one open at a time, and how the room will see it */
+.desk { display: grid; grid-template-columns: 210px minmax(0, 1fr) minmax(0, 380px); gap: 28px; align-items: start; }
+.desk nav { display: grid; }
+.write .desk nav button { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 10px 12px; border: 0; border-top: 1px solid var(--g-slat2); text-align: left; }
+.write .desk nav button:hover { background: var(--g-back); }
+.write .desk nav button[aria-current] { background: var(--g-claret); box-shadow: inset 4px 0 0 var(--g-white); }
+.desk nav .count { padding: 0 12px 10px; font: 400 18px var(--board-font); color: var(--g-yellow); }
+.write .desk nav .add { color: var(--g-dim); }
+.desk nav small { font-size: 15px; color: var(--g-dim); }
+.desk nav .ok { color: var(--g-yellow); }
+.desk nav .look { color: var(--g-minus); }
+.looks { margin: 0; padding: 12px 16px 12px 34px; border: 2px solid var(--g-slat); color: var(--g-minus); }
+/* the example's words, until there are some */
+.card.eg .ask, .card.eg .small { opacity: .5; }
+.write label small { font: 400 16px/1.4 var(--text-font); letter-spacing: 0; color: var(--g-dim); }
+.desk section { display: grid; gap: 14px; }
+.form { display: grid; gap: 14px; }
+.write label { display: grid; gap: 5px; font: 400 18px var(--board-font); letter-spacing: .02em; color: var(--g-yellow); }
+.answers .cols { display: flex; justify-content: space-between; font: 400 18px var(--board-font); color: var(--g-yellow); }
+.answers ol { list-style: none; margin: 5px 0 0; padding: 0; display: grid; gap: 5px; }
+.move { display: flex; gap: 2px; }
+.write .move button { min-height: 44px; width: 32px; padding: 0; border-color: transparent; color: var(--g-dim); }
+.answers li { display: grid; grid-template-columns: 26px minmax(0, 1fr) 120px auto; gap: 8px; align-items: center; }
+.answers .n, .card .n { font: 400 19px var(--board-font); color: var(--g-yellow); }
+.answers .tail .n, .card .tail .n, .card .tail .run { color: var(--g-minus); }
+.answers .r8 { border-top: 3px solid var(--g-yellow); padding-top: 6px; margin-top: 1px; }
+.write details { border-top: 1px solid var(--g-slat2); padding-top: 10px; }
+.write summary { cursor: pointer; font: 400 18px var(--board-font); color: var(--g-dim); }
+.write details label { margin-top: 12px; }
+.desk .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.desk .row p { flex: 1; }
+.desk .row button { flex: none; }
+.card { margin: 0; padding: 16px 20px; background: var(--g-back); position: sticky; top: 16px; }
+.card .ask { font-size: 20px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.card .ask b { font: 400 1.04em/1 var(--board-font); color: var(--g-yellow); }
+.card .small { margin: 4px 0 10px; font-size: 16px; font-style: italic; color: var(--g-dim); overflow-wrap: anywhere; }
+.card ol { list-style: none; margin: 0; padding: 0; }
+.card li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto 40px; gap: 8px; align-items: baseline; min-height: 33px; padding: 3px 0; box-sizing: border-box; border-top: 1px solid var(--g-slat2); overflow-wrap: anywhere; }
+.card .r8 { border-top: 3px solid var(--g-yellow); }
+.card .fig { font: 400 16px var(--board-font); color: var(--g-dim); text-align: right; }
+.card .run { font: 400 18px var(--board-font); text-align: right; }
+
+.file { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 16px 20px 18px; background: var(--g-claret); }
+.write .file label { color: var(--g-white); width: 120px; }
+.write .file label:nth-of-type(2) { width: 180px; }
+.write .file .grow { flex: 1; width: auto; min-width: 200px; }
+.write .file input { background: var(--g-board); }
+.file p { flex: 1; min-width: 220px; }
+.write .file details { flex: 1 0 100%; border: 0; padding: 0; }
+.write .file summary { color: var(--g-white); }
+.file .fields { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; }
+.foot { font-size: 16px; }
+
+@media (max-width: 1080px) { .desk { grid-template-columns: 190px minmax(0, 1fr); } .desk aside { grid-column: 1 / -1; } .card { position: static; } }
+@media (max-width: 720px) {
+  .write main { padding: 24px 16px 40px; }
+  .desk { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .desk nav { grid-template-columns: 1fr 1fr; gap: 0 10px; }
+  .write .desk nav button { font-size: 16px; padding: 8px; }
+  .answers li { grid-template-columns: 24px minmax(0, 1fr) 84px auto; gap: 5px; }
+  .write .move button { width: 26px; }
+  .write .file label, .write .file label:nth-of-type(2), .write .file button { width: 100%; }
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="module" src="./main.tsx"></script>
+</body>
+</html>

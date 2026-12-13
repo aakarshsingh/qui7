@@ -76,6 +76,8 @@ export interface Unit {
 
 /** A series' name, as admin takes it for a past Test. */
 export const SERIES_NAME_MAX = 40;
+/** A guest host's name, as the host types it at the handover. */
+export const GUEST_NAME_MAX = 30;
 
 /** The host's own note on the game: a line or two. */
 export const NOTE_MAX = 100;

@@ -177,7 +177,9 @@ export function ControlBar({
           QUI<i>7</i>
         </span>
         <span class="scene-name">{sceneName(view)}</span>
-        {stage ? <span class="sub">{stage}</span> : null}
+        {stage ? <span class="sub">{stage}</span> : view.guest.you ? <span class="sub">Guest host: {view.guest.name}</span> : null}
+        {/* The host, looking at a guest's quiz */}
+        {view.guest.until !== null && !view.guest.you ? <span class="sub">{view.guest.name} has the quiz</span> : null}
       </div>
       <Strip view={view} />
       <div class="actions">

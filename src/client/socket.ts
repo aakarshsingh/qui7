@@ -31,6 +31,8 @@ export interface SocketHandlers<R extends Role> {
   onKeyRefused?: () => void;
   /** A question set for admin's preview, after a `previewSet` or an `editSet`. */
   onPreview?: (preview: SetPreview) => void;
+  /** A new guest's key, after an `openGuest`; sent once. */
+  onGuestKey?: (key: string) => void;
   /** A played Test, after a `pastTest`. */
   onPastTest?: (detail: PastDetail) => void;
   /** The show window: admin pressed Test sound. */
@@ -190,6 +192,7 @@ export function connect<R extends Role>(role: R, handlers: SocketHandlers<R>, op
       if (message.type === 'pong') return;
       if (message.type === 'testSound') return handlers.onTestSound?.();
       if (message.type === 'played') return handlers.onPlayed?.();
+      if (message.type === 'guestKey') return handlers.onGuestKey?.(message.key);
       if (message.type === 'pastTest') return handlers.onPastTest?.(message.detail);
       if (message.type === 'rejected') {
         handlers.onRejected?.(message.reason);

@@ -6,6 +6,9 @@
  * let out by the first click or key in this window ("Sound on" on the holding
  * screen is one); this page knocks on each scene change the room sees (16F1).
  *
+ * At /game/#preview it never connects: it draws the one question its own /write
+ * page posts to it, still and silent (src/shared/preview.ts).
+ *
  * Safety, the covers: Bad light while the host calls it; the
  * Third umpire, put up by the page itself for an undo (the state number going
  * back) unless it only steps back a rules slide or an over's review, so the
@@ -19,8 +22,9 @@ import '../styles/motion.css';
 import { batch, computed, effect, signal } from '@preact/signals';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { connect } from '../client/socket';
+import { connect, type Link } from '../client/socket';
 import { cardBeatMs, superBallMs } from '../shared/motion';
+import { PREVIEW, PREVIEW_HASH } from '../shared/preview';
 import { RULE_SLIDES } from '../shared/game/scenes';
 import type { GameView } from '../shared/views';
 import { startSoundscape } from './soundscape';
@@ -149,7 +153,15 @@ const underCovers = computed(() => noServer.value || undoCover.value || !!view.v
 effect(() => hush(underCovers.value));
 startSoundscape(view, underCovers);
 
-const link = connect('game', {
+const previewing = location.hash === PREVIEW_HASH;
+if (previewing) {
+  addEventListener('message', (e) => {
+    if (e.origin === location.origin && e.source === parent && e.data?.type === PREVIEW) view.value = e.data.view as GameView;
+  });
+  parent.postMessage(PREVIEW, location.origin);
+}
+
+const link: Link = previewing ? { send: () => false, close: () => {} } : connect('game', {
   onView: (v, isLive) => {
     clearTimeout(noServerTimer);
     noServerTimer = undefined;

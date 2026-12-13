@@ -143,12 +143,17 @@ export function AnswerKey({
           <Row key={entry.rank} entry={entry} callers={at(entry.rank)} powerplay={powerplay} shown={entry.rank <= revealed} onTap={onTap} holder={held?.get(entry.rank)} />
         ))}
       </ol>
-      <h3>Near misses: Wides</h3>
-      <ol class="key-list" aria-label="Near misses">
-        {list.nearMisses.map((entry) => (
-          <Row key={entry.rank} entry={entry} callers={atNear(entry)} powerplay={powerplay} shown={false} onTap={onTap} holder={held?.get(entry.rank)} />
-        ))}
-      </ol>
+      {/* A quiz from the /write page may have none */}
+      {list.nearMisses.length ? (
+        <>
+          <h3>Near misses: Wides</h3>
+          <ol class="key-list" aria-label="Near misses">
+            {list.nearMisses.map((entry) => (
+              <Row key={entry.rank} entry={entry} callers={atNear(entry)} powerplay={powerplay} shown={false} onTap={onTap} holder={held?.get(entry.rank)} />
+            ))}
+          </ol>
+        </>
+      ) : null}
       {rest.length ? (
         <p class="key-wides">
           <b>Not in the key:</b>{' '}

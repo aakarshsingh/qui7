@@ -36,6 +36,9 @@ body { min-height: 100vh; }
 .lock-screen .choices { display: flex; gap: 12px; }
 .lock-screen .choices button { min-width: 96px; }
 .lock-screen .hint { font-size: 13px; color: var(--cream-faint); }
+.lock-screen input[type=text] { width: min(34em, 80vw); text-align: center; }
+.panel a { color: var(--cream); text-underline-offset: 3px; }
+.guest-hosting > .choices { flex-wrap: wrap; justify-content: center; }
 .lock-screen .refused { color: var(--tail-ink); font-weight: 600; }
 /* A tap or long-press on a control never selects its words (Android's dictionary sheet covered Next). Typing boxes stay selectable. */
 /* Undo names what it will undo on a small second line, cut short so it never crowds Next. */
@@ -137,6 +140,8 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
 .past-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
 .past-row > div { display: grid; gap: 3px; min-width: 0; }
 .past-row b { font: 400 17px var(--board-font); letter-spacing: .02em; }
+/* who hosted it, when a guest did */
+.past .tag, .past-test h2 .tag { margin-left: 10px; }
 .past-row .link { justify-self: start; padding-left: 0; }
 .past-series { margin-top: 4px; }
 .past-series input { flex: 1; min-width: 150px; }

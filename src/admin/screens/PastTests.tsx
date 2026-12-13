@@ -10,7 +10,7 @@ import type { PastDetail, PastTest } from '../../shared/past';
 import { runsText } from '../../shared/runs';
 import { SERIES_NAME_MAX } from '../../shared/vocab';
 import { AnswerSheet } from '../../ui/AnswerSheet';
-import { saveFile } from '../cardImage';
+import { saveFile } from '../../client/saveFile';
 import { CardScreen } from './CardScreen';
 
 /** What a past Test opens as. */
@@ -123,6 +123,7 @@ export function PastTestsPanel({ tests, names, open, setSeries }: { tests: PastT
           <div>
             <b>
               Test {t.test} · {day(t.date)}
+              {t.guestHost ? <span class="tag">Guest host: {t.guestHost}</span> : null}
             </b>
             <span class="past-result">{resultText(t.outcome, kinds(t))}</span>
             <span class="sub">
@@ -197,6 +198,7 @@ export function PastTestScreen({ detail, first, onClose }: { detail: PastDetail;
           </button>
           <h2>
             Test {test.test} · {day(test.date)}
+            {test.guestHost ? <span class="tag">Guest host: {test.guestHost}</span> : null}
           </h2>
           <div class="past-tabs" role="group" aria-label="Show">
             {tabs.map(([id, name]) => (

@@ -64,14 +64,11 @@ const listShape = {
   /** The on-screen source line, e.g. "Census of India 2011". */
   source: text,
   asOf,
-  links: z.array(z.url({ error: 'must be a URL' })).min(1, { error: 'needs at least 1 source link' }),
+  links: z.array(z.url({ error: 'must be a URL' })),
   ranks: z.array(ListEntrySchema).length(XI, {
     error: (iss) => `must have exactly ${XI} ranks (found ${(iss.input as unknown[]).length})`,
   }),
-  nearMisses: z.array(ListEntrySchema).min(MIN_NEAR_MISSES, {
-    error: (iss) =>
-      `must have at least ${MIN_NEAR_MISSES} near misses (found ${(iss.input as unknown[]).length})`,
-  }),
+  nearMisses: z.array(ListEntrySchema),
 };
 
 type ListLike = {
@@ -136,7 +133,15 @@ const checkList = (q: ListLike, ctx: z.RefinementCtx) => {
   }
 };
 
-export const QuestionSchema = z
+/** What research adds, and a set from the /write page (`simple`) may leave out: a source link, and near misses for close calls. */
+const checkResearch = (q: ListLike & { links: string[] }, ctx: z.RefinementCtx, at: string[] = []) => {
+  if (q.links.length < 1) ctx.addIssue({ code: 'custom', path: [...at, 'links'], message: 'needs at least 1 source link' });
+  if (q.nearMisses.length < MIN_NEAR_MISSES) {
+    ctx.addIssue({ code: 'custom', path: [...at, 'nearMisses'], message: `must have at least ${MIN_NEAR_MISSES} near misses (found ${q.nearMisses.length})` });
+  }
+};
+
+const AnyQuestionSchema = z
   .strictObject({
     family: z.enum(FAMILIES as [Family, ...Family[]], {
       error: `must be one of: ${FAMILIES.join(', ')}`,
@@ -156,6 +161,9 @@ export const QuestionSchema = z
     }
     checkList(q, ctx);
   });
+
+/** A researched question, as the corpus holds them. */
+export const QuestionSchema = AnyQuestionSchema.superRefine((q, ctx) => checkResearch(q, ctx));
 
 /** The backup list for a level final: one answer each, most runs wins. */
 export const SuperBallSchema = z
@@ -184,9 +192,11 @@ export const QuestionSetSchema = z
     sample: z.boolean().optional(),
     /** The host's OK for a family played twice; it lives in the file, since a set is checked again each time it is read. Excuses nothing else. */
     allowRepeats: z.boolean().optional(),
+    /** Written on the /write page: near misses and source links may be missing. Excuses nothing else. */
+    simple: z.boolean().optional(),
     test: z.int().min(1),
     date: z.iso.date({ error: 'must be a date like 2026-12-31' }),
-    questions: z.record(text, QuestionSchema),
+    questions: z.record(text, AnyQuestionSchema),
     superBall: SuperBallSchema.optional(),
   })
   .superRefine((set, ctx) => {
@@ -197,6 +207,10 @@ export const QuestionSetSchema = z
         path: ['questions'],
         message: `must have exactly ${OVERS} overs, one per theme (found ${overs.length})`,
       });
+    }
+    if (!set.simple) {
+      for (const [theme, q] of Object.entries(set.questions)) checkResearch(q, ctx, ['questions', theme]);
+      if (set.superBall) checkResearch(set.superBall, ctx, ['superBall']);
     }
     if (set.allowRepeats) return;
     for (const { family, theme, other } of repeatedFamilies(set.questions)) {

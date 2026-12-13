@@ -22,6 +22,9 @@ const KEY_STORE = 'qui7-admin-key';
 const UPLOAD_PATH = '/api/sets';
 const KEY_HEADER = 'x-qui7-admin-key';
 
+/** A guest's own sets without the mark the server files them under (src/server/guest.ts). */
+const plainName = (id: string) => id.replace(/^tests\/guest-[0-9a-f]{8}-/, '');
+
 /** A file name as a set name: letters, digits, dashes and underscores. */
 export function setNameOf(fileName: string): string {
   const name = fileName
@@ -36,7 +39,7 @@ export function setNameOf(fileName: string): string {
 function uploadNote(status: number, body: { id?: string; problems?: string[]; loaded?: 'again' | 'old' } | null): { ok: boolean; text: string } {
   if (status === 200 && body?.id) {
     const loaded = body.loaded === 'again' ? ' It is the loaded set, so this Test now has it.' : body.loaded === 'old' ? ' The Test under way keeps the copy it began with.' : '';
-    return { ok: true, text: `saved as ${body.id}.${loaded}` };
+    return { ok: true, text: `saved as ${plainName(body.id)}.${loaded}` };
   }
   if (status === 400) return { ok: false, text: `not saved: ${(body?.problems ?? ['not a valid question set']).slice(0, 3).join('; ')}` };
   if (status === 401) return { ok: false, text: 'not saved: the server refused the admin key. Lock admin and enter it again.' };
@@ -181,6 +184,11 @@ function QuestionSets({
     <div class="group" role="radiogroup" aria-label="Question set">
       <h3>Question set</h3>
       {store.sets.length === 0 ? <span class="sub">No question sets found in data/tests/.</span> : null}
+      {view.guest.you ? (
+        <span class="sub">
+          Write your quiz on <a href="/write/" target="_blank" rel="noopener">the quiz page</a>, download its file, and upload it here.
+        </span>
+      ) : null}
       {/* Delete sits outside the label, so it never picks the set; only an uploaded set that isn't loaded has one */}
       {store.sets.map((set) => (
         <div class="set" key={set.id} data-set={set.id}>
@@ -192,9 +200,9 @@ function QuestionSets({
               disabled={!set.ok}
               onChange={() => press({ type: 'loadSet', setId: set.id })}
             />
-            <span class="nm">{set.id}</span>
+            <span class="nm">{view.guest.you ? plainName(set.id) : set.id}</span>
             {set.sample ? <span class="tag">sample</span> : null}
-            {set.repeatAllowed ? <span class="tag">repeat allowed</span> : null}
+            {set.repeatAllowed && !view.guest.you ? <span class="tag">repeat allowed</span> : null}
             <span class={`meta ${set.ok ? '' : 'bad'}`}>{set.ok ? set.notes[0] : `Not valid: ${set.notes.slice(0, 2).join('; ')}`}</span>
           </label>
           {set.ok ? (
@@ -392,7 +400,7 @@ export function TestSetup({
       <h2>Test setup</h2>
       <QuestionSets view={view} store={store} press={press} removeSet={removeSet} previewSet={previewSet} />
       <Entries view={view} store={store} press={press} edit={edit} />
-      <SeriesSwitch view={view} store={store} press={press} />
+      {view.guest.you ? null : <SeriesSwitch view={view} store={store} press={press} />}
     </section>
   );
 }

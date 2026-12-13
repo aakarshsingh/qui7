@@ -1127,6 +1127,7 @@ test('the landing page: the rules and the game window, no admin link, on a lapto
     await expect(page).toHaveTitle(/QUI7/);
     await expect(page.getByRole('link', { name: /How to play/ })).toHaveAttribute('href', '/rules/');
     await expect(page.getByRole('link', { name: /game window/i })).toHaveAttribute('href', '/game/');
+    await expect(page.getByRole('link', { name: /Write a quiz/ })).toHaveAttribute('href', '/write/');
     await expect(page.locator('a[href^="/admin"]'), 'admin is reached by its link, not from here').toHaveCount(0);
     await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.svg');
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `fits ${size.width}`).toBeLessThanOrEqual(size.width);
