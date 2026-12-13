@@ -89,11 +89,14 @@ export interface GameWindowView {
   show: boolean;
 }
 
-/** A guest host (src/server/guest.ts). `can`: this server may hand over, being keyed; `until`: when the guest hosting now ends, and `name` who it is; `you`: this admin is his. */
+/** A guest host (src/server/guest.ts). `can`: this server may hand over, being keyed; `until`: when the guest hosting now ends, and `name` who it is;
+ * `here`: he has admin open now; `link`: changes with every link made, so a page knows when the one it holds is dead; `you`: this admin is his. */
 export interface GuestView {
   can: boolean;
   until: number | null;
   name: string | null;
+  here: boolean;
+  link: string | null;
   you: boolean;
 }
 
@@ -109,7 +112,7 @@ export function adminView(
   gameWindows: readonly GameWindowView[] = [],
   popup: Popup | null = null,
   sheet = false,
-  guest: GuestView = { can: false, until: null, name: null, you: false },
+  guest: GuestView = { can: false, until: null, name: null, here: false, link: null, you: false },
 ) {
   return {
     ...state,

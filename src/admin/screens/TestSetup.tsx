@@ -11,13 +11,12 @@
  * Every valid set has Preview, which opens it in the preview (screens/Preview) without loading it.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { storedKey } from '../../client/adminKey';
 import { alreadyPlayed, type AdminView, type StoreView } from '../../shared/views';
 import { MAX_UNITS, MIN_UNITS } from '../../shared/vocab';
 import type { Press } from '../ControlBar';
 import { editingEntry, type Edit } from './Roster';
 
-/** Where admin keeps the admin key (src/admin/main.tsx), sent with an upload. */
-const KEY_STORE = 'qui7-admin-key';
 /** The upload endpoint and its key header (src/server/http.ts). */
 const UPLOAD_PATH = '/api/sets';
 const KEY_HEADER = 'x-qui7-admin-key';
@@ -67,12 +66,8 @@ async function sendFile(file: File): Promise<UploadLine> {
 }
 
 async function sendSet(file: string, set: unknown): Promise<UploadLine> {
-  let key: string | null = null;
-  try {
-    key = localStorage.getItem(KEY_STORE);
-  } catch {
-    // No storage: send without a key; the server says if it needs one.
-  }
+  // None kept: sent without one; the server says if it needs one.
+  const key = storedKey();
   try {
     const res = await fetch(UPLOAD_PATH, {
       method: 'POST',

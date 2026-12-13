@@ -126,6 +126,7 @@ describe('a guest host', () => {
       { type: 'setTestSeries', id: 't-1', name: null },
       { type: 'openGuest', name: 'Rohan' },
       { type: 'closeGuest' },
+      { type: 'relinkGuest' },
       { type: 'roster', edit: { op: 'removeEntry', id: server.session['options'].store!.roster.entries[0]!.id } },
       { type: 'nonsense' },
     ]) {
@@ -210,6 +211,48 @@ describe('a guest host', () => {
     expect(HistorySchema.safeParse({ tests: file.tests }).success).toBe(true);
   });
 
+  it('a lost link is replaced: the old one stops and its pages close, and the guest finds everything where it was', async () => {
+    const { host, guest, key } = await handedOver();
+    const { body } = await upload(key, 'mine', marked('GUESTS'));
+    await guest.send({ type: 'roster', edit: { op: 'saveEntry', name: '', players: ['Ed'] } });
+    await guest.press({ type: 'loadSet', setId: body.id });
+    await guest.press({ type: 'pickUnits', units: units(guest) });
+    await guest.press({ type: 'setOrder' });
+    const { until, link } = host.view.guest;
+    const made = await host.send({ type: 'relinkGuest' });
+    const fresh = made.find((m) => m.type === 'guestKey')?.key as string;
+    expect(fresh).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    expect(fresh).not.toBe(key);
+    await guest.until(() => guest.code !== null);
+    expect(guest.code).toBe(4401);
+    expect((await Page.open(key)).code).toBe(4401);
+    expect((await upload(key, 'mine', marked('GUESTS'))).status).toBe(401);
+    expect(host.view.guest).toMatchObject({ name: 'Rohan', until, here: false });
+    expect(host.view.guest.link, 'a page holding the old link can tell').not.toBe(link);
+    const back = await Page.open(fresh);
+    expect(back.view).toMatchObject({ scene: 'order', setId: body.id, guest: { you: true } });
+    expect(back.view.store.roster.players.map((p: any) => p.name)).toEqual(['Ed']);
+    await back.send({ type: 'newTest', seq: back.view.seq });
+    expect(back.view.store.sets.map((s: any) => s.id)).toContain(body.id);
+    expect(back.seen()).not.toContain(MARK);
+    expect(readFileSync(join(dir, 'store', 'qui7.json'), 'utf8')).not.toContain(fresh);
+    await host.send({ type: 'closeGuest' });
+    expect(refusal(await host.send({ type: 'relinkGuest' }))).toBe('no guest is hosting');
+  });
+
+  it('the host is told whether the guest has admin open', async () => {
+    const { host, guest, key } = await handedOver();
+    await host.until(() => host.view.guest.here);
+    const second = await Page.open(key);
+    guest.ws.close();
+    await guest.until(() => guest.code !== null);
+    await host.send({ type: 'ping' });
+    expect(host.view.guest.here, 'another of his pages is open').toBe(true);
+    second.ws.close();
+    await host.until(() => !host.view.guest.here);
+    expect(host.view.guest.name).toBe('Rohan');
+  });
+
   it('leaves a Test under way to the host when taken back', async () => {
     const { host, guest } = await handedOver();
     await guest.send({ type: 'roster', edit: { op: 'saveEntry', name: '', players: ['Ed'] } });
@@ -241,6 +284,7 @@ describe('a guest host', () => {
     const game = await Page.open('', 'game');
     expect(refusal(await game.send({ type: 'openGuest', name: 'Rohan' }))).toBeTruthy();
     expect(refusal(await game.send({ type: 'closeGuest' }))).toBeTruthy();
+    expect(refusal(await game.send({ type: 'relinkGuest' }))).toBeTruthy();
 
     const keyless = await startServer({ port: 0, dataDir: join(dir, 'keyless'), staticRoot: resolve('src') });
     const was = server;

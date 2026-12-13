@@ -10,6 +10,8 @@ import { LockIcon } from '../../ui/icons';
 
 interface LockProps {
   onUnlock: () => void;
+  /** This is a guest host's page (/guest/). */
+  guest?: boolean;
   /** The server refused the key: ask for it. */
   askKey?: boolean;
   onKey?: (key: string) => void;
@@ -17,28 +19,33 @@ interface LockProps {
   mismatch?: boolean;
 }
 
-function KeyPrompt({ onKey, mismatch }: { onKey: (key: string) => void; mismatch: boolean }) {
+function KeyPrompt({ onKey, mismatch, guest }: { onKey: (key: string) => void; mismatch: boolean; guest: boolean }) {
+  const name = guest ? 'Guest key' : 'Admin key';
   const [key, setKey] = useState('');
   return (
     <form
       class="ask"
-      aria-label="Admin key"
+      aria-label={name}
       onSubmit={(e) => {
         e.preventDefault();
         const k = key.trim();
         if (k) onKey(k);
       }}
     >
-      <strong>Enter the admin key</strong>
-      <p>The server needs its admin key. Scan the QR code it printed, or type the key from its link.</p>
+      <strong>{guest ? 'This page needs a guest link' : 'Enter the admin key'}</strong>
+      <p>
+        {guest
+          ? 'Your link has ended, or this page was opened without one. Open the newest link the host sent you, or ask them for another.'
+          : 'The server needs its admin key. Scan the QR code it printed, or type the key from its link.'}
+      </p>
       {mismatch ? (
         <p class="refused" role="alert">
-          That key didn't match. Check it against the terminal and try again.
+          That key didn't match. Check it against {guest ? 'your link' : 'the terminal'} and try again.
         </p>
       ) : null}
       <input
         name="admin-key"
-        aria-label="Admin key"
+        aria-label={name}
         value={key}
         onInput={(e) => setKey(e.currentTarget.value)}
         autocomplete="off"
@@ -52,12 +59,12 @@ function KeyPrompt({ onKey, mismatch }: { onKey: (key: string) => void; mismatch
           Connect
         </button>
       </div>
-      <span class="hint">A restart in LAN mode makes a new key.</span>
+      {guest ? null : <span class="hint">A restart in LAN mode makes a new key.</span>}
     </form>
   );
 }
 
-export function Lock({ onUnlock, askKey = false, onKey, mismatch = false }: LockProps) {
+export function Lock({ onUnlock, guest = false, askKey = false, onKey, mismatch = false }: LockProps) {
   const [asking, setAsking] = useState(false);
   return (
     <main class="lock-screen">
@@ -65,9 +72,9 @@ export function Lock({ onUnlock, askKey = false, onKey, mismatch = false }: Lock
         QUI<i>7</i> FOR A REASON
       </span>
       <LockIcon class="lock-mark" />
-      <h1>Admin is locked</h1>
+      <h1>{guest ? 'Guest Admin' : 'Admin'} is locked</h1>
       {askKey && onKey ? (
-        <KeyPrompt onKey={onKey} mismatch={mismatch} />
+        <KeyPrompt onKey={onKey} mismatch={mismatch} guest={guest} />
       ) : asking ? (
         <div class="ask" role="dialog" aria-label="Unlock admin">
           <strong>Is this window being shared?</strong>

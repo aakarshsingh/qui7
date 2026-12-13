@@ -10,15 +10,13 @@ import type { PastDetail, PastTest } from '../../shared/past';
 import { runsText } from '../../shared/runs';
 import { SERIES_NAME_MAX } from '../../shared/vocab';
 import { AnswerSheet } from '../../ui/AnswerSheet';
+import { storedKey } from '../../client/adminKey';
 import { saveFile } from '../../client/saveFile';
 import { CardScreen } from './CardScreen';
 
 /** What a past Test opens as. */
 export type PastTab = 'sheet' | 'card';
 export type OpenPast = (id: string, tab: PastTab) => void;
-
-/** Where admin keeps the admin key (src/admin/main.tsx), sent with the request. */
-const KEY_STORE = 'qui7-admin-key';
 
 const day = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 /** One player is a solo, whatever name they played under. */
@@ -33,12 +31,8 @@ function Backup() {
     setBusy(true);
     setNote(null);
     try {
-      let key: string | null = null;
-      try {
-        key = localStorage.getItem(KEY_STORE);
-      } catch {
-        // No storage: ask without a key; the server says if it needs one.
-      }
+      // None kept: asked without one; the server says if it needs one.
+      const key = storedKey();
       const res = await fetch('/api/backup', { method: 'POST', headers: key ? { 'x-qui7-admin-key': key } : {} });
       if (!res.ok) throw new Error(String(res.status));
       const d = new Date();

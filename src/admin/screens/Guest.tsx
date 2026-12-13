@@ -1,12 +1,14 @@
 /**
  * A guest host, from the host's side (src/server/guest.ts): hand the quiz over,
  * on the first screen; and what stands in place of admin while a guest has it,
- * with his link while this page still holds it, and Take it back. No answers on
- * it, so the host can play in a guest's quiz with admin open.
+ * with his link while this page still holds it, whether he is connected and where
+ * the quiz is, and Take it back. No answers on it, so the host can play in a
+ * guest's quiz with admin open. The host looking in has GuestTools in the bar.
  */
 import { useEffect, useState } from 'preact/hooks';
 import type { AdminView } from '../../shared/views';
 import { GUEST_NAME_MAX } from '../../shared/vocab';
+import { sceneName } from '../ControlBar';
 
 const when = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -47,15 +49,33 @@ export function HandOverPanel({ view, open }: { view: AdminView; open: (name: st
   );
 }
 
-export function GuestHosting({ view, link, takeBack, watch, lock }: { view: AdminView; link: string | null; takeBack: () => void; watch: () => void; lock: () => void }) {
+/** In the bar while the host looks in on a guest's quiz: end it, or go back to the cover. */
+export function GuestTools({ name, takeBack, cover }: { name: string; takeBack: () => void; cover: () => void }) {
+  return (
+    <>
+      <Twice label="Take it back" sure={`Confirm: end ${name}'s link`} disabled={false} press={takeBack} />
+      <button type="button" class="secondary" onClick={cover}>
+        Cover admin again
+      </button>
+    </>
+  );
+}
+
+export function GuestHosting({ view, link, relink, takeBack, watch, lock }: { view: AdminView; link: string | null; relink: () => void; takeBack: () => void; watch: () => void; lock: () => void }) {
   const [copied, setCopied] = useState<string | null>(null);
   const copy = () => navigator.clipboard.writeText(link!).then(() => setCopied('Copied.'), () => setCopied('Copying was refused: select the link and copy it.'));
+  // A new link is not the one that was copied.
+  useEffect(() => setCopied(null), [link]);
   return (
     <main class="lock-screen guest-hosting">
       <span class="wm">
         QUI<i>7</i> FOR A REASON
       </span>
       <h1>{view.guest.name} has the quiz</h1>
+      <div class="guest-now" role="status" aria-label="The guest now">
+        <span class="conn" data-status={view.guest.here ? 'open' : 'closed'} />
+        {view.guest.name} {view.guest.here ? 'is connected' : 'isn\'t connected'} · {sceneName(view)}
+      </div>
       <p>Their link works until {when(view.guest.until!)}. Nothing here gives their answers away, so you can play too.</p>
       {link ? (
         <div class="ask">
@@ -67,11 +87,16 @@ export function GuestHosting({ view, link, takeBack, watch, lock }: { view: Admi
             </button>
           </div>
           <span class="hint" role="status">
-            {copied ?? 'It is shown only now. Don\'t open it in this browser: it would take the place of your own key.'}
+            {copied ?? 'It is shown only now. Lost it later? Make a new one here.'}
           </span>
         </div>
       ) : (
-        <p class="hint">The link was shown once. If it is lost, take the quiz back and hand over again.</p>
+        <div class="ask">
+          <span class="hint">The link was shown once. A new one stops the old one; their sets, teams and Test stay.</span>
+          <div class="choices">
+            <Twice label="Make a new link" sure="Confirm: replace the old link" disabled={false} press={relink} />
+          </div>
+        </div>
       )}
       <div class="choices">
         <Twice label="Take it back" sure="Confirm: end their link" disabled={false} press={takeBack} />

@@ -28,7 +28,7 @@ import type { PastDetail, PastTest } from '../shared/past';
 import { newAdminKey } from './access';
 import { Archive } from './archive';
 import { TimeoutClock } from './clock';
-import { guestSees, guestSetName, isGuestSet, newPass, type GuestPass } from './guest';
+import { guestSees, guestSetName, isGuestSet, newPass, rekeyed, type GuestPass } from './guest';
 import { EventLog } from './log';
 import { saveSet, type SaveOutcome, type SetLibrary } from './sets';
 import type { HistoryTest, Store } from './store';
@@ -297,6 +297,17 @@ export class Session {
     const key = newAdminKey();
     store.setGuest(newPass(key, name.trim().replace(/\s+/g, ' '), this.now()));
     this.clearTable();
+    return { ok: true, key };
+  }
+
+  /** A new link for the guest hosting now, for one that was lost: the old key stops at once, and the quiz goes on as it was. */
+  relinkGuest(role: Role): { ok: true; key: string } | { ok: false; reason: string } {
+    if (role !== 'admin') return { ok: false, reason: 'only the host makes the link' };
+    const pass = this.guest();
+    if (!pass) return { ok: false, reason: 'no guest is hosting' };
+    const key = newAdminKey();
+    this.options.store!.setGuest(rekeyed(pass, key));
+    this.changed(true);
     return { ok: true, key };
   }
 

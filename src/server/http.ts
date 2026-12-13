@@ -26,7 +26,7 @@ import type { PastDetail } from '../shared/past';
 import { adminView, gameView, type AdminView, type GameView, type Popup } from '../shared/views';
 import { keyMatches } from './access';
 import { backupOf } from './backup';
-import { guestRefusal, passMatches } from './guest';
+import { guestRefusal, passMatches, type GuestPass } from './guest';
 import type { Role, Session, SetPreview } from './session';
 import { GameWindows, type SoundState } from './windows';
 
@@ -83,6 +83,8 @@ export type ClientMessage =
   | { type: 'testSound' }
   /** Hands the quiz to a guest, answered with `guestKey`, or takes it back (the host's admin only; src/server/guest.ts). */
   | { type: 'openGuest'; name: string }
+  /** A new link for the guest hosting now, answered with `guestKey`; the old one stops (the host's admin only). */
+  | { type: 'relinkGuest' }
   | { type: 'closeGuest' }
   /** The next Test, or this one discarded (T25): admin only, at the current seq, outside the event log. */
   | { type: 'newTest'; seq: number };
@@ -193,12 +195,17 @@ export function createHttp({
   /** Whether each game window was last told it is the show window. */
   const told = new WeakMap<WebSocket, boolean>();
   /** Each guest admin's socket, with the pass it came in on. */
-  const guests = new Map<WebSocket, string>();
-  /** The guest this socket is, null for the host's, undefined once his time is up. */
+  const guests = new Map<WebSocket, GuestPass>();
+  /** The guest this socket is, null for the host's, undefined once his time is up or his link was replaced. */
   const guestOf = (ws: WebSocket): string | null | undefined => {
-    const id = guests.get(ws);
-    if (id === undefined) return null;
-    return session.guest()?.id === id ? id : undefined;
+    const pass = guests.get(ws);
+    if (!pass) return null;
+    const now = session.guest();
+    return now?.id === pass.id && now.hash === pass.hash ? pass.id : undefined;
+  };
+  /** A guest's page came or went: the host's admin pages hear. */
+  const guestMoved = () => {
+    for (const [ws, role] of sockets) if (role === 'admin' && !guests.has(ws)) send(ws, adminViewFor(null));
   };
   /** To every admin page: a message, or with none its own view. A guest whose time is up is let go instead. */
   const toAdmins = (message?: ServerMessage) => {
@@ -240,7 +247,9 @@ export function createHttp({
   const send = (ws: WebSocket, message: ServerMessage) => ws.send(JSON.stringify(message));
   const adminViewFor = (guest: string | null): ServerMessage => {
     const can = adminKey !== null;
-    const view = adminView(session.state, session.storeView(guest), session.heldLabel(), session.turnSince(), windows.sound(), session.soundOn(), session.undoable(), session.volume(), windows.list(), session.popupUp(), session.sheetUp(), { can, until: session.guest()?.until ?? null, name: session.guest()?.name ?? null, you: guest !== null });
+    const pass = session.guest();
+    const here = [...guests.keys()].some((ws) => guestOf(ws) !== undefined);
+    const view = adminView(session.state, session.storeView(guest), session.heldLabel(), session.turnSince(), windows.sound(), session.soundOn(), session.undoable(), session.volume(), windows.list(), session.popupUp(), session.sheetUp(), { can, until: pass?.until ?? null, name: pass?.name ?? null, here, link: pass?.hash.slice(0, 8) ?? null, you: guest !== null });
     return { type: 'view', role: 'admin', view, now: Date.now() };
   };
   /** A game page's view. Only the show window gets the sound. */
@@ -362,7 +371,7 @@ export function createHttp({
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       sockets.set(ws, role);
-      if (pass) guests.set(ws, pass.id);
+      if (pass) guests.set(ws, pass);
       if (role === 'game') {
         // The page's own id, the same after a reload; one that gives none is a new window each time.
         windows.add(ws, params.get('window')?.slice(0, 64) || randomUUID());
@@ -373,7 +382,7 @@ export function createHttp({
       ws.on('error', () => ws.terminate());
       ws.on('close', () => {
         sockets.delete(ws);
-        guests.delete(ws);
+        if (guests.delete(ws)) guestMoved();
         if (windows.remove(ws)) windowsChanged();
       });
       ws.on('message', (data) => {
@@ -393,6 +402,10 @@ export function createHttp({
           if (adminKey === null) return send(ws, { type: 'rejected', reason: 'a guest needs a server with an admin key' });
           const opened = session.openGuest(message.name, role);
           return send(ws, opened.ok ? { type: 'guestKey', key: opened.key } : { type: 'rejected', reason: opened.reason });
+        }
+        if (message?.type === 'relinkGuest') {
+          const made = session.relinkGuest(role);
+          return send(ws, made.ok ? { type: 'guestKey', key: made.key } : { type: 'rejected', reason: made.reason });
         }
         if (message?.type === 'sound') {
           if (role !== 'game' || !SOUND_STATES.includes(message.state)) return send(ws, { type: 'rejected', reason: 'bad message' });
@@ -450,6 +463,7 @@ export function createHttp({
         else if ('preview' in outcome && outcome.preview) send(ws, { type: 'setPreview', ...(outcome.preview as SetPreview) });
       });
       send(ws, role === 'admin' ? adminViewFor(pass ? pass.id : null) : gameViewFor(session.state, ws));
+      if (pass) guestMoved();
     });
   });
 

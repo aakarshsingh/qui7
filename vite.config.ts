@@ -16,6 +16,7 @@ const pages = Object.fromEntries(
     ['write', 'write/index.html'],
     ['game', 'game/index.html'],
     ['admin', 'admin/index.html'],
+    ['guest', 'guest/index.html'],
   ]
     .map(([name, file]) => [name!, resolve(root, file!)] as const)
     .filter(([, file]) => existsSync(file)),

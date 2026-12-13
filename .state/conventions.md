@@ -151,7 +151,7 @@
   A pairing link opened in a tab already on `/admin/` only changes the fragment:
   no reload, just `hashchange`, which admin handles (take the key, reconnect).
 - Phase 11: phone admin is one `@media (max-width: 640px)` block at the end of
-  `src/admin/index.html`; wider screens must stay pixel-identical. The control
+  `src/styles/admin-layout.css`; wider screens must stay pixel-identical. The control
   bar's `.tools` and `.drive` groups are `display: contents` there and only
   split on a phone (Next, Undo and Bad light pinned at the bottom). On a mobile
   viewport an over-wide element widens the layout and zooms the page out, so
@@ -212,6 +212,9 @@
   message is refused to them until it is added to `ALLOWED`, and anything new in `adminView` or `StoreView` must be safe for them: `tests/integration/guest.test.ts`
   marks the host's data HOSTONLY and looks for it. Whose a set or team is shows in its name (`guest-<pass>-…`, `g-<pass>-…`). Who hosted a Test is in the
   store's `hosts`, beside the strict history. The host's admin is covered (`covered` in `src/admin/main.tsx`) while a guest has the quiz.
+- Guest Admin: `/guest/` is `src/admin/main.tsx` again, with its own key slot (`src/client/adminKey.ts`: always use it, never `localStorage` for a key) and
+  the shared `src/styles/admin-layout.css`. `rightPage` sends a guest's key on `/admin/` there and refuses the host's key on it. `relinkGuest` gives the same
+  pass a new hash, so a socket is checked against the hash as well as the id; `guest.link` in the view marks which link is live.
 - A closed over put right (v3): `correctCall`, on review only and never after Close of play; `resettled` in the reducer holds the host's rulings (a Powerplay already
   picked stands; a Super Ball counts only while the Test is level). Anything that reads a log's events by hand (`archive.ts`) must know `callCorrected`.
 - `/game/#preview` draws a `GameView` its parent page posts and never connects: keep it free of anything from the server. quiz-creator's picker uses it too, with
