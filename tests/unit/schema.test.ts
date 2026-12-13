@@ -33,6 +33,26 @@ describe('question set schema', () => {
     expect(set.superBall?.theme).toMatch(/SAMPLE/);
   });
 
+  it('refuses two rows the answer box reads as one: accents, punctuation and "&" make no difference', () => {
+    for (const [one, two] of [['Saint-Étienne', 'saint  etienne'], ['Marks & Spencer', 'Marks and Spencer'], ['A.B. Sample', 'A B Sample']] as const) {
+      const set = sampleSet();
+      const q = set.questions[firstTheme(set)]!;
+      Object.assign(q.ranks[0]!, { answer: one, aliases: [] });
+      Object.assign(q.ranks[1]!, { answer: two, aliases: [] });
+      expect(problems(set), `${one} / ${two}`).toEqual([expect.stringContaining('repeats the answer at rank 1')]);
+      Object.assign(q.ranks[1]!, { answer: 'SAMPLE Someone Else', aliases: [two] });
+      expect(problems(set), `${two} as an alias`).toEqual([expect.stringContaining('a name here is also on rank 1')]);
+    }
+  });
+
+  it('still tells apart two answers made only of signs', () => {
+    const set = sampleSet();
+    const q = set.questions[firstTheme(set)]!;
+    Object.assign(q.ranks[0]!, { answer: '+', aliases: [] });
+    Object.assign(q.ranks[1]!, { answer: '÷', aliases: [] });
+    expect(problems(set)).toEqual([]);
+  });
+
   it('rejects a scorecard of 10 ranks, naming the over and ranks', () => {
     const set = sampleSet();
     const theme = firstTheme(set);

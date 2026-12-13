@@ -33,8 +33,11 @@ export function setNameOf(fileName: string): string {
 }
 
 /** Plain words for an upload's outcome; the server's problem lines never hold answers. */
-function uploadNote(status: number, body: { id?: string; problems?: string[] } | null): { ok: boolean; text: string } {
-  if (status === 200 && body?.id) return { ok: true, text: `saved as ${body.id}.` };
+function uploadNote(status: number, body: { id?: string; problems?: string[]; loaded?: 'again' | 'old' } | null): { ok: boolean; text: string } {
+  if (status === 200 && body?.id) {
+    const loaded = body.loaded === 'again' ? ' It is the loaded set, so this Test now has it.' : body.loaded === 'old' ? ' The Test under way keeps the copy it began with.' : '';
+    return { ok: true, text: `saved as ${body.id}.${loaded}` };
+  }
   if (status === 400) return { ok: false, text: `not saved: ${(body?.problems ?? ['not a valid question set']).slice(0, 3).join('; ')}` };
   if (status === 401) return { ok: false, text: 'not saved: the server refused the admin key. Lock admin and enter it again.' };
   if (status === 413) return { ok: false, text: 'not saved: the file is over 1 MB.' };

@@ -151,15 +151,19 @@ export type SaveOutcome = { ok: true; id: string } | { ok: false; problems: stri
 
 /**
  * Checks an uploaded set and writes it to `dir` as `<name>.json`, replacing a
- * set of that name. Refusals name the over and field, never an answer.
+ * set of that name; the one it replaces is first copied into `backupDir` as
+ * `<stamp>-<file>`, unless it is the same. Refusals name the over and field, never an answer.
  */
-export function saveSet(dir: string, name: unknown, raw: unknown): SaveOutcome {
+export function saveSet(dir: string, name: unknown, raw: unknown, backupDir: string, stamp: string): SaveOutcome {
   if (typeof name !== 'string' || !SET_NAME.test(name) || name.toLowerCase().startsWith('roster')) {
     return { ok: false, problems: ['name: use letters, digits, dashes and underscores (up to 64), not starting with "roster"'] };
   }
   const parsed = QuestionSetSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, problems: describeIssues(parsed.error.issues), ...(onlyRepeats(raw) ? { repeat: true as const } : {}) };
   mkdirSync(dir, { recursive: true });
-  replaceFile(join(dir, `${name}.json`), `${JSON.stringify(raw, null, 2)}\n`);
+  const path = join(dir, `${name}.json`);
+  const text = `${JSON.stringify(raw, null, 2)}\n`;
+  if (existsSync(path) && readFileSync(path, 'utf8') !== text) copyFileSync(path, backupPath(backupDir, stamp, path));
+  replaceFile(path, text);
   return { ok: true, id: `${basename(dir)}/${name}` };
 }

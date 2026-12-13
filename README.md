@@ -23,7 +23,7 @@ Question sets are JSON files. They hold the answers, so they are private and nev
 
 1. Put a set in `data/tests/`, for example `data/tests/test-1.json`.
 2. Check it: `npm run validate data/tests/test-1.json`. A problem is reported by over and field, never by answer. Fix it and validate again.
-3. It shows up in admin's Test setup as `tests/test-1`. On a hosted server, use **Upload question sets** in Test setup instead (pick several files at once; each runs the same check), or send them straight from the corpus picker (`selector-v2.html` in quiz-creator) with the admin key. `npm run check-corpus -- <corpus folder>` checks a whole research corpus with the same schema.
+3. It shows up in admin's Test setup as `tests/test-1`. On a hosted server, use **Upload question sets** in Test setup instead (pick several files at once; each runs the same check), or send them straight from the corpus picker (`selector-v2.html` in quiz-creator) with the admin key. `npm run check-corpus -- <corpus folder>` checks a whole research corpus with the same schema. Uploading over a set of the same name replaces it and keeps the old file in `data/backups/sets/`. If it is the loaded set, a Test still being set up takes the new copy; one under way keeps the copy it began with.
 
 Each family (Clock, Measure and so on) plays once per Test, so a set that repeats one is refused. You can overrule that. When a repeat is the only problem, the upload asks "It is a repeat. Add anyway?", and **Add anyway** saves the set with `"allowRepeats": true` in it, next to `sample`. Put that field in a file yourself and it goes straight in. Test setup marks such a set "repeat allowed". It excuses nothing but the repeat.
 
