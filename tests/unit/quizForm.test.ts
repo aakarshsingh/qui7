@@ -1,7 +1,7 @@
 /** A quiz written on /write: the least it needs, what a pasted list becomes, and that what comes out is a set QUI7 takes. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { blankQuiz, briefFor, CATEGORIES, draftFile, fileNameOf, fillFrom, missing, moveAnswer, questionOf, readDraft, readLine, readReply, SUPER_BALL, themesOf, toSet, turnOver, untouched, valueOf, worthALook, type FormQuestion } from '../../src/shared/quizForm';
+import { addReply, blankQuiz, briefFor, CATEGORIES, draftFile, EXAMPLE, fileNameOf, fillFrom, missing, moveAnswer, questionOf, readDraft, readLine, readReply, SUPER_BALL, themesOf, toSet, turnOver, untouched, valueOf, worthALook, type FormQuestion } from '../../src/shared/quizForm';
 import { previewView } from '../../src/shared/preview';
 import { QuestionSchema, QuestionSetSchema, describeIssues, type Question } from '../../src/shared/schema';
 
@@ -171,8 +171,7 @@ describe('a quiz from the page', () => {
   it('reads the brief\'s example, and opens a QUI7 file again as it was', () => {
     expect(readReply(briefFor('cats'))!.overs[0]).toMatchObject({ category: 'Geography', answers: expect.arrayContaining([{ answer: 'India', figure: '1.48 billion' }]) });
     expect(readReply(briefFor('cats'))).toMatchObject({ spare: null, overs: [{ doubt: 'Whether Russia is still above Ethiopia' }] });
-    expect(briefFor(' ')).toContain('ask me three things');
-    expect(briefFor('  Cats and 90s cricket ')).toContain('\nCats and 90s cricket\n');
+    expect(briefFor('  Cats and 90s cricket ')).toContain('Topic: Cats and 90s cricket\n');
     const quiz = quizOf(CATEGORIES, least('Music'));
     const { overs, spare } = readReply(JSON.stringify(toSet(quiz, WHEN)))!;
     expect([...overs, spare]).toEqual(quiz);
@@ -190,6 +189,53 @@ describe('a quiz from the page', () => {
     expect(headed.overs[0]!.near.map((a) => a.answer)).toEqual(['SAMPLE L']);
     expect(headed.overs[1]!.answers[10]).toEqual({ answer: 'SAMPLE K', figure: '1910' });
     for (const lone of ['India\t1.48 billion\nChina\t1.41 billion', 'Countries, ranked by population', '{"a":', letters(11).map((a, i) => `${i + 1}. ${a}`).join('\n')]) expect(readReply(lone)).toBeNull();
+  });
+
+  it('the brief asks for one question, on the topic and in the category given, and nothing more', () => {
+    const brief = briefFor(' Highest rated TV shows ', 'Pop Culture');
+    expect(brief).toContain('Topic: Highest rated TV shows\nCategory: Pop Culture\nOnly one question');
+    expect(brief).not.toMatch(/seven|7 questions|superBall|"questions"/i);
+    expect(briefFor('x')).not.toContain('Category:');
+    expect(briefFor(' ')).toContain('Suggest three first');
+  });
+
+  it('a few questions join the quiz in its empty places, the open one first; all seven take its place', () => {
+    const reply = (n: number, spare = false) => readReply(JSON.stringify({ questions: asked().questions.slice(0, n), ...(spare ? { superBall: asked().superBall } : {}) }))!;
+    const started = blankQuiz();
+    started[0] = least('Mine');
+    const two = addReply(started, reply(2), 3);
+    expect(two).toMatchObject({ first: 3, left: 0 });
+    expect(two.quiz.map((q) => q.category)).toEqual(['Mine', 'Pop Culture', '', 'Sports', '', '', '', '']);
+    // The open one is written already: it is left alone.
+    const beside = addReply(started, reply(1), 0);
+    expect(beside).toMatchObject({ first: 1, left: 0 });
+    expect(beside.quiz.slice(0, 3).map((q) => q.category)).toEqual(['Mine', 'Sports', '']);
+    const nearly = [...quizOf(CATEGORIES).slice(0, 6), blankQuiz()[0]!, least('Spare')];
+    const over = addReply(nearly, reply(3, true), 0);
+    expect(over).toMatchObject({ first: 6, left: 3 });
+    expect(over.quiz[7]!.category, 'its own Super Ball is kept').toBe('Spare');
+    const chosen = blankQuiz();
+    chosen[0] = { ...chosen[0]!, category: 'Telly' };
+    expect(addReply(chosen, reply(1), 0).quiz[0], 'the category already chosen stays').toMatchObject({ category: 'Telly', text: 'SAMPLE Sports' });
+    expect(addReply(started, reply(7), 2).quiz.map((q) => q.category)).toEqual([...CATEGORIES, '']);
+    expect(started.slice(1).every(untouched), 'the quiz given is not changed').toBe(true);
+  });
+
+  it('reads its own example, subtitle and all, and the question among other lines', () => {
+    const { overs } = readReply(EXAMPLE)!;
+    expect(overs).toHaveLength(1);
+    expect(missing({ ...overs[0]!, category: 'Geography' })).toEqual([]);
+    expect(worthALook(overs[0]!)).toEqual([]);
+    expect(overs[0]).toMatchObject({ text: 'Countries, ranked by population (most → least)', subtitle: "UN estimates for 2026. Territories don't count." });
+    const chat = readReply(`Sure, here is one:\n\n**${EXAMPLE.replace('\n', '**\n\n')}\n\nWant another?\n\n${EXAMPLE.replace('Countries', 'Places')}`)!;
+    expect(chat.overs.map((q) => [q.text.split(',')[0], q.subtitle.slice(0, 12)])).toEqual([['Countries', 'UN estimates'], ['Places', 'UN estimates']]);
+  });
+
+  it('a long source is never cut mid-word on screen', () => {
+    const shown = (source: string) => questionOf({ ...least('Pop Culture'), source }, WHEN.asOf).source;
+    expect(shown("IMDb's official ratings dataset (title.ratings and title.basics, dated 12 Dec 2026) https://datasets.imdbws.com")).toBe("IMDb's official ratings dataset");
+    expect(shown('The very long name of a statistical yearbook of somewhere')).toBe('The very long name of a statistical');
+    expect(shown('Census of India (2011)')).toBe('Census of India (2011)');
   });
 
   it('keeps what is too long, and asks for it to be shortened', () => {

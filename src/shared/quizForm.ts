@@ -126,46 +126,47 @@ export function fillFrom(q: FormQuestion, at: number, pasted: string): FormQuest
 
 // ---------------------------------------------------------------- from an AI
 
-/** What to ask any AI for: the game in a few lines, what makes a list good, and the shape `readReply` reads. `about`: the host's own wishes. */
-export const briefFor = (about: string): string => `Write me a quiz for QUI7, a game of ranked lists.
+/**
+ * What to ask any AI for: one question, on the host's topic and in their category. The game in a few
+ * lines, what makes a list good, and the shape `readReply` reads.
+ */
+export const briefFor = (topic: string, category = ''): string => `Write me ONE question for QUI7, a quiz of ranked lists.
 
 WHAT I WANT
-${about.trim() || 'Before you write anything, ask me three things: which topics we like, who is playing (where they are from and their ages), and how hard it should be.'}
+Topic: ${topic.trim() || 'not decided yet. Suggest three first, and wait for me to choose one.'}${category.trim() ? `\nCategory: ${category.trim()}` : ''}
+Only one question, and exactly on this topic. Don't add others or swap the topic for another.
 
 HOW THE GAME WORKS
-Each question is a list of 11, in order. Each team names one thing they think is on it. Number 1 is the obvious answer and pays least; number 7 pays most; numbers 8 to 11 cost points. So players should know the names, and the fun is judging where they sit.
+The question is a list of 11, in order. Each team names one thing they think is on it. Number 1 is the obvious answer and pays least; number 7 pays most; numbers 8 to 11 cost points. So players should know the names, and the fun is judging where they sit.
 
 WHAT MAKES A GOOD QUESTION
-- Seven questions, with different kinds of ranking: some by size, some by date, some by a count.
 - Most people can name at least 8 of the 11.
-- Numbers 7 and 8 are clearly apart, never nearly level.
-- A settled fact you can check, not an opinion or something that changes every week.
+- Numbers 7 and 8 are clearly apart, never level.
+- It can be checked in one named place. If it changes over time, such as ratings or prices, the subtitle says the date you read it.
 - The question says what to name, what it is ranked by, and which end is number 1, like this: "Countries, ranked by population (most → least)". At most 100 characters.
 - The subtitle says what counts, in one line of at most 150 characters. It must not give an answer away.
-- Answers are short, the way people say them, and no answer appears twice in a list.
+- Answers are short, the way people say them, and none appears twice.
+- Figures are short too, at most 12 characters, like "1.48 billion". If some tie, the subtitle says what splits them.
 
 BE ACCURATE
-Look the lists up if you can, and check the order twice. If you aren't sure of a list, choose a different one. Never make up a figure. Every answer needs its figure, so the order can be checked; for an alphabetical list leave it empty. Say in the subtitle what year the facts are from. Give the source you used, and for each list say what you are least sure of.
+Look the list up if you can, and check the order twice. Never make up a figure. Every answer needs its figure, so the order can be checked; for an alphabetical list leave it empty. If you can't find a list you trust, find another way to rank the same topic. Name the source in a few words, with its link. Say what you are least sure of, in one short sentence.
 
 HOW TO REPLY
-Reply with one code block of JSON in exactly this shape: 7 questions, 11 answers each in order from number 1, then the next 3 that just missed. "superBall" is one spare question in the same shape, for a tie.
+Reply with one code block of JSON in exactly this shape: 11 answers in order from number 1, then the next 3 that just missed.
 
 {
-  "questions": [
-    {
-      "category": "Geography",
-      "question": "Countries, ranked by population (most → least)",
-      "subtitle": "UN estimates for 2026. Territories don't count.",
-      "answers": [
-        { "answer": "India", "figure": "1.48 billion" },
-        { "answer": "China", "figure": "1.41 billion" }
-      ],
-      "justMissed": [{ "answer": "Japan", "figure": "122 million" }],
-      "source": "Worldometer https://www.worldometers.info",
-      "leastSureOf": "Whether Russia is still above Ethiopia"
-    }
+  "category": "Geography",
+  "question": "Countries, ranked by population (most → least)",
+  "subtitle": "UN estimates for 2026. Territories don't count.",
+  "answers": [
+    { "answer": "India", "figure": "1.48 billion" },
+    { "answer": "China", "figure": "1.41 billion" }
   ],
-  "superBall": { "category": "...", "question": "...", "subtitle": "...", "answers": [], "justMissed": [], "source": "...", "leastSureOf": "..." }
+  "justMissed": [
+    { "answer": "Japan", "figure": "122 million" }
+  ],
+  "source": "Worldometer https://www.worldometers.info",
+  "leastSureOf": "Whether Russia is still above Ethiopia"
 }
 `;
 
@@ -277,20 +278,40 @@ function readLabels(text: string): Reply | null {
   return [...overs, ...(spare ? [spare as FormQuestion] : [])].some((q) => q.text) ? { overs, spare } : null;
 }
 
-/** Lists with only a line of words over each: the line is the question, what is numbered under it the answers. */
+/** The plainest way to write a question down, shown where one can be pasted. Its list is the rules' own sample, already public. */
+export const EXAMPLE = `Countries, ranked by population (most → least)
+UN estimates for 2026. Territories don't count.
+1. India - 1.48 billion
+2. China - 1.41 billion
+3. United States - 349 million
+4. Indonesia - 288 million
+5. Pakistan - 259 million
+6. Nigeria - 242 million
+7. Brazil - 214 million
+8. Bangladesh - 178 million
+9. Russia - 143 million
+10. Ethiopia - 139 million
+11. Mexico - 133 million`;
+
+/** Lists with only words over each: the line that says what is ranked is the question, or else the last one; a line after it is the subtitle. */
 function readHeaded(text: string): Reply | null {
   const overs: FormQuestion[] = [];
-  let heading = '';
+  let headings: string[] = [];
   let rows: string[] = [];
   const end = () => {
     const answers = readList(rows);
     // Fewer than five is a numbered remark, not a list.
     if (answers.length >= 5) {
       const q = blank('');
-      q.text = heading.replace(/^(?:question|list|q)?\s*\d{0,2}\s*[.:)-]\s*/i, '').replace(/:$/, '').trim();
+      const names = headings.map((h) => h.replace(/^(?:question|list|q)?\s*\d{0,2}\s*[.:)-]\s*/i, '').trim());
+      const ranked = names.findLastIndex((h) => /\branked\b|→|^(?:the )?top \d/i.test(h));
+      const at = ranked < 0 ? names.length - 1 : ranked;
+      q.text = (names[at] ?? '').replace(/:$/, '').trim();
+      q.subtitle = (names[at + 1] ?? '').replace(/^subtitle\s*:\s*/i, '');
       q.answers = q.answers.map((a, i) => answers[i] ?? a);
       q.near = answers.slice(XI);
       overs.push(q);
+      headings = [];
     }
     rows = [];
   };
@@ -300,13 +321,13 @@ function readHeaded(text: string): Reply | null {
     const n = Number(NUMBER.exec(line)?.[1] ?? 0);
     // A numbered heading looks like an answer until the list under it starts at 1 again.
     if (n === 1 && rows.length === 1) {
-      heading = rows[0]!;
+      headings.push(rows[0]!);
       rows = [line];
     } else if (n === rows.length + 1 && !/^\s*#+\s/.test(raw)) rows.push(line);
     else {
       end();
       if (n === 1 && !/^\s*#+\s/.test(raw)) rows = [line];
-      else heading = line;
+      else headings.push(line);
     }
   }
   end();
@@ -375,6 +396,24 @@ export function worthALook(q: FormQuestion): string[] {
 /** A draft to carry to another device or a friend: opened again on the page like any reply. */
 export const draftFile = (quiz: readonly FormQuestion[]): string => `${JSON.stringify({ qui7Draft: quiz }, null, 2)}\n`;
 
+/**
+ * A reply put into the quiz. All seven take its place; fewer join it, in the question that is open if
+ * nothing is written there and then in the other empty ones, so a quiz can be built a question at a
+ * time. A category already chosen for a place stays.
+ * `first`: where the first one went; `left`: how many found no room.
+ */
+export function addReply(quiz: readonly FormQuestion[], { overs, spare }: Reply, open: number): { quiz: FormQuestion[]; first: number; left: number } {
+  if (overs.length >= OVERS) return { quiz: [...overs.slice(0, OVERS), spare ?? blank('')], first: 0, left: overs.length - OVERS };
+  const next = [...quiz];
+  const free = quiz.flatMap((q, i) => (i < OVERS && untouched(q) ? [i] : [])).sort((a, b) => Number(b === open) - Number(a === open) || a - b);
+  const places = free.slice(0, overs.length);
+  places.forEach((at, i) => (next[at] = { ...overs[i]!, category: quiz[at]!.category || overs[i]!.category }));
+  let left = overs.length - places.length;
+  if (spare && untouched(quiz[SUPER_BALL]!)) next[SUPER_BALL] = spare;
+  else if (spare) left += 1;
+  return { quiz: next, first: places[0] ?? (spare ? SUPER_BALL : open), left };
+}
+
 export const untouched = (q: FormQuestion): boolean => !q.text.trim() && !q.subtitle.trim() && q.answers.every((a) => !a.answer.trim());
 
 /**
@@ -417,6 +456,17 @@ export function missing(q: FormQuestion, spare = false): string[] {
   return out;
 }
 
+/** The source as the game shows it: no link, and when it is too long, no aside in brackets and no half a word. */
+function sourceLine(source: string): string {
+  const trim = (t: string) => t.replace(/\s+/g, ' ').replace(/^[\s,:(–-]+|[\s,:(–-]+$/g, '');
+  const whole = trim(source.replace(/https?:\/\/\S+/g, ''));
+  if (whole.length <= LIMITS.source) return whole;
+  const short = trim(whole.replace(/\([^)]*\)?/g, ''));
+  if (short && short.length <= LIMITS.source) return short;
+  const cut = (short || whole).slice(0, LIMITS.source + 1);
+  return trim(cut.includes(' ') ? cut.slice(0, cut.lastIndexOf(' ')) : cut.slice(0, LIMITS.source));
+}
+
 /** QUI7's family and shape, worked out from the question; only admin shows them. */
 export function kindOf(text: string): { family: Family; shape: string } {
   if (/alphabet|\ba\s*(?:to|→|-)\s*z\b|\bz\s*(?:to|→|-)\s*a\b/i.test(text)) return { family: 'Alphabet', shape: 'L1' };
@@ -427,7 +477,7 @@ export function kindOf(text: string): { family: Family; shape: string } {
 function listOf(q: FormQuestion, asOf: string) {
   const entry = (a: FormAnswer, i: number) => ({ rank: i + 1, answer: a.answer.trim(), figure: a.figure.trim() || '–', unit: '', aliases: [] });
   const link = /https?:\/\/\S+/.exec(q.source)?.[0].replace(/[.,;)]+$/, '') ?? '';
-  const said = q.source.replace(/https?:\/\/\S+/g, '').replace(/^[\s,:(–-]+|[\s,:(–-]+$/g, '').slice(0, LIMITS.source);
+  const said = sourceLine(q.source);
   const links = URL.canParse(link) ? [link] : [];
   return {
     text: q.text.trim(),

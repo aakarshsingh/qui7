@@ -4,7 +4,8 @@
  * downloads the file QUI7 loads (src/shared/quizForm.ts). A question is a
  * category, the question, a subtitle and 11 answers; a list pasted into any
  * answer fills the rest. There are three ways to start, and all end in the same
- * boxes: by hand; with an AI, which is given a brief and whose reply is pasted back;
+ * boxes: by hand; with an AI, a question at a time (a brief to give it, its reply
+ * pasted back, checked and locked in, and then the next);
  * or by pasting a quiz or a list as it is. The card beside it is how the room will see it. The file
  * is checked by the schema the server uses, so it is never refused. Everything
  * stays in their browser: the page sends nothing, holds no question of the
@@ -14,7 +15,7 @@ import '../styles/tokens.css';
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { saveFile } from '../client/saveFile';
-import { blankQuiz, briefFor, CATEGORIES, draftFile, fileNameOf, fillFrom, LIMITS, missing, moveAnswer, readDraft, readLine, questionOf, readReply, SUPER_BALL, themesOf, toSet, turnOver, untouched, worthALook, type FormQuestion } from '../shared/quizForm';
+import { addReply, blankQuiz, briefFor, CATEGORIES, draftFile, EXAMPLE, fileNameOf, fillFrom, LIMITS, missing, moveAnswer, readDraft, readLine, questionOf, readReply, SUPER_BALL, themesOf, toSet, turnOver, untouched, worthALook, type FormQuestion } from '../shared/quizForm';
 import { runsText } from '../shared/runs';
 import { QuestionSetSchema, describeIssues } from '../shared/schema';
 import { OVERS, RUNS_TAIL, RUNS_TOP, TOP_ORDER } from '../shared/vocab';
@@ -60,7 +61,8 @@ const WAYS: readonly (readonly [Way, string])[] = [
 ];
 
 /** The box for a quiz from elsewhere, pasted or opened as a file. `take` says whether it could be read. */
-function Bring({ label, take }: { label: string; take: (text: string) => boolean }) {
+/** `example`: shown beside the box, for someone who has never done this, and a press puts it in. */
+function Bring({ label, button = 'Fill in the quiz', example, take }: { label: string; button?: string; example?: string; take: (text: string) => boolean }) {
   const [text, setText] = useState('');
   const [bad, setBad] = useState(false);
   const opener = useRef<HTMLInputElement>(null);
@@ -70,14 +72,23 @@ function Bring({ label, take }: { label: string; take: (text: string) => boolean
     setText(ok ? '' : t);
   };
   return (
-    <div class="bring">
+    <div class={`bring ${example ? 'with-eg' : ''}`}>
+      {example ? (
+        <div class="eg-paste">
+          <h3>Like this</h3>
+          <pre>{example}</pre>
+          <button type="button" class="link" onClick={() => setText(example)}>
+            Try it with this example
+          </button>
+        </div>
+      ) : null}
       <label>
         {label}
-        <textarea rows={5} value={text} onInput={(e) => setText(e.currentTarget.value)} />
+        <textarea rows={example ? 13 : 5} value={text} onInput={(e) => setText(e.currentTarget.value)} />
       </label>
       <div class="row">
         <button type="button" class="main" disabled={!text.trim()} onClick={() => read(text)}>
-          Fill in the quiz
+          {button}
         </button>
         <button type="button" onClick={() => opener.current?.click()}>
           Open a file
@@ -101,36 +112,41 @@ function Bring({ label, take }: { label: string; take: (text: string) => boolean
   );
 }
 
-/** Asking an AI: what it should be about, the brief to copy, and the box for its reply. */
-function AskAi({ take }: { take: (text: string) => boolean }) {
-  const [about, setAbout] = useState('');
+/** Asking an AI for one question: its category and topic, the brief to copy, and the box for the reply. */
+function AskAi({ q, used, spare, name, set, take }: { q: FormQuestion; used: readonly string[]; spare: boolean; name: string; set: (q: FormQuestion) => void; take: (text: string) => boolean }) {
+  const [topic, setTopic] = useState('');
   const [said, setSaid] = useState('');
-  const brief = briefFor(about);
+  const brief = briefFor(topic, q.category);
   return (
-    <ol class="steps">
-      <li>
-        <label>
-          Describe your quiz night
-          <small>A few topics, who is coming, and how hard it should be. Leave it empty and the AI will ask you.</small>
-          <textarea rows={2} aria-label="Describe your quiz night" maxLength={400} placeholder="Bollywood, 90s cricket and street food. Eight college friends from Delhi. Easy to start, one or two tough ones." value={about} onInput={(e) => setAbout(e.currentTarget.value)} />
-        </label>
-      </li>
-      <li>
-        <p>Copy the brief and give it to any AI. It explains the game and how to reply.</p>
-        <div class="row">
-          <button type="button" class="main" onClick={() => navigator.clipboard.writeText(brief).then(() => setSaid('Copied. Paste it to your AI.'), () => setSaid('Copying was refused: download it instead.'))}>
-            Copy the brief
-          </button>
-          <button type="button" onClick={() => saveFile(new Blob([brief], { type: 'text/plain' }), 'qui7-brief.txt')}>
-            Download it
-          </button>
-          <p role="status">{said}</p>
-        </div>
-      </li>
-      <li>
-        <Bring label="Paste its reply here" take={take} />
-      </li>
-    </ol>
+    <div class="ask-ai">
+      <h2>{name}</h2>
+      <ol class="steps">
+        <li>
+          <div class="two">
+            <CategoryPick q={q} spare={spare} used={used} set={set} />
+            <label>
+              Topic
+              <input type="text" maxLength={200} placeholder="Highest rated TV shows" value={topic} onInput={(e) => setTopic(e.currentTarget.value)} />
+            </label>
+          </div>
+        </li>
+        <li>
+          <p>Copy the brief and give it to any AI. It explains the game and how to reply.</p>
+          <div class="row">
+            <button type="button" class="main" onClick={() => navigator.clipboard.writeText(brief).then(() => setSaid('Copied. Paste it to your AI.'), () => setSaid('Copying was refused: download it instead.'))}>
+              Copy the brief
+            </button>
+            <button type="button" onClick={() => saveFile(new Blob([brief], { type: 'text/plain' }), 'qui7-brief.txt')}>
+              Download it
+            </button>
+            <p role="status">{said}</p>
+          </div>
+        </li>
+        <li>
+          <Bring label="Paste its reply here" button="Use this question" take={take} />
+        </li>
+      </ol>
+    </div>
   );
 }
 
@@ -176,14 +192,11 @@ function Lines({ rows, set }: { rows: FormQuestion['near']; set: (rows: FormQues
   );
 }
 
-/** One question's boxes. */
-function Form({ q, spare, used, set, replace }: { q: FormQuestion; spare: boolean; /** Categories other questions have: still there to pick, but last. */ used: readonly string[]; set: (q: FormQuestion) => void; replace: (q: FormQuestion) => void }) {
-  const listed = (CATEGORIES as readonly string[]).includes(q.category);
-  const [own, setOwn] = useState(!listed && q.category !== '');
-  const list = useRef<HTMLOListElement>(null);
-  const answer = (i: number, part: 'answer' | 'figure', value: string) => set({ ...q, answers: q.answers.map((a, n) => (n === i ? { ...a, [part]: value } : a)) });
+/** A question's category: the host's seven to choose from, those used already last, or one of their own. */
+function CategoryPick({ q, spare, used, set }: { q: FormQuestion; spare: boolean; used: readonly string[]; set: (q: FormQuestion) => void }) {
+  const [own, setOwn] = useState(q.category !== '' && !(CATEGORIES as readonly string[]).includes(q.category));
   return (
-    <div class="form">
+    <div class="pick">
       <label>
         Category
         <select
@@ -215,6 +228,17 @@ function Form({ q, spare, used, set, replace }: { q: FormQuestion; spare: boolea
       {own ? (
         <input type="text" aria-label="Your own category" placeholder="Your own category" maxLength={LIMITS.category} value={q.category} onInput={(e) => set({ ...q, category: e.currentTarget.value })} />
       ) : null}
+    </div>
+  );
+}
+
+/** One question's boxes. */
+function Form({ q, spare, used, set, replace }: { q: FormQuestion; spare: boolean; /** Categories other questions have: still there to pick, but last. */ used: readonly string[]; set: (q: FormQuestion) => void; replace: (q: FormQuestion) => void }) {
+  const list = useRef<HTMLOListElement>(null);
+  const answer = (i: number, part: 'answer' | 'figure', value: string) => set({ ...q, answers: q.answers.map((a, n) => (n === i ? { ...a, [part]: value } : a)) });
+  return (
+    <div class="form">
+      <CategoryPick q={q} spare={spare} used={used} set={set} />
       <label>
         Question
         <small>Pick something your friends can mostly name, with 7 clearly ahead of 8.</small>
@@ -316,7 +340,6 @@ function WritePage() {
     setQuiz(quiz.map((x, i) => (i === at ? to : x)));
     setSaid('');
   };
-  /** A quiz from elsewhere: one question goes into the one that is open, more are the whole quiz, a lone list is the open one's answers. False when nothing in it could be read. */
   /** Puts something in the open question's place, with Undo. */
   const replace = (to: FormQuestion, what = 'The answers are in.') => {
     setBefore(quiz);
@@ -324,30 +347,37 @@ function WritePage() {
     setFromAi(false);
     setCame(what);
   };
+  /** A quiz from elsewhere: all seven questions take its place, fewer join it (`addReply`), and a lone list is the open question's answers. False when nothing in it could be read. */
   const bringIn = (text: string): boolean => {
     const reply = readReply(text);
     const alone = reply ? null : fillFrom(q, 0, text);
     if (!reply && !alone) return false;
-    const { overs, spare } = reply ?? { overs: [alone!], spare: null };
-    const one = overs.length + (spare ? 1 : 0) === 1;
-    const first = overs[0] ?? spare!;
-    const now = one
-      ? quiz.map((x, i) => (i === at ? { ...first, category: first.category || x.category, text: first.text || x.text, subtitle: first.subtitle || x.subtitle } : x))
-      : [...blankQuiz().slice(0, OVERS).map((x, i) => (overs[i] ? { ...overs[i], category: overs[i].category || x.category } : x)), spare ?? blankQuiz()[SUPER_BALL]!];
+    setRound((n) => n + 1);
+    if (way === 'paste') setWay('hand');
+    if (alone) {
+      replace(alone, `${nameOf(at)} has its answers.`);
+      return true;
+    }
+    const { quiz: now, first, left } = addReply(quiz, reply!, at);
+    const came = now.filter((x, i) => x !== quiz[i] && !untouched(x));
+    const full = came.filter((x) => missing(x, x === now[SUPER_BALL]).length === 0).length;
     setBefore(quiz);
     setQuiz(now);
-    if (!one) setAt(0);
-    setRound((n) => n + 1);
+    setAt(first);
     setSaid('');
-    setFromAi(way === 'ai');
-    setWay('hand');
-    const full = now.slice(0, OVERS).filter((x) => missing(x).length === 0).length;
-    const brought = Math.min(overs.filter((x) => !untouched(x)).length, OVERS);
-    const extra = overs.length > OVERS ? ` It had ${overs.length}: the first ${OVERS} were taken.` : '';
-    setCame(one ? `${nameIn(now, at)} is filled in.` : `${brought} question${brought === 1 ? '' : 's'} came in, ${full} with everything.${extra}`);
+    setFromAi(way === 'ai' && came.length > 0);
+    setCame(
+      [
+        came.length ? `${came.length} question${came.length === 1 ? '' : 's'} came in, ${full} with everything.` : '',
+        left ? `No room for ${left}: the quiz has its ${OVERS}. Start again, or clear one first.` : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    );
     return true;
   };
   const nameOf = (i: number) => nameIn(quiz, i);
+  const used = quiz.filter((x) => x !== q && !untouched(x)).map((x) => x.category);
   const needs = quiz.map((x, i) => missing(x, i === SUPER_BALL));
   /** What looks wrong in the ones that have everything. */
   const looks = quiz.map((x, i) => (needs[i]!.length ? [] : worthALook(x)));
@@ -358,7 +388,15 @@ function WritePage() {
   const nextUp = empty < 0 ? null : empty;
   const open = (i: number) => {
     setAt(i);
+    setCame('');
+    setBefore(null);
+    setFromAi(false);
     scrollTo(0, 0);
+  };
+  /** Another way to start. An AI is asked for a question that isn't written yet. */
+  const choose = (id: Way) => {
+    setWay(id);
+    if (id === 'ai' && !untouched(q) && nextUp !== null) open(nextUp);
   };
   const spareStarted = !untouched(quiz[SUPER_BALL]!) && needs[SUPER_BALL]!.length > 0;
   const number = Number(test);
@@ -429,13 +467,14 @@ function WritePage() {
         <section class="ways" aria-label="How to start">
           <div class="row" role="group" aria-label="Ways to start">
             {WAYS.map(([id, name]) => (
-              <button type="button" key={id} aria-pressed={way === id} onClick={() => setWay(id)}>
+              <button type="button" key={id} aria-pressed={way === id} onClick={() => choose(id)}>
                 {name}
               </button>
             ))}
           </div>
-          {way === 'ai' ? <AskAi take={bringIn} /> : null}
-          {way === 'paste' ? <Bring label="Paste a whole quiz, or the answers to one question. However it is laid out." take={bringIn} /> : null}
+          {way === 'ai' ? <p class="dim">One question at a time: ask for it, check it, lock it in. Then we go again.</p> : null}
+          {way === 'paste' ? <p class="dim">The question, a line on what counts, then 11 answers with number 1 first. One question or several. Tables, bare lists and a saved quiz file work too.</p> : null}
+          {way === 'paste' ? <Bring label="Paste yours here" example={EXAMPLE} take={bringIn} /> : null}
           {came ? (
             <p class="came" role="status">
               {came}{' '}
@@ -461,7 +500,7 @@ function WritePage() {
         <div class="desk">
           <nav aria-label="Questions">
             <p class="count">
-              {ready} of {OVERS} locked in
+              {ready} of {OVERS} ready
             </p>
             {quiz.map((x, i) => {
               // Only what has been begun, and the one that is open: the rest come as they are written.
@@ -482,32 +521,38 @@ function WritePage() {
           </nav>
           <section aria-label={nameOf(at)}>
             {at === SUPER_BALL ? <p class="dim">A spare question, only for a tie. Leave it out if you like.</p> : null}
-            <Form key={`${at}-${round}`} q={q} spare={at === SUPER_BALL} used={quiz.filter((x) => x !== q && !untouched(x)).map((x) => x.category)} set={set} replace={(to) => replace(to, to.answers[0]!.answer === q.answers.at(-1)!.answer ? 'Turned over.' : undefined)} />
-            {looks[at]!.length ? (
-              <ul class="looks" aria-label="Worth a look">
-                {looks[at]!.map((l) => (
-                  <li key={l}>{l}</li>
-                ))}
-              </ul>
-            ) : null}
-            <div class="row">
-              <p role="status">{needs[at]!.length ? `Still needs ${needs[at]!.join(', ')}.` : 'This one is filled in.'}</p>
-              <button type="button" disabled={untouched(q)} onClick={() => setPreviewing(true)}>
-                Preview
-              </button>
-              <button
-                type="button"
-                class="main"
-                disabled={needs[at]!.length > 0}
-                onClick={() => {
-                  if (nextUp !== null && nextUp !== SUPER_BALL) return open(nextUp);
-                  // All seven: on to the file.
-                  document.querySelector('.file')?.scrollIntoView({ block: 'center' });
-                }}
-              >
-                Lock it in
-              </button>
-            </div>
+            {way === 'ai' && untouched(q) ? (
+              <AskAi key={`${at}-${round}`} q={q} used={used} spare={at === SUPER_BALL} name={at === SUPER_BALL ? 'The Super Ball' : `Question ${ready + 1} of ${OVERS}`} set={set} take={bringIn} />
+            ) : (
+              <>
+                <Form key={`${at}-${round}`} q={q} spare={at === SUPER_BALL} used={used} set={set} replace={(to) => replace(to, to.answers[0]!.answer === q.answers.at(-1)!.answer ? 'Turned over.' : undefined)} />
+                {looks[at]!.length ? (
+                  <ul class="looks" aria-label="Worth a look">
+                    {looks[at]!.map((l) => (
+                      <li key={l}>{l}</li>
+                    ))}
+                  </ul>
+                ) : null}
+                <div class="row">
+                  <p role="status">{needs[at]!.length ? `Still needs ${needs[at]!.join(', ')}.` : 'This one is filled in.'}</p>
+                  <button type="button" disabled={untouched(q)} onClick={() => setPreviewing(true)}>
+                    Preview
+                  </button>
+                  <button
+                    type="button"
+                    class="main"
+                    disabled={needs[at]!.length > 0}
+                    onClick={() => {
+                      if (nextUp !== null && nextUp !== SUPER_BALL) return open(nextUp);
+                      // All seven: on to the file.
+                      document.querySelector('.file')?.scrollIntoView({ block: 'center' });
+                    }}
+                  >
+                    Lock it in
+                  </button>
+                </div>
+              </>
+            )}
           </section>
           <aside>
             <Card q={q} />
@@ -518,7 +563,7 @@ function WritePage() {
             Download the quiz
           </button>
           <p role="status">
-            {said || [ready < OVERS ? `${ready} of ${OVERS} locked in.` : 'All seven are locked in.', toCheck ? `${toCheck} worth a look.` : '', ready === OVERS && spareStarted ? 'The Super Ball isn’t finished, so it is left out.' : ''].filter(Boolean).join(' ')}
+            {said || [ready < OVERS ? `${ready} of ${OVERS} ready.` : 'All seven are ready.', toCheck ? `${toCheck} worth a look.` : '', ready === OVERS && spareStarted ? 'The Super Ball isn’t finished, so it is left out.' : ''].filter(Boolean).join(' ')}
           </p>
           <details>
             <summary>Its name, number and night</summary>

@@ -137,34 +137,51 @@ test('the quiz page: a question at a time, as the room will see it, on a laptop 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(sockets).toBe(0);
 
-  // With an AI: the brief carries what it should be about; its reply fills the quiz; Undo takes it back.
+  // With an AI, a question at a time: the brief carries the category and the topic; the reply is checked, locked in, and it asks again.
   await page.getByRole('button', { name: 'Ask an AI' }).click();
-  await page.getByRole('textbox', { name: 'Describe your quiz night' }).fill('Cats and 90s cricket');
+  await expect(page.getByRole('heading', { name: 'Question 2 of 7' }), 'the one already written is left alone').toBeVisible();
+  await expect(page.getByText('Then we go again.')).toBeVisible();
+  await page.getByRole('combobox', { name: 'Category' }).selectOption('Pop Culture');
+  await page.getByRole('textbox', { name: 'Topic' }).fill('Cats in films');
   const [brief] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download it' }).click()]);
   await brief.saveAs(join(data, 'brief.txt'));
-  expect(readFileSync(join(data, 'brief.txt'), 'utf8')).toContain('Cats and 90s cricket');
+  expect(readFileSync(join(data, 'brief.txt'), 'utf8')).toContain('Topic: Cats in films\nCategory: Pop Culture');
   await shot(page, 'way-ai');
   const reply = { questions: Array.from({ length: 7 }, (_, n) => ({ category: `Cats ${n}`, question: `SAMPLE ${n}`, subtitle: 'Made up.', answers: Array.from({ length: 11 }, (_, i) => ({ answer: `SAMPLE ${i}`, figure: `${i}` })) })) };
-  await page.getByRole('textbox', { name: 'Paste its reply here' }).fill(`Here it is!\n\`\`\`json\n${JSON.stringify(reply)}\n\`\`\``);
-  await page.getByRole('button', { name: 'Fill in the quiz' }).click();
-  await expect(page.getByText('7 questions came in, 7 with everything.')).toBeVisible();
-  await expect(questions(page).nth(1), 'no direction in the question').toHaveText(/Check/);
-  await expect(page.getByRole('list', { name: 'Worth a look' })).toContainText('which end is number 1');
+  await page.getByRole('textbox', { name: 'Paste its reply here' }).fill(`Here it is!\n\`\`\`json\n${JSON.stringify(reply.questions[0])}\n\`\`\``);
+  await page.getByRole('button', { name: 'Use this question' }).click();
+  await expect(page.getByText('1 question came in, 1 with everything.')).toBeVisible();
   await expect(page.getByText(/AIs get lists wrong/)).toBeVisible();
-  await expect(save).toBeEnabled();
+  await expect(page.getByRole('textbox', { name: 'Question' })).toHaveValue('SAMPLE 0');
+  await expect(questions(page).nth(1), 'in the category chosen').toHaveText('Pop Culture');
+  await expect(page.getByRole('list', { name: 'Worth a look' })).toContainText('which end is number 1');
   await shot(page, 'way-ai-done');
-  await page.getByRole('button', { name: 'Undo' }).click();
-  await expect(save).toBeDisabled();
+  await page.getByRole('button', { name: 'Lock it in' }).click();
+  await expect(page.getByRole('heading', { name: 'Question 3 of 7' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Topic' })).toHaveValue('');
+  await expect(page.getByRole('combobox', { name: 'Category' }).locator('optgroup option')).toHaveText(['Sports', 'Pop Culture']);
+  await page.getByRole('button', { name: 'Write it myself' }).click();
+  await questions(page).first().click();
 
   // Pasting what they have: no questions in it, then a lone list for the question that is open, then a file.
   await page.getByRole('button', { name: 'Paste what I have' }).click();
-  const box = page.getByRole('textbox', { name: /^Paste a whole quiz/ });
+  const box = page.getByRole('textbox', { name: 'Paste yours here' });
+  // The example beside it works as it stands.
+  await expect(page.locator('.eg-paste')).toContainText('1. India - 1.48 billion');
+  await shot(page, 'way-paste');
+  await page.getByRole('button', { name: 'Try it with this example' }).click();
+  await page.getByRole('button', { name: 'Fill in the quiz' }).click();
+  await expect(page.getByRole('textbox', { name: 'Question' })).toHaveValue('Countries, ranked by population (most → least)');
+  await expect(page.getByText('Still needs a category.')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await questions(page).first().click();
+  await page.getByRole('button', { name: 'Paste what I have' }).click();
   await box.fill('hello');
   await page.getByRole('button', { name: 'Fill in the quiz' }).click();
   await expect(page.getByRole('alert')).toContainText('No questions found');
   await box.fill(Array.from({ length: 11 }, (_, i) => `| ${i + 1} | PASTED ${i + 1} | ${i} |`).join('\n'));
   await page.getByRole('button', { name: 'Fill in the quiz' }).click();
-  await expect(page.getByText('Sports is filled in.')).toBeVisible();
+  await expect(page.getByText('Sports has its answers.')).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Answer 11', exact: true })).toHaveValue('PASTED 11');
   const path = join(data, 'reply.json');
   writeFileSync(path, JSON.stringify(reply));
