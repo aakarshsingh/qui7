@@ -8,13 +8,13 @@
  * Lock admin, and the one Next button, labelled with what it will do; at Close of
  * play it starts the next Test. Enter presses Next (see main.tsx).
  *
- * On a phone (admin/index.html, max-width 640px) the scene and stage take one
+ * On a phone (styles/admin-layout.css, max-width 640px) the scene and stage take one
  * line and the light, the sound, Discard Test and Lock admin the next; the strip folds to the current over
  * behind an "Order of play" toggle; and Undo, Bad light and Next are
  * pinned to the bottom of the screen. On a wider screen the toggle is hidden
  * and the two button groups lay out exactly as one row.
  */
-import { Fragment } from 'preact';
+import { Fragment, type ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Status } from '../client/socket';
 import type { CommandType } from '../shared/game/commands';
@@ -163,6 +163,7 @@ export function ControlBar({
   soundCheck,
   played,
   newTest,
+  children,
 }: {
   view: AdminView;
   status: Status;
@@ -178,6 +179,8 @@ export function ControlBar({
   played: number;
   /** The next Test, or this one discarded (T25). */
   newTest: () => void;
+  /** More for the tools row: ending a guest's turn, while the host looks in. */
+  children?: ComponentChildren;
 }) {
   const offline = status !== 'open';
   const ready = nextReady(view);
@@ -196,8 +199,9 @@ export function ControlBar({
         <span class="wm">
           QUI<i>7</i>
         </span>
+        {view.guest.you ? <span class="whose">Guest Admin: {view.guest.name}</span> : null}
         <span class="scene-name">{sceneName(view)}</span>
-        {stage ? <span class="sub">{stage}</span> : view.guest.you ? <span class="sub">Guest host: {view.guest.name}</span> : null}
+        {stage ? <span class="sub">{stage}</span> : null}
         {/* The host, looking at a guest's quiz */}
         {view.guest.until !== null && !view.guest.you ? <span class="sub">{view.guest.name} has the quiz</span> : null}
       </div>
@@ -229,6 +233,7 @@ export function ControlBar({
             {view.gameSound === 'none' && view.gameWindows.length > 0 ? 'Choose the show window' : GAME_SOUND[view.gameSound]}
           </button>
           {view.set && view.scene !== 'closed' ? <DiscardTest key={view.seq} disabled={offline || waiting} discard={newTest} finished={view.allowed.includes('closePlay')} close={() => press({ type: 'closePlay' })} /> : null}
+          {children}
           <button class="secondary" onClick={lock}>
             Lock admin
           </button>

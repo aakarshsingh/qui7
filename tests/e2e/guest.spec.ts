@@ -225,7 +225,7 @@ test('the host hands over; the guest writes, uploads and sets up a quiz of their
   await panel.getByRole('button', { name: 'Confirm: make the link' }).click();
   await expect(host.getByRole('heading', { name: 'Rohan has the quiz' })).toBeVisible();
   const link = await host.getByRole('textbox', { name: 'Guest link' }).inputValue();
-  expect(link).toMatch(new RegExp(`^${server.url}/admin/#key=`));
+  expect(link).toMatch(new RegExp(`^${server.url}/guest/#key=`));
   expect(link).not.toContain(KEY);
   await shot(host, 'host-covered');
 
@@ -246,7 +246,12 @@ test('the host hands over; the guest writes, uploads and sets up a quiz of their
   await file.saveAs(path);
 
   await guest.goto(link);
+  expect(guest.url(), 'the key leaves the address bar').toBe(`${server.url}/guest/`);
+  await expect(guest).toHaveTitle('QUI7 Guest Admin');
+  await expect(guest.getByRole('heading', { name: 'Guest Admin is locked' })).toBeVisible();
+  await shot(guest, 'guest-locked');
   await unlock(guest);
+  await expect(guest.locator('.control-bar')).toContainText('Guest Admin: Rohan');
   await expect(guest.getByRole('region', { name: 'Test setup' })).toBeVisible();
   // Stripped down: their sets and teams, and no more.
   for (const name of ['Past Tests', 'Guest host']) await expect(guest.getByRole('region', { name })).toHaveCount(0);
@@ -274,16 +279,98 @@ test('the host hands over; the guest writes, uploads and sets up a quiz of their
 
   // The host's admin gives nothing away until they ask, and covers itself again when locked.
   await expect(host.locator('.control-bar')).toHaveCount(0);
+  await expect(host.getByRole('status', { name: 'The guest now' })).toHaveText('Rohan is connected · Over 1 of 7');
   await host.keyboard.press('Enter');
   await host.getByRole('button', { name: 'Open admin, answers and all' }).click();
   await expect(host.locator('.control-bar')).toContainText('Rohan has the quiz');
+  await shot(host, 'host-looking-in');
+  await host.getByRole('button', { name: 'Cover admin again' }).click();
+  await expect(host.locator('.control-bar')).toHaveCount(0);
+  await host.getByRole('button', { name: 'Open admin, answers and all' }).click();
   await host.getByRole('button', { name: 'Lock admin' }).click();
   await unlock(host);
-  await expect(host.getByText('The link was shown once.')).toBeHidden();
+  await expect(host.getByRole('textbox', { name: 'Guest link' }), 'locking keeps the link this page holds').toHaveValue(link);
+
+  // The window with the link is gone: a new one is made, and the guest carries on from where they were.
+  await host.reload();
+  await unlock(host);
+  await expect(host.getByRole('textbox', { name: 'Guest link' })).toHaveCount(0);
+  await shot(host, 'host-link-lost');
+  await host.getByRole('button', { name: 'Make a new link' }).click();
+  await host.getByRole('button', { name: 'Confirm: replace the old link' }).click();
+  const second = await host.getByRole('textbox', { name: 'Guest link' }).inputValue();
+  expect(second).not.toBe(link);
+  await expect(guest.getByRole('form', { name: 'Guest key' })).toBeVisible();
+  await expect(host.getByRole('status', { name: 'The guest now' })).toHaveText("Rohan isn't connected · Over 1 of 7");
+  await guest.goto(second);
+  await expect(guest.getByRole('region', { name: 'Answer key' }).getByText('SAMPLE K')).toBeVisible();
+  await guest.setViewportSize({ width: 390, height: 844 });
+  await shot(guest, 'guest-phone');
+  await expect(host.getByRole('status', { name: 'The guest now' })).toContainText('Rohan is connected');
+
+  // Ended from the bar, while looking in.
+  await host.getByRole('button', { name: 'Open admin, answers and all' }).click();
+  await host.setViewportSize({ width: 390, height: 844 });
+  expect(await host.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await shot(host, 'host-looking-in-phone');
+  await host.setViewportSize({ width: 1280, height: 800 });
   await host.getByRole('button', { name: 'Take it back' }).click();
-  await host.getByRole('button', { name: 'Confirm: end their link' }).click();
+  await host.getByRole('button', { name: "Confirm: end Rohan's link" }).click();
   // Mid-Test: it is the host's now.
   await expect(host.locator('.control-bar .scene-name')).toHaveText('Over 1 of 7');
-  await expect(guest.getByRole('form', { name: 'Admin key' }), 'the guest is out').toBeVisible();
-  expect(await guest.evaluate(() => localStorage.getItem('qui7-admin-key'))).toBeNull();
+  await expect(guest.getByRole('form', { name: 'Guest key' }), 'the guest is out').toBeVisible();
+  await expect(guest.getByText('Your link has ended')).toBeVisible();
+  await shot(guest, 'guest-ended');
+  expect(await guest.evaluate(() => localStorage.getItem('qui7-guest-key'))).toBeNull();
+  await host.getByRole('button', { name: 'Discard Test' }).click();
+  await host.getByRole('button', { name: 'Confirm discard' }).click();
+  await expect(host.getByRole('region', { name: 'Guest host' })).toBeVisible();
+  await host.context().close();
+  await guest.context().close();
+});
+
+test('the guest link opened in the host\'s own browser leaves the host\'s admin alone', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const host = await context.newPage();
+  const kept = () => host.evaluate(() => [localStorage.getItem('qui7-admin-key'), localStorage.getItem('qui7-guest-key')]);
+  await host.goto(`${server.url}/admin/#key=${KEY}`);
+  await unlock(host);
+  const panel = host.getByRole('region', { name: 'Guest host' });
+  await panel.getByRole('textbox', { name: "Guest's name" }).fill('Rohan');
+  await panel.getByRole('button', { name: 'Hand over' }).click();
+  await panel.getByRole('button', { name: 'Confirm: make the link' }).click();
+  const link = await host.getByRole('textbox', { name: 'Guest link' }).inputValue();
+  const key = new URLSearchParams(new URL(link).hash.slice(1)).get('key');
+
+  const guest = await context.newPage();
+  await guest.goto(link);
+  await unlock(guest);
+  await expect(guest.locator('.control-bar')).toContainText('Guest Admin: Rohan');
+  expect(await kept()).toEqual([KEY, key]);
+
+  // An old link, to /admin/: it moves to the guest's page, and the host's key is put back.
+  await guest.goto(`${server.url}/admin/#key=${key}`);
+  await unlock(guest);
+  await expect(guest).toHaveURL(`${server.url}/guest/`);
+  await unlock(guest);
+  await expect(guest.locator('.control-bar')).toContainText('Guest Admin: Rohan');
+  expect(await kept()).toEqual([KEY, key]);
+
+  // The host's key is no use on the guest's page, which shows nothing of the host's.
+  await guest.evaluate((k) => localStorage.setItem('qui7-guest-key', k), KEY);
+  await guest.reload();
+  await unlock(guest);
+  await expect(guest.getByRole('form', { name: 'Guest key' })).toBeVisible();
+  await expect(guest.locator('.control-bar')).toHaveCount(0);
+  expect(await kept()).toEqual([KEY, null]);
+
+  // The window that made the link, shut by mistake: the host's admin still opens, and ends it.
+  await host.close();
+  const again = await context.newPage();
+  await again.goto(`${server.url}/admin/`);
+  await unlock(again);
+  await again.getByRole('button', { name: 'Take it back' }).click();
+  await again.getByRole('button', { name: 'Confirm: end their link' }).click();
+  await expect(again.getByRole('region', { name: 'Guest host' })).toBeVisible();
+  await context.close();
 });

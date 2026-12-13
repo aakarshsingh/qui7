@@ -15,12 +15,16 @@
  * pairing link carries it as `#key=…`: admin keeps it on this device and
  * clears it from the address bar at once. When the server refuses the key,
  * admin forgets it, locks, and the lock screen asks for it.
+ *
+ * /guest/ is this same page for a guest host (src/guest/index.html), labelled
+ * Guest Admin and with a key of its own.
  */
 import '../styles/tokens.css';
 import '../styles/admin.css';
 import { batch, signal } from '@preact/signals';
 import { render } from 'preact';
 import { useEffect } from 'preact/hooks';
+import { GUEST_PATH, keepKey, onGuestPage, storedKey } from '../client/adminKey';
 import { connect, type Link, type Status } from '../client/socket';
 import type { SetPreview } from '../server/session';
 import type { RosterEdit } from '../server/store';
@@ -32,7 +36,7 @@ import type { PopupSwitch } from './Popups';
 import type { SoundCheckSend } from './SoundCheck';
 import { DrsReminder } from './DrsReminder';
 import { FinalScreen } from './screens/Final';
-import { GuestHosting, HandOverPanel } from './screens/Guest';
+import { GuestHosting, GuestTools, HandOverPanel } from './screens/Guest';
 import { Lock } from './screens/Lock';
 import { OverScreen } from './screens/Over';
 import { PastTestScreen, PastTestsPanel, type PastTab } from './screens/PastTests';
@@ -63,6 +67,8 @@ const past = signal<PastDetail | null>(null);
 let pastTab: PastTab = 'sheet';
 /** The guest's link, kept only in this page and only while he has the quiz. */
 const guestLink = signal<string | null>(null);
+/** The server's mark of the link held above (`guest.link`); another mark means that link is dead. */
+let heldLink: string | null = null;
 /** The host chose to see admin while a guest has the quiz. */
 const watching = signal(false);
 /** The server refused this device's admin key; the lock screen asks for it. */
@@ -70,31 +76,19 @@ const keyRefused = signal(false);
 /** The key being tried was typed on the lock screen, so a refusal means it didn't match. */
 const keyTyped = signal(false);
 
-const KEY_STORE = 'qui7-admin-key';
-
-function storedKey(): string | null {
-  try {
-    return localStorage.getItem(KEY_STORE);
-  } catch {
-    return null;
-  }
-}
-
-function keepKey(key: string | null) {
-  try {
-    if (key) localStorage.setItem(KEY_STORE, key);
-    else localStorage.removeItem(KEY_STORE);
-  } catch {
-    // Storage blocked: the key lasts as long as the page does.
-  }
-}
+/** What this page kept before a link's key took its place, to put back if that key was a guest's. */
+let replaced: string | null = null;
 
 /** Takes the key from a pairing link and clears it from the address bar before anything is drawn. */
 function takeKeyFromLink(): string | null {
   const fragment = new URLSearchParams(location.hash.slice(1));
   if (!fragment.has('key')) return null;
   const key = fragment.get('key')?.trim() || null;
-  if (key) keepKey(key);
+  if (key) {
+    const before = storedKey();
+    if (before !== key) replaced = before;
+    keepKey(key);
+  }
   history.replaceState(history.state, '', location.pathname + location.search);
   return key;
 }
@@ -117,24 +111,45 @@ function say(reason: string) {
   noticeTimer = setTimeout(() => (notice.value = null), NOTICE_MS);
 }
 
+/**
+ * Whether the server's view is this page's to show. A guest's key on /admin/ (a link from
+ * before /guest/, or one typed in) goes to /guest/, and the host's own key is put back; the
+ * host's key on /guest/ is refused, so the page a guest uses never shows the host's things.
+ */
+function rightPage(v: AdminView): boolean {
+  if (v.guest.you === onGuestPage) return true;
+  const key = storedKey();
+  if (onGuestPage) {
+    keepKey(null);
+    lock();
+    keyRefused.value = true;
+  } else {
+    keepKey(replaced);
+    lock();
+    location.replace(`${GUEST_PATH}${key ? `#key=${encodeURIComponent(key)}` : ''}`);
+  }
+  return false;
+}
+
 function unlock() {
   keyRefused.value = false;
   unlocked.value = true;
   link = connect('admin', {
-    onView: (v) =>
+    onView: (v) => {
+      if (!rightPage(v)) return;
       batch(() => {
         keyTyped.value = false;
         // A new state, or the server holding the press through a roll, answers it.
         if (v.seq !== waitingOn.value || v.held !== null) waitingOn.value = null;
+        // Ended, or replaced from another page: the link held here is dead.
+        if (v.guest.link !== heldLink) guestLink.value = null;
         view.value = v;
         // The preview is a setup screen: past setup it is gone, not waiting for the next Test.
         if (v.scene !== 'setup') preview.value = null;
         if (v.scene !== 'setup' && v.scene !== 'closed') past.value = null;
-        if (v.guest.until === null) {
-          guestLink.value = null;
-          watching.value = false;
-        }
-      }),
+        if (v.guest.until === null) watching.value = false;
+      });
+    },
     onStatus: (s) =>
       batch(() => {
         status.value = s;
@@ -146,7 +161,11 @@ function unlock() {
         say(reason);
       }),
     onPreview: (p) => (preview.value = p),
-    onGuestKey: (k) => (guestLink.value = `${location.origin}/admin/#key=${encodeURIComponent(k)}`),
+    // The view with the new link's mark came just before its key.
+    onGuestKey: (k) => {
+      heldLink = view.value?.guest.link ?? null;
+      guestLink.value = `${location.origin}${GUEST_PATH}#key=${encodeURIComponent(k)}`;
+    },
     onPastTest: (d) => {
       past.value = d;
       scrollTo(0, 0);
@@ -264,6 +283,8 @@ function newTest() {
 /** Hands the quiz to a guest, and takes it back (src/server/guest.ts); outside the log. */
 const openGuest = (name: string) => void (link?.send({ type: 'openGuest', name }) || say('Not connected to the server.'));
 const closeGuest = () => void (link?.send({ type: 'closeGuest' }) || say('Not connected to the server.'));
+/** A new link for one that was lost: the old one stops. */
+const relinkGuest = () => void (link?.send({ type: 'relinkGuest' }) || say('Not connected to the server.'));
 /** A guest has the quiz, and this is the host's admin: covered, unless the host asked to see it. */
 const covered = (v: AdminView) => v.guest.until !== null && !v.guest.you && !watching.value;
 
@@ -351,15 +372,17 @@ function Screen({ v }: { v: AdminView }) {
 
 function App() {
   useEnterForNext();
-  if (!unlocked.value) return <Lock onUnlock={unlock} askKey={keyRefused.value} onKey={enterKey} mismatch={keyTyped.value} />;
+  if (!unlocked.value) return <Lock onUnlock={unlock} guest={onGuestPage} askKey={keyRefused.value} onKey={enterKey} mismatch={keyTyped.value} />;
   const v = view.value;
   return (
     <div class="app">
       {v && covered(v) ? (
-        <GuestHosting view={v} link={guestLink.value} takeBack={closeGuest} watch={() => (watching.value = true)} lock={lock} />
+        <GuestHosting view={v} link={guestLink.value} relink={relinkGuest} takeBack={closeGuest} watch={() => (watching.value = true)} lock={lock} />
       ) : v ? (
         <>
-          <ControlBar view={v} status={status.value} waiting={waitingOn.value !== null} press={press} undo={undo} lock={lock} sound={sound} soundCheck={soundCheck} played={played.value} newTest={newTest} />
+          <ControlBar view={v} status={status.value} waiting={waitingOn.value !== null} press={press} undo={undo} lock={lock} sound={sound} soundCheck={soundCheck} played={played.value} newTest={newTest}>
+            {v.guest.until !== null && !v.guest.you ? <GuestTools name={v.guest.name!} takeBack={closeGuest} cover={() => (watching.value = false)} /> : null}
+          </ControlBar>
           <Screen v={v} />
         </>
       ) : (

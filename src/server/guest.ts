@@ -4,7 +4,7 @@
  * host takes it back. The guest drives the whole night but sees only what is his:
  * the sets he uploads, the teams he makes and the Tests he plays, all marked with
  * his pass's id, plus the sample. Never the host's sets, roster, past Tests, series or
- * backup, and never a key: only its hash is kept. A handover starts from an empty
+ * backup, and never a key: only its hash is kept, so a lost link is replaced by a new one, not shown again. A handover starts from an empty
  * log, so Undo can't reach what the host did before it.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -28,6 +28,9 @@ const digest = (key: string) => createHash('sha256').update(key, 'utf8').digest(
 export function newPass(key: string, name: string, now: number): GuestPass {
   return { id: randomBytes(4).toString('hex'), name, hash: digest(key).toString('hex'), until: now + GUEST_DAYS * 24 * 3_600_000 };
 }
+
+/** The same guest with a new key: the old one stops, and all that is his, and his last day, stay. */
+export const rekeyed = (pass: GuestPass, key: string): GuestPass => ({ ...pass, hash: digest(key).toString('hex') });
 
 export const passMatches = (pass: GuestPass, key: unknown): boolean => {
   const kept = Buffer.from(pass.hash, 'hex');
