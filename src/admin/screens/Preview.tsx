@@ -12,6 +12,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { SetPreview } from '../../server/session';
 import type { ListEntry } from '../../shared/schema';
+import { QUESTION_FITS, SMALL_PRINT_FITS } from '../../shared/vocab';
 
 /** The Super Ball's part name in an `editSet` (SUPER_BALL_PART in src/server/sets.ts; types only cross over). */
 const SUPER_BALL = 'superBall';
@@ -36,6 +37,12 @@ function partsOf({ set }: SetPreview): Part[] {
   const overs = Object.entries(set.questions).map(([theme, q]): Part => ({ key: theme, label: theme, theme, ...q }));
   const sb = set.superBall;
   return sb ? [...overs, { key: SUPER_BALL, label: 'Super Ball', ...sb }] : overs;
+}
+
+/** How long the words are beside what the game's screens were checked with; it only warns. */
+function Length({ of, fits }: { of: string; fits: number }) {
+  const n = of.trim().length;
+  return <span class={n > fits ? 'long' : 'sub'}>{n > fits ? `${n} letters: longer than the ${fits} the game's screens were checked with` : `${n} of ${fits} letters`}</span>;
 }
 
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest('input, textarea, select, [contenteditable]');
@@ -105,10 +112,12 @@ export function PreviewScreen({ preview, onClose, onSave }: { preview: SetPrevie
               <label>
                 <span class="k">Question, after "Pick the XI"</span>
                 <textarea aria-label="Question" rows={3} value={draft.text} onInput={(e) => setDraft({ ...draft, text: e.currentTarget.value })} />
+                <Length of={draft.text} fits={QUESTION_FITS} />
               </label>
               <label>
                 <span class="k">Small print</span>
                 <textarea aria-label="Small print" rows={2} value={draft.smallPrint} onInput={(e) => setDraft({ ...draft, smallPrint: e.currentTarget.value })} />
+                <Length of={draft.smallPrint} fits={SMALL_PRINT_FITS} />
               </label>
               <div class="row">
                 <button class="primary" disabled={empty} onClick={() => onSave(preview.setId, part.key, draft.text, draft.smallPrint)}>

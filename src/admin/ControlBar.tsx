@@ -77,14 +77,34 @@ export function pressNext(view: AdminView, press: Press, newTest: () => void): v
 /** An armed Discard Test stands down after this long, as Timed out does. */
 const ARM_MS = 4_000;
 
-/** Ends this Test before Close of play: a second press within 4 s; its log is kept in data/backups/ (T25). */
-function DiscardTest({ disabled, discard }: { disabled: boolean; discard: () => void }) {
+/**
+ * Ends this Test before Close of play: a second press within 4 s; its log is kept in data/backups/ (T25).
+ * `finished`: the Test has its result, so the second step says what would be lost, offers Close of play,
+ * and waits for an answer instead of standing down.
+ */
+function DiscardTest({ disabled, discard, finished, close }: { disabled: boolean; discard: () => void; finished: boolean; close: () => void }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
-    if (!armed) return;
+    if (!armed || finished) return;
     const t = setTimeout(() => setArmed(false), ARM_MS);
     return () => clearTimeout(t);
   }, [armed]);
+  if (armed && finished) {
+    return (
+      <span class="lose" role="alertdialog" aria-label="Discard a finished Test">
+        <span>This Test is finished. Discarded, it won't be in Past Tests.</span>
+        <button class="secondary" disabled={disabled} onClick={close} autoFocus>
+          Keep it: Close of play
+        </button>
+        <button class="secondary danger" disabled={disabled} onClick={discard}>
+          Discard the result
+        </button>
+        <button class="link" onClick={() => setArmed(false)}>
+          Cancel
+        </button>
+      </span>
+    );
+  }
   return armed ? (
     <button class="secondary danger armed discard" disabled={disabled} onClick={discard} title="Ends this Test now; its log is kept in data/backups/">
       Confirm discard
@@ -177,7 +197,9 @@ export function ControlBar({
           QUI<i>7</i>
         </span>
         <span class="scene-name">{sceneName(view)}</span>
-        {stage ? <span class="sub">{stage}</span> : null}
+        {stage ? <span class="sub">{stage}</span> : view.guest.you ? <span class="sub">Guest host: {view.guest.name}</span> : null}
+        {/* The host, looking at a guest's quiz */}
+        {view.guest.until !== null && !view.guest.you ? <span class="sub">{view.guest.name} has the quiz</span> : null}
       </div>
       <Strip view={view} />
       <div class="actions">
@@ -206,7 +228,7 @@ export function ControlBar({
             <SoundLight played={played} />
             {view.gameSound === 'none' && view.gameWindows.length > 0 ? 'Choose the show window' : GAME_SOUND[view.gameSound]}
           </button>
-          {view.set && view.scene !== 'closed' ? <DiscardTest key={view.seq} disabled={offline || waiting} discard={newTest} /> : null}
+          {view.set && view.scene !== 'closed' ? <DiscardTest key={view.seq} disabled={offline || waiting} discard={newTest} finished={view.allowed.includes('closePlay')} close={() => press({ type: 'closePlay' })} /> : null}
           <button class="secondary" onClick={lock}>
             Lock admin
           </button>

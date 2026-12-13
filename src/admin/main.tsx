@@ -32,6 +32,7 @@ import type { PopupSwitch } from './Popups';
 import type { SoundCheckSend } from './SoundCheck';
 import { DrsReminder } from './DrsReminder';
 import { FinalScreen } from './screens/Final';
+import { GuestHosting, HandOverPanel } from './screens/Guest';
 import { Lock } from './screens/Lock';
 import { OverScreen } from './screens/Over';
 import { PastTestScreen, PastTestsPanel, type PastTab } from './screens/PastTests';
@@ -60,6 +61,10 @@ const preview = signal<SetPreview | null>(null);
 const past = signal<PastDetail | null>(null);
 /** What it opens as: its answer sheet or its result card. */
 let pastTab: PastTab = 'sheet';
+/** The guest's link, kept only in this page and only while he has the quiz. */
+const guestLink = signal<string | null>(null);
+/** The host chose to see admin while a guest has the quiz. */
+const watching = signal(false);
 /** The server refused this device's admin key; the lock screen asks for it. */
 const keyRefused = signal(false);
 /** The key being tried was typed on the lock screen, so a refusal means it didn't match. */
@@ -125,6 +130,10 @@ function unlock() {
         // The preview is a setup screen: past setup it is gone, not waiting for the next Test.
         if (v.scene !== 'setup') preview.value = null;
         if (v.scene !== 'setup' && v.scene !== 'closed') past.value = null;
+        if (v.guest.until === null) {
+          guestLink.value = null;
+          watching.value = false;
+        }
       }),
     onStatus: (s) =>
       batch(() => {
@@ -137,6 +146,7 @@ function unlock() {
         say(reason);
       }),
     onPreview: (p) => (preview.value = p),
+    onGuestKey: (k) => (guestLink.value = `${location.origin}/admin/#key=${encodeURIComponent(k)}`),
     onPastTest: (d) => {
       past.value = d;
       scrollTo(0, 0);
@@ -185,6 +195,7 @@ function lock() {
     notice.value = null;
     preview.value = null;
     past.value = null;
+    watching.value = false;
   });
 }
 
@@ -250,6 +261,12 @@ function newTest() {
   if (link.send({ type: 'newTest', seq: v.seq })) awaitReply(v.seq);
 }
 
+/** Hands the quiz to a guest, and takes it back (src/server/guest.ts); outside the log. */
+const openGuest = (name: string) => void (link?.send({ type: 'openGuest', name }) || say('Not connected to the server.'));
+const closeGuest = () => void (link?.send({ type: 'closeGuest' }) || say('Not connected to the server.'));
+/** A guest has the quiz, and this is the host's admin: covered, unless the host asked to see it. */
+const covered = (v: AdminView) => v.guest.until !== null && !v.guest.you && !watching.value;
+
 /** Admin's sound switch for the game (T24): outside the event log, so no reply to wait for. */
 function sound(on: boolean) {
   if (!link?.send({ type: 'setSound', on })) say('Not connected to the server.');
@@ -277,7 +294,7 @@ function useEnterForNext() {
       const t = e.target as HTMLElement | null;
       if (t && t !== document.body && t.closest('input, textarea, select, button, a, [contenteditable]')) return;
       const v = view.value;
-      if (!v || !nextReady(v) || status.value !== 'open') return;
+      if (!v || covered(v) || !nextReady(v) || status.value !== 'open') return;
       e.preventDefault();
       pressNext(v, press, newTest);
     };
@@ -295,7 +312,8 @@ function Screen({ v }: { v: AdminView }) {
         <TestSetup view={v} store={v.store} press={press} edit={edit} removeSet={removeSet} previewSet={previewSet} />
         <div class="setup-side">
           <Roster roster={v.store.roster} edit={edit} />
-          <PastTestsPanel tests={v.store.past} names={v.store.seriesNames} open={openPast} setSeries={setTestSeries} />
+          {v.guest.you ? null : <PastTestsPanel tests={v.store.past} names={v.store.seriesNames} open={openPast} setSeries={setTestSeries} />}
+          {v.guest.can && v.guest.until === null ? <HandOverPanel view={v} open={openGuest} /> : null}
         </div>
       </main>
     );
@@ -337,7 +355,9 @@ function App() {
   const v = view.value;
   return (
     <div class="app">
-      {v ? (
+      {v && covered(v) ? (
+        <GuestHosting view={v} link={guestLink.value} takeBack={closeGuest} watch={() => (watching.value = true)} lock={lock} />
+      ) : v ? (
         <>
           <ControlBar view={v} status={status.value} waiting={waitingOn.value !== null} press={press} undo={undo} lock={lock} sound={sound} soundCheck={soundCheck} played={played.value} newTest={newTest} />
           <Screen v={v} />

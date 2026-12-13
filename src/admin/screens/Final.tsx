@@ -52,7 +52,7 @@ export function FinalScreen({ view, press, openPast, setSeries, sheet }: { view:
         {view.series.on ? <p class="sub">Counts towards {view.series.name}.</p> : null}
         <p class="sub">
           {closed
-            ? 'Close of play: the Test is saved to history.'
+            ? view.guest.you ? 'Close of play. Make the result card before you start another.' : 'Close of play: the Test is saved to history.'
             : result?.kind === 'superBall' || view.review !== null
               ? ''
               : 'Next closes play and saves the Test to history.'}
@@ -68,7 +68,7 @@ export function FinalScreen({ view, press, openPast, setSeries, sheet }: { view:
         ) : null}
         <ReviewRow view={view} press={press} sheet={sheet} />
       </section>
-      {closed && view.store ? <PastTestsPanel tests={view.store.past} names={view.store.seriesNames} open={openPast} setSeries={setSeries} /> : null}
+      {closed && view.store && !view.guest.you ? <PastTestsPanel tests={view.store.past} names={view.store.seriesNames} open={openPast} setSeries={setSeries} /> : null}
     </main>
   );
 }

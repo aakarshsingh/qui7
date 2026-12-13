@@ -97,7 +97,7 @@ Each Railway environment has its own volume, so upload sets in each one you use.
 
 **Reloads are safe.** Either page, or the server itself, can reload mid-over: both pages come back to the same scene, the timeout resumes on the server's clock, and nothing replays.
 
-**The next Test.** A server holds one Test at a time, in `data/runs/current.jsonl`. At Close of play, Next reads **Start the next Test**: one press moves that file into `data/backups/` (named with the date, the time and the Test, ending `-closed`) and opens a fresh setup, with no restart, on Railway too. The same teams and the series, if on, carry over; load the next question set and change the rest if you like. To drop a Test before Close of play, press **Discard Test** beside Lock admin, then **Confirm discard** within 4 seconds: its log goes into `data/backups/` too (ending `-discarded`), and it counts for neither history nor the series. Nothing is deleted, the roster and history stay, and neither can be undone.
+**The next Test.** A server holds one Test at a time, in `data/runs/current.jsonl`. At Close of play, Next reads **Start the next Test**: one press moves that file into `data/backups/` (named with the date, the time and the Test, ending `-closed`) and opens a fresh setup, with no restart, on Railway too. The same teams and the series, if on, carry over; load the next question set and change the rest if you like. To drop a Test before Close of play, press **Discard Test** beside Lock admin, then **Confirm discard** within 4 seconds: its log goes into `data/backups/` too (ending `-discarded`), and it counts for neither history nor the series. Once a Test has its result, Discard says so first and offers **Close of play** beside it. Nothing is deleted, the roster and history stay, and neither can be undone.
 
 **The answer sheet.** Between overs, at Tea and at the result, **Show the answer sheet** (under Review an over) puts every over so far on the game: the question, what each team said, the row it hit and its runs. It comes off when you hide it, review an over or start the next one.
 
@@ -105,7 +105,17 @@ Each Railway environment has its own volume, so upload sets in each one you use.
 
 **Counting a past Test towards a series.** Decided later? Press **Count towards a series** under any past Test, and name it. The next Test of that series adds it up with the rest. **Change** renames it or takes it out.
 
+**A wrong ruling found later.** Under Review an over, put the over up and press **Correct** beside the team. Give the right answer, and DRS if it applies: the runs change at once, and so does the result if it was already up. A Powerplay already picked stands, and a Super Ball played for a level that never was no longer counts. Undo takes a correction back. After Close of play, press Undo first.
+
 **The result card.** At Close of play, **Make the result card** turns the Test into one tall picture for the group chat; **Card** beside any past Test does the same later. The app works out the facts by fixed rules: the runs over by over, the Thalas, each team's style, one award each, and the moment of the night. The lines are cricket puns that fit what happened, and they change from Test to Test. Reword anything, then **Download card**. It shows real answers, so don't send it to anyone who may still play that set. The picture is made in your browser; nothing is sent anywhere.
+
+## A quiz by someone else
+
+**Writing one.** Send a friend `/write/`. Seven questions, one at a time, each joining the list as it is locked in: a category (your seven are in the dropdown; any will do, and one used twice is numbered), the question, a subtitle and 11 answers. They write it by hand, or copy a brief for any AI and paste its reply, or paste a quiz or a list as they have it; all three end in the same boxes. **Preview** shows a question on the real game screen. Numbers, near misses and a source are extras. They can name the file, and download it. Nothing they type leaves their browser, and the page holds none of your questions. The file is marked `"simple": true`, which lets it in without the near misses and source links a set otherwise needs.
+
+**Hosting one.** On a server with an admin key, admin's first screen has **Guest host**: type their name, press **Hand over** and send them the link. It opens an admin of their own, with only the sets they upload, the teams they make and the sample; they never see your sets, roster, Past Tests or backup. It is shown once, works for 7 days, and **Take it back** ends it at once. Hand over only between Tests: it starts from a fresh setup.
+
+While they have it, your admin shows only that they do, so you can play too; **Open admin, answers and all** looks in. Taken back mid-Test, the Test is yours to finish. Every Test they began is kept in your Past Tests marked "Guest host" and their name.
 
 ## Rehearsal checklist
 

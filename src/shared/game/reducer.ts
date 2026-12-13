@@ -170,6 +170,36 @@ function updateOver(state: GameState, change: (over: OverState) => Partial<OverS
   return { ...state, overs: [...state.overs.slice(0, -1), { ...over, ...change(over) }] };
 }
 
+/**
+ * What a corrected call changes beyond its over. At Tea, who leads, until they have picked: a pick
+ * already made stands. At the result, the result: the runs decide it, so a Super Ball played for a
+ * level that never was no longer counts; level teams who didn't all play it are tied, since its list
+ * has been seen.
+ */
+function resettled(state: GameState): GameState {
+  const now = tallies(state);
+  const pp = state.powerplay;
+  if (state.scene === 'tea' && pp && pp.pick === null) {
+    const lead = powerplayLeader(now);
+    const thalas = (name: string | null) => now.find((t) => t.name === name)?.thalas ?? -1;
+    // A toss already held still holds while the same teams are level and its winner with them.
+    const holds = lead.settledBy === 'toss' && pp.settledBy === 'toss' && lead.contenders.join() === pp.contenders.join() && thalas(pp.leader) === Math.max(...lead.contenders.map(thalas));
+    return holds ? state : { ...state, powerplay: { ...lead, pick: null, confirmed: false } };
+  }
+  if (state.scene === 'final') {
+    const list = !!state.set!.superBall;
+    const result = testResult(now, { superBallList: list });
+    const sb = state.superBall;
+    if (result.kind !== 'superBall' || !sb?.revealed) return { ...state, result };
+    if (!result.contenders.every((name) => sb.calls[name])) return { ...state, result: { kind: 'tied' } };
+    return { ...state, result: testResult(now, { superBallList: list, superBallRuns: superBallRuns(sb) }) };
+  }
+  return state;
+}
+
+/** Each contender's runs on the Super Ball. */
+const superBallRuns = (sb: SuperBallState): Record<string, number> => Object.fromEntries(sb.contenders.map((u) => [u, sb.calls[u] ? runsFor(sb.calls[u]) : 0]));
+
 function apply(state: GameState, event: GameEvent): GameState {
   switch (event.type) {
     case 'setLoaded':
@@ -276,8 +306,7 @@ function apply(state: GameState, event: GameEvent): GameState {
     }
     case 'superBallRevealed': {
       const sb = { ...state.superBall!, revealed: true };
-      const superBallRuns = Object.fromEntries(sb.contenders.map((u) => [u, sb.calls[u] ? runsFor(sb.calls[u]) : 0]));
-      const result = testResult(tallies(state), { superBallList: true, superBallRuns });
+      const result = testResult(tallies(state), { superBallList: true, superBallRuns: superBallRuns(sb) });
       return { ...state, scene: 'final', superBall: sb, result };
     }
     case 'playClosed':
@@ -287,6 +316,15 @@ function apply(state: GameState, event: GameEvent): GameState {
       return { ...state, review: event.over };
     case 'reviewClosed':
       return { ...state, review: null };
+    case 'callCorrected': {
+      const overs = state.overs.map((o) => {
+        if (o.n !== event.over) return o;
+        const fixed = { ...o, calls: { ...o.calls, [event.unit]: { text: event.text, result: resultOf(event.rank), drs: event.drs } } };
+        // The card shows its Wides line when there is a Wide, as it would have on the night.
+        return { ...fixed, wides: hasWides(fixed) };
+      });
+      return resettled({ ...state, overs });
+    }
 
     case 'badLightCalled':
     case 'rainStarted':

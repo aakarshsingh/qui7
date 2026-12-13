@@ -44,12 +44,3 @@ export async function cardPng(card: HTMLElement): Promise<Blob> {
   ink.drawImage(image, 0, 0);
   return new Promise((ok, fail) => canvas.toBlob((blob) => (blob ? ok(blob) : fail(new Error('no picture'))), 'image/png'));
 }
-
-/** Saves a file from the page. */
-export function saveFile(blob: Blob, name: string): void {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-}

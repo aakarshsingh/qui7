@@ -74,8 +74,14 @@ export interface Unit {
   name: string;
 }
 
+/** The longest question and small print the game's screens were checked with. Longer is set smaller, down to a limit. */
+export const QUESTION_FITS = 100;
+export const SMALL_PRINT_FITS = 150;
+
 /** A series' name, as admin takes it for a past Test. */
 export const SERIES_NAME_MAX = 40;
+/** A guest host's name, as the host types it at the handover. */
+export const GUEST_NAME_MAX = 30;
 
 /** The host's own note on the game: a line or two. */
 export const NOTE_MAX = 100;

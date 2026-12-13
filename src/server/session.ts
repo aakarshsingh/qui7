@@ -23,10 +23,12 @@ import { batchBusyMs, CARD_BUSY_MS, DRS_MOMENT_MS, FLIP_MS, LAMP_WARM_MS, superB
 import type { QuestionSet } from '../shared/schema';
 import type { SeriesRow } from '../shared/scoring';
 import type { Popup, StoreView } from '../shared/views';
-import { NOTE_MAX, SERIES_NAME_MAX, VOLUME_DEFAULT, XI } from '../shared/vocab';
+import { GUEST_NAME_MAX, NOTE_MAX, SERIES_NAME_MAX, VOLUME_DEFAULT, XI } from '../shared/vocab';
 import type { PastDetail, PastTest } from '../shared/past';
+import { newAdminKey } from './access';
 import { Archive } from './archive';
 import { TimeoutClock } from './clock';
+import { guestSees, guestSetName, isGuestSet, newPass, type GuestPass } from './guest';
 import { EventLog } from './log';
 import { saveSet, type SaveOutcome, type SetLibrary } from './sets';
 import type { HistoryTest, Store } from './store';
@@ -243,12 +245,18 @@ export class Session {
     if (seq !== this.state.seq) return { ok: false, reason: 'stale press' };
     const { scene, set, series, units } = this.state;
     if (!set) return { ok: false, reason: 'no Test to discard' };
+    this.fresh(`test-${set.test}-${scene === 'closed' ? 'closed' : 'discarded'}`, { series, units });
+    return { ok: true };
+  }
+
+  /** Moves the log into `data/backups/` under `<stamp>-<ending>` and opens an empty one, with what is carried into it. */
+  private fresh(ending: string, { series, units }: Pick<GameState, 'series' | 'units'>): void {
     const at = this.now();
     const path = this.log.path;
     if (existsSync(path)) {
       const backups = join(dirname(dirname(path)), 'backups');
       mkdirSync(backups, { recursive: true });
-      const name = `${localStamp(at)}-test-${set.test}-${scene === 'closed' ? 'closed' : 'discarded'}`;
+      const name = `${localStamp(at)}-${ending}`;
       let to = join(backups, `${name}.jsonl`);
       for (let n = 2; existsSync(to); n += 1) to = join(backups, `${name}-${n}.jsonl`);
       renameSync(path, to);
@@ -267,18 +275,57 @@ export class Session {
       this.state = reduce(this.state, event);
     }
     this.changed();
+  }
+
+  /** The guest hosting now, or null (src/server/guest.ts). */
+  guest(): GuestPass | null {
+    return this.options.store?.guest(this.now()) ?? null;
+  }
+
+  /**
+   * Hands the quiz to a guest: a new key, given back once, and an empty log with nothing of the
+   * host's in it. Only between Tests, so nothing under way is lost or shown.
+   */
+  openGuest(name: unknown, role: Role): { ok: true; key: string } | { ok: false; reason: string } {
+    if (role !== 'admin') return { ok: false, reason: 'only the host hands over' };
+    const store = this.options.store;
+    if (!store) return { ok: false, reason: 'this server can\'t have a guest' };
+    if (typeof name !== 'string' || !name.trim() || name.trim().length > GUEST_NAME_MAX) return { ok: false, reason: 'the guest needs a name' };
+    if (this.guest()) return { ok: false, reason: 'a guest is hosting already: take it back first' };
+    const { scene, set } = this.state;
+    if (scene !== 'closed' && (scene !== 'setup' || set)) return { ok: false, reason: 'finish or discard this Test first' };
+    const key = newAdminKey();
+    store.setGuest(newPass(key, name.trim().replace(/\s+/g, ' '), this.now()));
+    this.clearTable();
+    return { ok: true, key };
+  }
+
+  /** Takes the quiz back: the key stops at once. A Test under way goes on, for the host to finish or discard, and keeps the guest's name. */
+  closeGuest(role: Role): Outcome {
+    if (role !== 'admin') return { ok: false, reason: 'only the host takes it back' };
+    if (!this.guest()) return { ok: false, reason: 'no guest is hosting' };
+    this.options.store!.setGuest(null);
+    const { scene } = this.state;
+    if (scene === 'setup' || scene === 'closed') this.clearTable();
+    else this.changed();
     return { ok: true };
+  }
+
+  /** A fresh setup between host and guest, with nothing carried either way. */
+  private clearTable(): void {
+    const { scene, set } = this.state;
+    this.fresh(set ? `test-${set.test}-${scene === 'closed' ? 'closed' : 'discarded'}` : 'setup-discarded', { series: { on: false, name: null }, units: [] });
   }
 
   /**
    * A roster edit from admin. While setting up, a picked team follows it: renamed, its new name
    * and players go into this Test; removed, it leaves.
    */
-  roster(edit: unknown, role: Role): Outcome {
+  roster(edit: unknown, role: Role, guest: string | null = null): Outcome {
     if (role !== 'admin') return { ok: false, reason: 'only admin sends commands' };
     const store = this.options.store;
     if (!store) return { ok: false, reason: 'no roster on this server' };
-    const outcome = store.edit(edit);
+    const outcome = store.edit(edit, guest);
     if (!outcome.ok) return outcome;
     const units = this.state.scene === 'setup' ? this.unitsNow(store) : this.state.units;
     if (JSON.stringify(units) === JSON.stringify(this.state.units)) this.changed(true);
@@ -306,8 +353,10 @@ export class Session {
    * copy of the loaded set is loaded again while setting up, so this Test plays it (`loaded:
    * 'again'`); once the order is set the Test keeps the copy it began with (`'old'`).
    */
-  saveSet(dir: string, name: unknown, raw: unknown): SaveOutcome & { loaded?: 'again' | 'old' } {
-    const outcome = saveSet(dir, name, raw, this.setBackups(), localStamp(this.now()));
+  saveSet(dir: string, name: unknown, raw: unknown, guest: string | null = null): SaveOutcome & { loaded?: 'again' | 'old' } {
+    // A guest's set carries his mark in its name, so it can't replace one of the host's.
+    const as = guest !== null && typeof name === 'string' ? guestSetName(guest, name) : name;
+    const outcome = saveSet(dir, as, raw, this.setBackups(), localStamp(this.now()));
     const { setId, set, scene, seq } = this.state;
     if (!outcome.ok || outcome.id !== setId || scene === 'closed') return outcome;
     if (JSON.stringify(this.options.sets.load(setId)) === JSON.stringify(set)) return outcome;
@@ -444,11 +493,12 @@ export class Session {
   };
 
   /** The roster, question sets (listed only while setting up) and past Tests, for admin; null without a store. */
-  storeView(): StoreView | null {
+  storeView(guest: string | null = null): StoreView | null {
     const store = this.options.store;
     if (!store) return null;
-    const { scene } = this.state;
-    return store.view(scene === 'setup' ? this.options.sets.list() : [], this.pastTests());
+    const sets = this.state.scene === 'setup' ? this.options.sets.list() : [];
+    if (guest === null) return store.view(sets, this.pastTests());
+    return store.guestView(guest, sets.filter((s) => guestSees(guest, s.id)), this.pastTests(guest));
   }
 
   /** The live Test, once it is closed: it counts as played before its log moves to the backups. */
@@ -458,10 +508,15 @@ export class Session {
   }
 
   /** Every Test played (src/server/archive.ts), while setting up and at Close of play. */
-  private pastTests(): PastTest[] {
+  private pastTests(guest: string | null = null): PastTest[] {
     const store = this.options.store;
     if (!store || (this.state.scene !== 'setup' && this.state.scene !== 'closed')) return [];
-    return this.archive.list(store.tests, this.closedNow());
+    const all = this.archive.list(store.tests, this.closedNow()).map((t): PastTest => {
+      const guestHost = store.hostOf(t.id);
+      return guestHost === undefined ? t : { ...t, guestHost };
+    });
+    // A guest has no Past Tests; only the one just closed, for its result card.
+    return guest === null ? all : all.filter((t) => this.state.scene === 'closed' && t.id === this.testId() && isGuestSet(guest, t.set));
   }
 
   /**
@@ -474,16 +529,16 @@ export class Session {
     if (name !== null && (typeof name !== 'string' || !name.trim() || name.trim().length > SERIES_NAME_MAX)) return { ok: false, reason: 'the series needs a name' };
     const test = this.pastTests().find((t) => t.id === id);
     if (!test || !this.options.store) return { ok: false, reason: 'no such past Test' };
-    const { log: _, ...record } = test;
+    const { log: _, guestHost: __, ...record } = test;
     this.options.store.setTestSeries(record, name);
     this.changed(true);
     return { ok: true };
   }
 
   /** One played Test over by over, for the admin page that asked. It holds answers. */
-  pastTest(id: unknown, role: Role): PastOutcome {
+  pastTest(id: unknown, role: Role, guest: string | null = null): PastOutcome {
     if (role !== 'admin') return { ok: false, reason: 'only admin opens past Tests' };
-    const tests = this.pastTests();
+    const tests = this.pastTests(guest);
     const at = tests.findIndex((t) => t.id === id);
     const past = at < 0 ? null : this.archive.open(tests[at]!, tests.length - 1 - at, this.closedNow());
     return past ? { ok: true, past } : { ok: false, reason: 'that Test can\'t be opened' };
@@ -610,6 +665,8 @@ export class Session {
     this.log.append({ at, event });
     this.state = reduce(before, event);
     this.busyUntil = Math.max(this.busyUntil, at + busyMs(before, this.state, event));
+    const guest = event.type === 'orderSet' ? this.guest() : null;
+    if (guest) this.options.store!.setHost(this.testId()!, guest.name);
     if (event.type === 'playClosed') {
       const record = this.testRecord(at);
       if (record) this.options.store?.recordTest(record);

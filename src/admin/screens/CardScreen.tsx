@@ -7,7 +7,8 @@ import { useRef, useState } from 'preact/hooks';
 import { cardOf, type CardModel } from '../../shared/card';
 import type { PastDetail } from '../../shared/past';
 import { ResultCard } from '../../ui/ResultCard';
-import { cardPng, saveFile } from '../cardImage';
+import { cardPng } from '../cardImage';
+import { saveFile } from '../../client/saveFile';
 
 const LINE_MAX = 90;
 const WORD_MAX = 34;

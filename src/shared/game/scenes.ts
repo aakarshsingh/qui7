@@ -105,8 +105,8 @@ export const unitIn = (order: readonly string[], calls: Record<string, unknown>)
  */
 export function allowedCommands(state: GameState): CommandType[] {
   if (state.covers) return ['coversOff'];
-  // A review is read-only: only another over, or back (Phase 14B).
-  if (state.review !== null) return ['showReview', 'closeReview', 'coversOn'];
+  // On review: another over, or back, or one of its calls put right (Phase 14B, v3); not once play is closed, when the result is kept.
+  if (state.review !== null) return ['showReview', 'closeReview', ...(state.scene === 'closed' ? [] : (['correctCall'] as const)), 'coversOn'];
   const here: CommandType[] = canReview(state) ? [...sceneCommands(state), 'showReview'] : sceneCommands(state);
   return here.includes('timeoutPause') ? here : [...here, 'coversOn'];
 }
@@ -295,6 +295,8 @@ export function undoLabel(state: GameState): string | null {
       return `Review over ${e.over}`;
     case 'reviewClosed':
       return REVIEW_BACK[state.scene]!;
+    case 'callCorrected':
+      return `The correction to ${e.unit}'s answer in over ${e.over}`;
     case 'playResumed':
     case 'rainEnded':
       return 'Resume play';

@@ -9,8 +9,8 @@ import type { History, Question, SuperBall } from './schema';
 import { runsFor, standings } from './scoring';
 import { XI } from './vocab';
 
-/** A Test in history. `log`: its full log is here too, so it can be opened. */
-export type PastTest = History['tests'][number] & { log: boolean };
+/** A Test in history. `log`: its full log is here too, so it can be opened. `guestHost`: who hosted it, when a guest did. */
+export type PastTest = History['tests'][number] & { log: boolean; guestHost?: string };
 
 export interface PastCall {
   unit: string;

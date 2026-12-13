@@ -13,6 +13,7 @@ const pages = Object.fromEntries(
     ['home', 'index.html'],
     ['kit', 'ui/kit.html'],
     ['rules', 'rules/index.html'],
+    ['write', 'write/index.html'],
     ['game', 'game/index.html'],
     ['admin', 'admin/index.html'],
   ]

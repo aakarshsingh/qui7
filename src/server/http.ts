@@ -6,7 +6,8 @@
  * site's page are refused, so a web page the host visits can't drive admin.
  * When the server has an admin key (LAN mode or hosted), an admin socket must
  * carry it (`&key=…`): without it the server sends nothing and closes with
- * 4401. Every view message carries the server's time, `now`.
+ * 4401. A guest host's key (src/server/guest.ts) opens admin too, on his own things
+ * only. Every view message carries the server's time, `now`.
  * POST /api/sets uploads a question set (JSON `{ name, set }`, up to 1 MB),
  * with the admin key in the `x-qui7-admin-key` header when the server has one.
  * It is checked by the shared schema and saved to the data folder; a refusal
@@ -25,6 +26,7 @@ import type { PastDetail } from '../shared/past';
 import { adminView, gameView, type AdminView, type GameView, type Popup } from '../shared/views';
 import { keyMatches } from './access';
 import { backupOf } from './backup';
+import { guestRefusal, passMatches } from './guest';
 import type { Role, Session, SetPreview } from './session';
 import { GameWindows, type SoundState } from './windows';
 
@@ -37,6 +39,8 @@ export type ServerMessage =
   | { type: 'pong' }
   /** A question set for admin's preview, sent only to the admin page that asked or edited. */
   | ({ type: 'setPreview' } & SetPreview)
+  /** A new guest's key, sent once, only to the admin page that handed over. */
+  | { type: 'guestKey'; key: string }
   /** A played Test, over by over, sent only to the admin page that asked. */
   | { type: 'pastTest'; detail: PastDetail }
   /** To the show window: admin's Test sound. */
@@ -77,6 +81,9 @@ export type ClientMessage =
   | { type: 'setSheet'; on: boolean }
   /** Play a sound now, in the show window. */
   | { type: 'testSound' }
+  /** Hands the quiz to a guest, answered with `guestKey`, or takes it back (the host's admin only; src/server/guest.ts). */
+  | { type: 'openGuest'; name: string }
+  | { type: 'closeGuest' }
   /** The next Test, or this one discarded (T25): admin only, at the current seq, outside the event log. */
   | { type: 'newTest'; seq: number };
 
@@ -185,16 +192,40 @@ export function createHttp({
   const windows = new GameWindows<WebSocket>(session.showWindow);
   /** Whether each game window was last told it is the show window. */
   const told = new WeakMap<WebSocket, boolean>();
-  const toAdmins = (message: ServerMessage = viewFor('admin', session.state)) => {
-    const text = JSON.stringify(message);
-    for (const [ws, role] of sockets) if (role === 'admin') ws.send(text);
+  /** Each guest admin's socket, with the pass it came in on. */
+  const guests = new Map<WebSocket, string>();
+  /** The guest this socket is, null for the host's, undefined once his time is up. */
+  const guestOf = (ws: WebSocket): string | null | undefined => {
+    const id = guests.get(ws);
+    if (id === undefined) return null;
+    return session.guest()?.id === id ? id : undefined;
+  };
+  /** To every admin page: a message, or with none its own view. A guest whose time is up is let go instead. */
+  const toAdmins = (message?: ServerMessage) => {
+    const text = message && JSON.stringify(message);
+    const views = new Map<string | null, string>();
+    for (const [ws, role] of [...sockets]) {
+      if (role !== 'admin') continue;
+      const guest = guestOf(ws);
+      if (guest === undefined) {
+        letGo(ws);
+        continue;
+      }
+      if (!text && !views.has(guest)) views.set(guest, JSON.stringify(adminViewFor(guest)));
+      ws.send(text ?? views.get(guest)!);
+    }
+  };
+  const letGo = (ws: WebSocket) => {
+    sockets.delete(ws);
+    guests.delete(ws);
+    ws.close(KEY_REFUSED, 'key refused');
   };
   let grace: ReturnType<typeof setTimeout> | undefined;
   /** A game window came, went or was chosen: admin hears, and any window whose part changed. */
   const windowsChanged = () => {
     const show = windows.show();
     for (const [ws, role] of sockets) {
-      if (role === 'game' && told.get(ws) !== (ws === show)) send(ws, viewFor('game', session.state, ws));
+      if (role === 'game' && told.get(ws) !== (ws === show)) send(ws, gameViewFor(session.state, ws));
     }
     toAdmins();
     // Others are open but the show window has gone: look again once it has had its time to come back.
@@ -207,15 +238,16 @@ export function createHttp({
   wss.on('error', () => {});
 
   const send = (ws: WebSocket, message: ServerMessage) => ws.send(JSON.stringify(message));
-  /** A page's view. Only the show window gets the sound. */
-  const viewFor = (role: Role, state: GameState, ws?: WebSocket): ServerMessage => {
-    if (role === 'admin') {
-      const view = adminView(state, session.storeView(), session.heldLabel(), session.turnSince(), windows.sound(), session.soundOn(), session.undoable(), session.volume(), windows.list(), session.popupUp(), session.sheetUp());
-      return { type: 'view', role, view, now: Date.now() };
-    }
+  const adminViewFor = (guest: string | null): ServerMessage => {
+    const can = adminKey !== null;
+    const view = adminView(session.state, session.storeView(guest), session.heldLabel(), session.turnSince(), windows.sound(), session.soundOn(), session.undoable(), session.volume(), windows.list(), session.popupUp(), session.sheetUp(), { can, until: session.guest()?.until ?? null, name: session.guest()?.name ?? null, you: guest !== null });
+    return { type: 'view', role: 'admin', view, now: Date.now() };
+  };
+  /** A game page's view. Only the show window gets the sound. */
+  const gameViewFor = (state: GameState, ws?: WebSocket): ServerMessage => {
     const show = ws !== undefined && windows.show() === ws;
     if (ws) told.set(ws, show);
-    return { type: 'view', role, view: gameView(state, session.seriesRows(), show && session.soundOn(), session.volume(), session.popupUp(), session.sheetUp()), now: Date.now() };
+    return { type: 'view', role: 'game', view: gameView(state, session.seriesRows(), show && session.soundOn(), session.volume(), session.popupUp(), session.sheetUp()), now: Date.now() };
   };
 
   const reply = (res: ServerResponse, status: number, body: Record<string, unknown>) =>
@@ -260,8 +292,11 @@ export function createHttp({
       return;
     }
     const given = req.headers[KEY_HEADER];
+    let guest: string | null = null;
     if (adminKey !== null && !keyMatches(adminKey, typeof given === 'string' ? given : null)) {
-      return reply(res, 401, { ok: false, reason: 'key refused' });
+      const pass = session.guest();
+      if (!pass || !passMatches(pass, given)) return reply(res, 401, { ok: false, reason: 'key refused' });
+      guest = pass.id;
     }
     if (!uploadDir) return reply(res, 404, { ok: false, reason: 'this server takes no uploads' });
     if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) {
@@ -289,7 +324,7 @@ export function createHttp({
       } catch {
         return reply(res, 400, { ok: false, problems: ['not valid JSON'] });
       }
-      const outcome = session.saveSet(uploadDir, body?.name, body?.set);
+      const outcome = session.saveSet(uploadDir, body?.name, body?.set, guest);
       if (!outcome.ok && outcome.repeat) return reply(res, 409, { ok: false, repeat: true, problems: outcome.problems });
       if (!outcome.ok) return reply(res, 400, { ok: false, problems: outcome.problems });
       reply(res, 200, { ok: true, id: outcome.id, ...(outcome.loaded ? { loaded: outcome.loaded } : {}) });
@@ -298,10 +333,10 @@ export function createHttp({
   }
 
   session.onChange((state, { storeOnly }) => {
-    // One admin view for every admin page; the game's differ by window (only one has the sound).
-    toAdmins(viewFor('admin', state));
+    // The host's admin pages share a view, a guest's another; the game's differ by window (only one has the sound).
+    toAdmins();
     if (storeOnly) return;
-    for (const [ws, role] of sockets) if (role === 'game') send(ws, viewFor('game', state, ws));
+    for (const [ws, role] of sockets) if (role === 'game') send(ws, gameViewFor(state, ws));
   });
 
   server.on('upgrade', (req, socket, head) => {
@@ -319,13 +354,15 @@ export function createHttp({
     }
     const params = address.searchParams;
     const key = params.get('key');
-    if (role === 'admin' && adminKey !== null && !keyMatches(adminKey, key)) {
+    const pass = role === 'admin' && adminKey !== null && !keyMatches(adminKey, key) ? session.guest() : undefined;
+    if (pass !== undefined && !(pass && passMatches(pass, key))) {
       // Completing the upgrade lets the page read the close code and ask for the key.
       wss.handleUpgrade(req, socket, head, (ws) => ws.close(KEY_REFUSED, 'key refused'));
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       sockets.set(ws, role);
+      if (pass) guests.set(ws, pass.id);
       if (role === 'game') {
         // The page's own id, the same after a reload; one that gives none is a new window each time.
         windows.add(ws, params.get('window')?.slice(0, 64) || randomUUID());
@@ -336,6 +373,7 @@ export function createHttp({
       ws.on('error', () => ws.terminate());
       ws.on('close', () => {
         sockets.delete(ws);
+        guests.delete(ws);
         if (windows.remove(ws)) windowsChanged();
       });
       ws.on('message', (data) => {
@@ -347,6 +385,15 @@ export function createHttp({
           return;
         }
         if (message?.type === 'ping') return send(ws, { type: 'pong' });
+        const guest = guestOf(ws);
+        if (guest === undefined) return letGo(ws);
+        const refused = guest === null ? null : guestRefusal(guest, message);
+        if (refused) return send(ws, { type: 'rejected', reason: refused });
+        if (message?.type === 'openGuest') {
+          if (adminKey === null) return send(ws, { type: 'rejected', reason: 'a guest needs a server with an admin key' });
+          const opened = session.openGuest(message.name, role);
+          return send(ws, opened.ok ? { type: 'guestKey', key: opened.key } : { type: 'rejected', reason: opened.reason });
+        }
         if (message?.type === 'sound') {
           if (role !== 'game' || !SOUND_STATES.includes(message.state)) return send(ws, { type: 'rejected', reason: 'bad message' });
           if (windows.setSound(ws, message.state)) toAdmins();
@@ -370,13 +417,13 @@ export function createHttp({
           message?.type === 'command'
             ? session.command(message.command, role)
             : message?.type === 'roster'
-              ? session.roster(message.edit, role)
+              ? session.roster(message.edit, role, guest)
               : message?.type === 'removeSet'
                 ? session.removeSet(message.setId, role)
                 : message?.type === 'setTestSeries'
                   ? session.setTestSeries(message.id, message.name, role)
                 : message?.type === 'pastTest'
-                  ? session.pastTest(message.id, role)
+                  ? session.pastTest(message.id, role, guest)
                 : message?.type === 'previewSet'
                   ? session.previewSet(message.setId, role)
                   : message?.type === 'editSet'
@@ -389,6 +436,8 @@ export function createHttp({
                       ? session.setPopup(message.popup, role)
                       : message?.type === 'setSheet'
                       ? session.setSheet(message.on, role)
+                      : message?.type === 'closeGuest'
+                      ? session.closeGuest(role)
                       : message?.type === 'newTest'
                         ? session.newTest(message.seq, role)
                         : message?.type === 'undo'
@@ -400,7 +449,7 @@ export function createHttp({
         else if ('past' in outcome && outcome.past) send(ws, { type: 'pastTest', detail: outcome.past as PastDetail });
         else if ('preview' in outcome && outcome.preview) send(ws, { type: 'setPreview', ...(outcome.preview as SetPreview) });
       });
-      send(ws, viewFor(role, session.state, ws));
+      send(ws, role === 'admin' ? adminViewFor(pass ? pass.id : null) : gameViewFor(session.state, ws));
     });
   });
 

@@ -51,9 +51,11 @@ export type GameEvent =
   | { type: 'superBallStarted' }
   | { type: 'superBallRevealed' }
   | { type: 'playClosed' }
-  // over review (Phase 14B): a closed over's card back on the game, read-only
+  // over review (Phase 14B): a closed over's card back on the game
   | { type: 'reviewShown'; over: number }
   | { type: 'reviewClosed' }
+  /** One call of the over on review put right, after the over closed (v3). */
+  | { type: 'callCorrected'; over: number; unit: string; text: string; rank: number | null; drs: boolean }
   // safety
   /** Bad light outside the clock: the covers go on (Phase 13C). */
   | { type: 'badLightCalled' }

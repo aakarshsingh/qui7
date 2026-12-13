@@ -20,6 +20,7 @@ import { alreadyPlayed, type Played, type SetSummary, type StoreView } from '../
 import { UNIT_NAME_MAX, VOLUME_DEFAULT } from '../shared/vocab';
 import type { PastTest } from '../shared/past';
 import { replaceFile } from './files';
+import { guestEntryPrefix, isGuestSet, type GuestPass } from './guest';
 
 export type HistoryTest = History['tests'][number];
 export type Outcome = { ok: true } | { ok: false; reason: string };
@@ -34,6 +35,10 @@ interface Data {
   volume?: number;
   /** The show window's id (src/server/windows.ts), so it stays the one through a restart. */
   showWindow?: string;
+  /** The guest hosting now, if any (src/server/guest.ts); never the key itself. */
+  guest?: GuestPass;
+  /** Who hosted each Test a guest began, by Test id. Beside the history, whose records are strict: an older server would refuse a new field there. */
+  hosts?: Record<string, string>;
 }
 
 /**
@@ -90,13 +95,30 @@ export class Store {
     return this.db.data.players.find((p) => p.id === id)?.name;
   }
 
-  /** Applies one roster edit, or refuses it with a reason the host can act on. */
-  edit(raw: unknown): Outcome {
+  /** The teams a guest made, with their players: a roster of his own inside this one. */
+  private guestRoster(guest: string): Roster {
+    const { players, entries } = this.roster;
+    const mine = entries.filter((e) => e.id.startsWith(guestEntryPrefix(guest)));
+    const ids = new Set(mine.flatMap((e) => e.members));
+    return { entries: mine, players: players.filter((p) => ids.has(p.id)) };
+  }
+
+  /** Applies one roster edit, or refuses it with a reason the host can act on. `guest`: his id, when a guest sends it; he only reaches his own teams. */
+  edit(raw: unknown, guest: string | null = null): Outcome {
     const edit = raw as Partial<RosterEdit> & Record<string, unknown>;
     if (typeof edit !== 'object' || edit === null) return refuse('bad roster edit');
-    const next = this.roster;
-    const problem = this.change(next, edit);
+    let next = guest === null ? this.roster : this.guestRoster(guest);
+    const problem = this.change(next, edit, guest === null ? 'e-' : guestEntryPrefix(guest));
     if (problem) return refuse(problem);
+    if (guest !== null) {
+      // His part put back among the rest, which it never touches.
+      const rest = this.roster.entries.filter((e) => !e.id.startsWith(guestEntryPrefix(guest)));
+      const theirs = new Set(rest.flatMap((e) => e.members));
+      next = {
+        entries: [...rest, ...next.entries],
+        players: [...this.roster.players.filter((p) => theirs.has(p.id)), ...next.players.filter((p) => !theirs.has(p.id))],
+      };
+    }
     const parsed = RosterSchema.safeParse(next);
     if (!parsed.success) return refuse(describeIssues(parsed.error.issues)[0] ?? 'the roster is not valid');
     this.db.update((data) => {
@@ -107,7 +129,7 @@ export class Store {
   }
 
   /** Changes `roster` in place; returns a reason if the edit can't be made. */
-  private change(roster: Roster, edit: Partial<RosterEdit> & Record<string, unknown>): string | null {
+  private change(roster: Roster, edit: Partial<RosterEdit> & Record<string, unknown>, prefix: string): string | null {
     const entry = (id: unknown) => roster.entries.find((e) => e.id === id);
     switch (edit.op) {
       case 'saveEntry': {
@@ -134,7 +156,7 @@ export class Store {
           roster.players.push(added);
           return added.id;
         });
-        const value: Entry = { id: id ?? `e-${randomUUID().slice(0, 8)}`, kind: members.length === 1 ? 'solo' : 'team', name, members };
+        const value: Entry = { id: id ?? `${prefix}${randomUUID().slice(0, 8)}`, kind: members.length === 1 ? 'solo' : 'team', name, members };
         if (id) roster.entries[roster.entries.indexOf(entry(id)!)] = value;
         else roster.entries.push(value);
         break;
@@ -183,6 +205,20 @@ export class Store {
     });
   }
 
+  /** Marks a Test as a guest's, as it begins: so it stays theirs if the host takes the quiz back part way. */
+  setHost(id: string, name: string): void {
+    if (this.hostOf(id) === name) return;
+    this.db.update((data) => {
+      data.hosts = { ...data.hosts, [id]: name };
+    });
+  }
+
+  /** The guest who hosted a Test; undefined when it was the host. */
+  hostOf(id: string): string | undefined {
+    const { hosts } = this.db.data;
+    return hosts && Object.hasOwn(hosts, id) ? hosts[id] : undefined;
+  }
+
   private played(): Played[] {
     return this.db.data.tests.map((t) => ({ set: t.set, date: t.date, players: t.units.flatMap((u) => [...u.players]) }));
   }
@@ -200,6 +236,25 @@ export class Store {
   seriesRows(name: string, current?: HistoryTest): SeriesRow[] {
     const tests = this.tests.filter((t) => t.series === name && t.id !== current?.id);
     return seriesTable(current ? [...tests, current] : tests);
+  }
+
+  /** The guest hosting now, until his time is up. */
+  guest(now: number): GuestPass | null {
+    const { guest } = this.db.data;
+    return guest && now < guest.until ? { ...guest } : null;
+  }
+
+  setGuest(guest: GuestPass | null): void {
+    this.db.update((data) => {
+      if (guest) data.guest = guest;
+      else delete data.guest;
+    });
+  }
+
+  /** What a guest's admin is told: his teams, his sets and the sample, and who played them. No series. */
+  guestView(guest: string, sets: SetSummary[], past: PastTest[] = []): StoreView {
+    const played = this.db.data.tests.filter((t) => isGuestSet(guest, t.set)).map((t) => ({ set: t.set, date: t.date, players: t.units.flatMap((u) => [...u.players]) }));
+    return { roster: this.guestRoster(guest), sets, played, seriesNames: [], past };
   }
 
   view(sets: SetSummary[], past: PastTest[] = []): StoreView {
