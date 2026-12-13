@@ -511,6 +511,11 @@ test('previews a set\'s overs and Super Ball as the game words them, with the XI
   await page.getByRole('button', { name: 'Preview tests/night-1' }).click();
   await page.getByRole('button', { name: 'Edit' }).click();
   await page.getByLabel('Question', { exact: true }).fill('Changed my mind');
+  // How long the words are beside what the screens were checked with; longer only warns.
+  await expect(card).toContainText('15 of 100 letters');
+  await page.getByLabel('Small print', { exact: true }).fill('x'.repeat(151));
+  await expect(card).toContainText('151 letters: longer than the 150');
+  await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled();
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(card.locator('.sp-text')).toHaveText(`Pick the XI ${first.text}`);
   await page.getByRole('button', { name: 'Edit' }).click();

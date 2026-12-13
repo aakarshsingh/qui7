@@ -8,12 +8,12 @@
  * marked `simple` so the schema doesn't ask for research.
  */
 import { fold } from './match';
-import { OVERS, XI, type Family } from './vocab';
+import { OVERS, QUESTION_FITS, SMALL_PRINT_FITS, XI, type Family } from './vocab';
 
 /** The categories the host's own quizzes use: suggestions only. Any will do, the same one seven times too. */
 export const CATEGORIES = ['Sports', 'Pop Culture', 'Geography', 'Brands & Business', 'Words & Language', 'Food & Drink', 'History & Politics'] as const;
 /** What the game's screens were checked with; the boxes stop there. */
-export const LIMITS = { category: 20, text: 100, subtitle: 150, answer: 40, figure: 24, source: 40 } as const;
+export const LIMITS = { category: 20, text: QUESTION_FITS, subtitle: SMALL_PRINT_FITS, answer: 40, figure: 24, source: 40 } as const;
 /** The question after the seven: the spare for a tie. */
 export const SUPER_BALL = OVERS;
 

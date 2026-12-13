@@ -66,6 +66,8 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
 .control-bar .tools, .control-bar .drive { display: contents; }
 .control-bar .strip-toggle { display: none; }
 .control-bar .next { min-width: 220px; }
+/* discarding a finished Test: what is lost, and the way to keep it */
+.lose { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 12px; border: 1px solid #e0606c; font-size: 15px; }
 /* the game window's sound (T13): quiet when on, faint when off, salmon when the browser blocks it */
 .admin .game-sound { min-height: 0; padding: 2px 0; border: 0; background: none; cursor: pointer; text-decoration: underline dotted 1px; text-underline-offset: 4px; font: 400 13px var(--board-font); letter-spacing: .02em; text-transform: uppercase; color: var(--cream-dim); white-space: nowrap; }
 .admin .game-sound[data-state='none'], .admin .game-sound[data-state='off'] { color: var(--cream-faint); }
@@ -173,7 +175,9 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
   .past-test .row { flex-wrap: wrap; }
   .past-tabs { margin-left: 0; }
 }
-/* on a phone the sheet keeps its columns and scrolls sideways */
+/* a panel is never wider than the page: what doesn't fit, such as the sheet, scrolls inside it */
+.admin-main > *, .past-test > * { min-width: 0; }
+/* in a narrow window the sheet keeps its columns and scrolls sideways */
 .sheet-wrap { overflow-x: auto; }
 .sheet-wrap .sheet { min-width: calc(420px + var(--teams) * 130px); }
 .link { background: none; border: none; color: var(--cream-dim); text-decoration: underline; cursor: pointer; padding: 2px 4px; font-size: 13px; }
@@ -195,6 +199,7 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
 .sp-edit { display: flex; flex-direction: column; gap: 10px; }
 .sp-edit label { display: flex; flex-direction: column; gap: 4px; }
 .sp-edit .k { font: 400 13px var(--board-font); letter-spacing: .03em; text-transform: uppercase; color: var(--g-yellow); }
+.sp-edit .long { color: var(--g-minus); }
 .admin .sp-edit textarea { font: 17px/1.35 var(--text-font); color: var(--cream); background: var(--plate); border: 1px solid var(--edge); padding: 8px 10px; resize: vertical; }
 .admin .sp-edit textarea:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .sp-xi-list { border-collapse: collapse; font-size: 15px; }

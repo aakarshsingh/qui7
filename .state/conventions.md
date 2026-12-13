@@ -212,6 +212,9 @@
   message is refused to them until it is added to `ALLOWED`, and anything new in `adminView` or `StoreView` must be safe for them: `tests/integration/guest.test.ts`
   marks the host's data HOSTONLY and looks for it. Whose a set or team is shows in its name (`guest-<pass>-…`, `g-<pass>-…`). Who hosted a Test is in the
   store's `hosts`, beside the strict history. The host's admin is covered (`covered` in `src/admin/main.tsx`) while a guest has the quiz.
+- Admin extras (v3): Discard at the result asks instead of arming (`finished` in `DiscardTest`). `QUESTION_FITS` and `SMALL_PRINT_FITS` in `vocab.ts` are the lengths
+  the screens were checked with, for admin's editor and /write alike. `package.json` overrides `css-what` (a build tool's dependency) for a security fix: drop it once
+  `@preact/preset-vite` brings 8.1 or later itself.
 - The log (v2.1): a last line cut short by a crash is dropped on opening and the file put right before the next event; opening never writes.
 - Deleting a set (fast path, 2026-12-12): admin's `removeSet` socket message, setup only, never the
   loaded set; `SetLibrary` deletes only from its `uploadDir` (sets listed `removable`) and moves the
