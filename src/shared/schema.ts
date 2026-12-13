@@ -6,6 +6,7 @@
  * One source for the validator command, the server and the tests.
  */
 import { z } from 'zod';
+import { fold as foldName } from './match';
 import {
   FAMILIES,
   FAMILY_CODES,
@@ -21,8 +22,11 @@ import {
 
 const text = z.string().trim().min(1, { error: 'must not be empty' });
 
-/** Folds an answer for duplicate checks: case and spacing only. */
-const fold = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+/**
+ * An answer as the answer box and the key read it (`match.ts`), so two rows they can't tell apart
+ * are refused here. One made only of signs folds to nothing there: it keeps its signs.
+ */
+const fold = (s: string) => foldName(s) || s.trim();
 
 /** YYYY, YYYY-MM or YYYY-MM-DD: how fresh the data is. */
 const asOf = z

@@ -1,4 +1,5 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { connect as dial, type AddressInfo, type Socket } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +11,7 @@ import { adminView, gameView } from '../../src/shared/views';
 import { OVERS, TEA_AFTER } from '../../src/shared/vocab';
 import { batchBusyMs, CARD_BUSY_MS, DRS_MOMENT_MS, sortMs, superBallMs, tossMs } from '../../src/shared/motion';
 import { stageOf } from '../../src/shared/game/scenes';
+import { createHttp } from '../../src/server/http';
 import { startServer, type RunningServer } from '../../src/server/index';
 import { Session } from '../../src/server/session';
 import { SetLibrary } from '../../src/server/sets';
@@ -835,6 +837,39 @@ describe('the server', () => {
     const after = await connect(server, 'game');
     expect((await after.next((m) => m.type === 'view')).view.scene, 'still serving').toBe('setup');
     after.ws.close();
+  });
+
+  /** Sends a request as typed, which no browser or library would, and gives back the first line of the answer. */
+  const raw = (head: string) =>
+    new Promise<string>((done) => {
+      let text = '';
+      const socket: Socket = dial(server.port, '127.0.0.1', () => socket.write(head));
+      socket.on('data', (d) => (text += String(d)));
+      socket.on('error', () => {});
+      socket.on('close', () => done(text.split('\r\n')[0]!));
+    });
+  const UPGRADE = 'Host: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n';
+
+  it('answers an address it can\'t read with a 400, for a page or a socket, and keeps serving', async () => {
+    for (const address of ['//', '///', 'http://', '//?role=admin']) {
+      expect(await raw(`GET ${address} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`), address).toBe('HTTP/1.1 400 Bad Request');
+      expect(await raw(`GET ${address} HTTP/1.1\r\n${UPGRADE}`), `${address} as a socket`).toBe('HTTP/1.1 400 Bad Request');
+    }
+    expect((await fetch(`${server.url}/rules`)).status, 'still serving').toBe(200);
+  });
+
+  it('survives a page that hangs up while its socket is being refused', async () => {
+    const { server: http, dropSockets } = createHttp({ session: server.session, staticRoot: resolve('src') });
+    await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
+    const reached = new Promise<Socket>((done) => http.once('upgrade', (_req, socket) => done(socket as Socket)));
+    const page = dial((http.address() as AddressInfo).port, '127.0.0.1', () => page.write(`GET /ws?role=player HTTP/1.1\r\n${UPGRADE}`));
+    page.on('error', () => {}).resume();
+    const refused = await reached;
+    expect(refused.listenerCount('error'), 'an error on it would end the process').toBeGreaterThan(0);
+    refused.destroy(new Error('read ECONNRESET'));
+    if (!page.closed) await new Promise((done) => page.on('close', done));
+    dropSockets();
+    await new Promise((done) => http.close(done));
   });
 
   it('answers a ping from either page with a pong, and nothing else', async () => {

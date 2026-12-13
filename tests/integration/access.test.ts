@@ -48,8 +48,13 @@ interface Outcome {
   status: number | null;
 }
 
-/** Opens a socket, waits a moment, and reports what came back. */
-function probe(url: string, headers: Record<string, string> = {}, waitMs = 300): Promise<Outcome> {
+/** Longest wait for an answer; a busy machine can take far longer than a quiet one. */
+const PATIENCE_MS = 4_000;
+/** After the first message, time for a close that would follow it. */
+const SETTLE_MS = 50;
+
+/** Opens a socket and reports what came back: a refusal, a close, or the first message and what follows at once. */
+function probe(url: string, headers: Record<string, string> = {}): Promise<Outcome> {
   return new Promise((done) => {
     const out: Outcome = { messages: [], code: null, status: null };
     const ws = new WebSocket(url, { headers });
@@ -60,8 +65,13 @@ function probe(url: string, headers: Record<string, string> = {}, waitMs = 300):
       ws.terminate();
       done(out);
     };
-    const timer = setTimeout(finish, waitMs);
-    ws.on('message', (data) => out.messages.push(JSON.parse(String(data))));
+    let timer = setTimeout(finish, PATIENCE_MS);
+    ws.on('message', (data) => {
+      out.messages.push(JSON.parse(String(data)));
+      if (out.messages.length > 1) return;
+      clearTimeout(timer);
+      timer = setTimeout(finish, SETTLE_MS);
+    });
     ws.on('close', (code) => {
       out.code = code;
       finish();

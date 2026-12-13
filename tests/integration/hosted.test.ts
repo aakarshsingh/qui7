@@ -6,7 +6,7 @@
  * in the data folder with the roster and the event log across a restart.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -261,6 +261,46 @@ describe('hosted, as Railway starts it', () => {
     const game = await open(third, 'game');
     const view = JSON.stringify(await game.next((m) => m.type === 'view'));
     expect(view, 'the game hears nothing of it').not.toMatch(/allowRepeats|repeatAllowed|family/);
+  });
+
+  it('an upload over a set of that name keeps the old file; the loaded set is loaded again while setting up, never mid-Test', async () => {
+    const server = await startHosted();
+    const { session } = server;
+    const file = join(dir, 'tests', 'night-1.json');
+    const kept = () => (existsSync(join(dir, 'backups', 'sets')) ? readdirSync(join(dir, 'backups', 'sets')) : []);
+    const worded = (text: string) => {
+      const set = structuredClone(sample);
+      set.questions[FIRST_THEME].text = text;
+      return set;
+    };
+    const send = async (text: string, name = 'night-1') => (await upload(server, { name, set: worded(text) }, withKey)).json();
+    const press = (body: object) => session.command({ ...body, seq: session.state.seq }, 'admin');
+    const playing = () => session.state.set!.questions[FIRST_THEME]!.text;
+
+    expect(await send('SAMPLE: one')).toEqual({ ok: true, id: 'tests/night-1' });
+    expect(kept(), 'nothing replaced, nothing to keep').toEqual([]);
+    expect(press({ type: 'loadSet', setId: 'tests/night-1' })).toEqual({ ok: true });
+
+    // Another set's upload, or the same one again, leaves the Test alone.
+    const { seq } = session.state;
+    expect(await send('SAMPLE: other', 'night-2')).toEqual({ ok: true, id: 'tests/night-2' });
+    expect(await send('SAMPLE: one')).toEqual({ ok: true, id: 'tests/night-1' });
+    expect(session.state.seq).toBe(seq);
+    expect(kept(), 'the same file again is no change').toEqual([]);
+
+    // A correction before the start: the Test has it, and the words it replaced are kept.
+    expect(await send('SAMPLE: two')).toEqual({ ok: true, id: 'tests/night-1', loaded: 'again' });
+    expect(playing()).toBe('SAMPLE: two');
+    expect(kept()).toHaveLength(1);
+    expect(JSON.parse(readFileSync(join(dir, 'backups', 'sets', kept()[0]!), 'utf8')).questions[FIRST_THEME].text).toBe('SAMPLE: one');
+
+    // Under way: the file changes, the Test doesn't, and the host is told.
+    expect(press({ type: 'pickUnits', units: [{ entry: 'e-1', name: 'GULLIES', kind: 'solo', players: ['Someone'] }] })).toEqual({ ok: true });
+    expect(press({ type: 'setOrder' })).toEqual({ ok: true });
+    expect(await send('SAMPLE: three')).toEqual({ ok: true, id: 'tests/night-1', loaded: 'old' });
+    expect(playing()).toBe('SAMPLE: two');
+    expect(JSON.parse(readFileSync(file, 'utf8')).questions[FIRST_THEME].text).toBe('SAMPLE: three');
+    expect(kept()).toHaveLength(2);
   });
 
   it('Download backup: the key and this site only; unpacked into an empty folder, it is the same server again', async () => {

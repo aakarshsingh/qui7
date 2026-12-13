@@ -28,7 +28,7 @@ import type { PastDetail, PastTest } from '../shared/past';
 import { Archive } from './archive';
 import { TimeoutClock } from './clock';
 import { EventLog } from './log';
-import type { SetLibrary } from './sets';
+import { saveSet, type SaveOutcome, type SetLibrary } from './sets';
 import type { HistoryTest, Store } from './store';
 
 export type Role = 'admin' | 'game';
@@ -296,6 +296,25 @@ export class Session {
     });
   }
 
+  /** Where a question set's file goes before it is deleted, edited or replaced. */
+  private setBackups(): string {
+    return join(dirname(dirname(this.log.path)), 'backups', 'sets');
+  }
+
+  /**
+   * Saves an uploaded question set (POST /api/sets, which checks the site and the key). A changed
+   * copy of the loaded set is loaded again while setting up, so this Test plays it (`loaded:
+   * 'again'`); once the order is set the Test keeps the copy it began with (`'old'`).
+   */
+  saveSet(dir: string, name: unknown, raw: unknown): SaveOutcome & { loaded?: 'again' | 'old' } {
+    const outcome = saveSet(dir, name, raw, this.setBackups(), localStamp(this.now()));
+    const { setId, set, scene, seq } = this.state;
+    if (!outcome.ok || outcome.id !== setId || scene === 'closed') return outcome;
+    if (JSON.stringify(this.options.sets.load(setId)) === JSON.stringify(set)) return outcome;
+    const again = scene === 'setup' && this.command({ type: 'loadSet', setId, seq }, 'admin').ok;
+    return { ...outcome, loaded: again ? 'again' : 'old' };
+  }
+
   /**
    * Deletes an uploaded question set from admin, while setting up and never the
    * loaded one. The file moves into `data/backups/sets/`, so a wrong delete can be
@@ -306,8 +325,7 @@ export class Session {
     if (typeof setId !== 'string') return { ok: false, reason: 'bad message' };
     if (this.state.scene !== 'setup') return { ok: false, reason: 'question sets are deleted only while setting up' };
     if (setId === this.state.setId) return { ok: false, reason: 'that set is loaded: pick another first' };
-    const backups = join(dirname(dirname(this.log.path)), 'backups', 'sets');
-    if (!this.options.sets.remove(setId, backups, localStamp(this.now()))) return { ok: false, reason: 'no such uploaded question set' };
+    if (!this.options.sets.remove(setId, this.setBackups(), localStamp(this.now()))) return { ok: false, reason: 'no such uploaded question set' };
     this.changed(true);
     return { ok: true };
   }
@@ -337,8 +355,7 @@ export class Session {
     const { setId, part, text, smallPrint } = message;
     if (typeof setId !== 'string' || typeof part !== 'string') return { ok: false, reason: 'bad message' };
     if (this.state.scene !== 'setup') return { ok: false, reason: 'question sets are edited only while setting up' };
-    const backups = join(dirname(dirname(this.log.path)), 'backups', 'sets');
-    const outcome = this.options.sets.edit(setId, part, text, smallPrint, backups, localStamp(this.now()));
+    const outcome = this.options.sets.edit(setId, part, text, smallPrint, this.setBackups(), localStamp(this.now()));
     if (!outcome.ok) return outcome;
     if (setId === this.state.setId) {
       const reloaded = this.command({ type: 'loadSet', setId, seq: this.state.seq }, 'admin');

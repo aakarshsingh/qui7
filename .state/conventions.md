@@ -200,8 +200,12 @@
   on two rows. Fixtures: swap ranks 1 and 2 across overs, use 8/9 or 10/11, or Wides in
   their own words. "Still to play" is alphabetical: any order tied to the overs leaks them.
 - Sockets: every `ws` needs an `error` listener, or one bad frame from any page ends the
-  process. The next Test (16F10) renames the log into `data/backups/`; carried events are
+  process. The same goes for a request: read its address with `addressOf`, which never throws, and give a raw socket a listener before refusing it. The next Test (16F10) renames the log into `data/backups/`; carried events are
   marked `carried`, and Undo stops above them. Static files for every page: `src/public/`.
+- Uploads go through `Session.saveSet` (v2.1): the file replaced is copied to `data/backups/sets/` first, and a changed copy of the loaded set
+  is loaded again while setting up (`loaded: 'again'` in the answer), never once the order is set (`'old'`). The schema folds names with
+  `match.ts`'s `fold`, so a set can't hold two rows the answer box reads as one.
+- The log (v2.1): a last line cut short by a crash is dropped on opening and the file put right before the next event; opening never writes.
 - Deleting a set (fast path, 2026-12-12): admin's `removeSet` socket message, setup only, never the
   loaded set; `SetLibrary` deletes only from its `uploadDir` (sets listed `removable`) and moves the
   file to `data/backups/sets/`. Delete, then Confirm delete, on a `.set` row (not `.team`: tests count those).

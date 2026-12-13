@@ -12,7 +12,9 @@
  * It is checked by the shared schema and saved to the data folder; a refusal
  * names the over and field, never an answer. When a family played twice is the
  * only problem the answer is 409 with `repeat: true`: the host may send the set
- * again with `allowRepeats: true` in it. Admin pages get the new list.
+ * again with `allowRepeats: true` in it. Admin pages get the new list. Over the
+ * loaded set, the answer says `loaded`: `again` (this Test has the new one) or
+ * `old` (the Test under way keeps the copy it began with).
  */
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -24,7 +26,6 @@ import { adminView, gameView, type AdminView, type GameView, type Popup } from '
 import { keyMatches } from './access';
 import { backupOf } from './backup';
 import type { Role, Session, SetPreview } from './session';
-import { saveSet } from './sets';
 import { GameWindows, type SoundState } from './windows';
 
 /** Server → page. */
@@ -109,8 +110,20 @@ export interface HttpOptions {
   uploadDir?: string | null;
 }
 
-function roleOf(req: IncomingMessage): Role | null {
-  const role = new URL(req.url ?? '/', 'http://localhost').searchParams.get('role');
+/**
+ * The address a request asks for, or null when it isn't one (`//`): anyone can
+ * send one, and an error thrown while reading it would end the process.
+ */
+function addressOf(req: IncomingMessage): URL | null {
+  try {
+    return new URL(req.url ?? '/', 'http://localhost');
+  } catch {
+    return null;
+  }
+}
+
+function roleOf(address: URL): Role | null {
+  const role = address.searchParams.get('role');
   return role === 'admin' || role === 'game' ? role : null;
 }
 
@@ -145,11 +158,16 @@ export function createHttp({
 }: HttpOptions): { server: Server; dropSockets: () => void } {
   const pages = sirv(staticRoot, { dev: true, etag: true, extensions: ['html'] });
   const server = createServer((req, res) => {
-    if (new URL(req.url ?? '/', 'http://localhost').pathname === UPLOAD_PATH) {
+    const address = addressOf(req);
+    if (!address) {
+      res.writeHead(400, { 'content-type': 'text/plain' }).end('Bad request');
+      return;
+    }
+    if (address.pathname === UPLOAD_PATH) {
       uploadSet(req, res);
       return;
     }
-    if (new URL(req.url ?? '/', 'http://localhost').pathname === BACKUP_PATH) {
+    if (address.pathname === BACKUP_PATH) {
       sendBackup(req, res);
       return;
     }
@@ -271,10 +289,10 @@ export function createHttp({
       } catch {
         return reply(res, 400, { ok: false, problems: ['not valid JSON'] });
       }
-      const outcome = saveSet(uploadDir, body?.name, body?.set);
+      const outcome = session.saveSet(uploadDir, body?.name, body?.set);
       if (!outcome.ok && outcome.repeat) return reply(res, 409, { ok: false, repeat: true, problems: outcome.problems });
       if (!outcome.ok) return reply(res, 400, { ok: false, problems: outcome.problems });
-      reply(res, 200, { ok: true, id: outcome.id });
+      reply(res, 200, { ok: true, id: outcome.id, ...(outcome.loaded ? { loaded: outcome.loaded } : {}) });
       toAdmins();
     });
   }
@@ -287,9 +305,11 @@ export function createHttp({
   });
 
   server.on('upgrade', (req, socket, head) => {
-    const path = new URL(req.url ?? '/', 'http://localhost').pathname;
-    const role = roleOf(req);
-    if (path !== '/ws' || !role) {
+    // Until it is a WebSocket nothing else listens for its errors, such as a page that hangs up while it is refused.
+    socket.on('error', () => socket.destroy());
+    const address = addressOf(req);
+    const role = address && roleOf(address);
+    if (address?.pathname !== '/ws' || !role) {
       socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
       return;
     }
@@ -297,7 +317,7 @@ export function createHttp({
       socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
       return;
     }
-    const params = new URL(req.url ?? '/', 'http://localhost').searchParams;
+    const params = address.searchParams;
     const key = params.get('key');
     if (role === 'admin' && adminKey !== null && !keyMatches(adminKey, key)) {
       // Completing the upgrade lets the page read the close code and ask for the key.
