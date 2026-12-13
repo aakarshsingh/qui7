@@ -112,3 +112,42 @@ for (const teams of [4, 5]) {
     }
   });
 }
+
+test('a wrong ruling found at the result: corrected from the over on review, the game and the winner follow, and Undo takes it back', async ({ page, context }) => {
+  const { server } = await finished(2);
+  const [first, second] = server.session.state.units.map((u) => u.name) as [string, string];
+  await admin(page, server);
+  const game = await context.newPage();
+  await game.goto(`${server.url}/game/`);
+  await expect(page.getByRole('heading', { name: 'Correct a call' })).toHaveCount(0);
+  await page.getByRole('group', { name: 'Review an over' }).getByRole('button', { name: /^1 · / }).click();
+  const fix = page.getByRole('group', { name: 'Correct over 1' });
+  await expect(fix.locator('.bat-row')).toHaveCount(2);
+  await expect(game.locator('[data-scene="review"]')).toBeVisible();
+
+  // The other team's answer is refused in words; the right one is picked from the list.
+  const list = server.session.state.set!.questions[server.session.state.overs[0]!.theme]!;
+  await fix.getByRole('button', { name: `Correct ${second}'s answer` }).click();
+  const entry = page.getByRole('form', { name: `Fix ${second}'s answer` });
+  await entry.getByRole('combobox').fill(list.ranks[1]!.answer);
+  await expect(entry).toContainText(`${first} have that answer`);
+  await entry.getByRole('combobox').fill(list.ranks[6]!.answer);
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, 'correct.png') });
+  await entry.getByRole('button', { name: 'Save fix' }).click();
+  await expect(fix.locator('.bat-row', { hasText: second })).toContainText('+10');
+  await expect(game.locator('.review')).toContainText(list.ranks[6]!.answer);
+  // 12 more runs: -16 to -4, the winner still ahead by 20.
+  await expect(page.locator('.result-line')).toContainText('win by 20 runs');
+  await expect(page.getByRole('button', { name: /^Undo/ })).toContainText('The correction to');
+  if (SHOTS) await game.screenshot({ path: join(SHOTS, 'correct-game.png') });
+  await page.getByRole('button', { name: /^Undo/ }).click();
+  await expect(page.locator('.result-line')).toContainText('win by 32 runs');
+
+  // After Close of play the result is kept: an over can be looked at, not changed.
+  await page.locator('.control-bar .next').click();
+  await page.locator('.control-bar .next').click();
+  await expect.poll(() => server.session.state.scene).toBe('closed');
+  await page.getByRole('group', { name: 'Review an over' }).getByRole('button', { name: /^1 · / }).click();
+  await expect(game.locator('[data-scene="review"]')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Correct a call' })).toHaveCount(0);
+});

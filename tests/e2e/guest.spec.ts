@@ -176,12 +176,13 @@ test('the quiz page: a question at a time, as the room will see it, on a laptop 
 
   // Half-way, saved as a file and opened again, as on another device.
   await write(page, 1);
-  const [draft] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save it as a file' }).click()]);
+  const [draft] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save a copy' }).click()]);
   await draft.saveAs(join(data, 'draft.json'));
   await page.getByRole('button', { name: 'Start again' }).click();
   await page.getByRole('button', { name: 'Press again to clear it all' }).click();
-  await page.getByRole('button', { name: 'Paste what I have' }).click();
-  await page.getByLabel('A quiz file').setInputFiles(join(data, 'draft.json'));
+  await expect(page.getByRole('group', { name: 'Your draft' })).toContainText('saves in this browser as you type');
+  await page.getByLabel('A saved draft').setInputFiles(join(data, 'draft.json'));
+  await expect(page.getByRole('group', { name: 'Your draft' })).toContainText('Draft saved in this browser.');
   await expect(page.getByText('1 questions came in')).toHaveCount(0);
   await expect(page.getByText('1 question came in, 1 with everything.')).toBeVisible();
   await expect(answer(11)).toHaveValue('SAMPLE K');

@@ -3,7 +3,7 @@
  * state and turns it into one event, or rejects it with a plain reason.
  * Every command carries the `seq` it was pressed from, so stale and double
  * presses are rejected. Seeds and times come from the server in `env`.
- * One answer belongs to one team: Lock and Fix refuse an answer another team
+ * One answer belongs to one team: Lock, Fix and a correction refuse an answer another team
  * holds this over (T22).
  */
 import { verb } from '../words';
@@ -48,6 +48,8 @@ export type Command =
   | Cmd<'closePlay'>
   | Cmd<'showReview', { over: number }>
   | Cmd<'closeReview'>
+  /** One call of the over on review put right (v3). */
+  | Cmd<'correctCall', { unit: string; text: string; rank: number | null; drs: boolean }>
   | Cmd<'coversOn'>
   | Cmd<'coversOff'>;
 
@@ -236,6 +238,19 @@ export function decide(state: GameState, command: Command, env: Env): Decision {
     }
     case 'closeReview':
       return accept({ type: 'reviewClosed' });
+
+    case 'correctCall': {
+      const closed = state.overs[state.review! - 1]!;
+      const call = closed.calls[command.unit];
+      if (!call) return reject(`${command.unit} did not answer in that over`);
+      if (!isText(command.text)) return reject('type the answer first');
+      if (!isRank(command.rank)) return reject('the rank must be a whole number, or none for a Wide');
+      const elsewhere = state.overs.flatMap((o) => (o !== closed && o.calls[command.unit] ? [o.calls[command.unit]!] : []));
+      if (command.drs && !canCallDrs(elsewhere)) return reject(`${command.unit} used their DRS in another over`);
+      const held = holder(closed.calls, state.set!.questions[closed.theme]!, command.unit, command);
+      if (held) return reject(`${held} ${verb('have', held, state.units)} that answer`);
+      return accept({ type: 'callCorrected', over: closed.n, unit: command.unit, text: command.text.trim(), rank: command.rank, drs: command.drs === true });
+    }
 
     case 'coversOn':
       return accept({ type: 'badLightCalled' });

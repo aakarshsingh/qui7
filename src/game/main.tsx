@@ -7,7 +7,9 @@
  * screen is one); this page knocks on each scene change the room sees (16F1).
  *
  * At /game/#preview it never connects: it draws the one question its own /write
- * page posts to it, still and silent (src/shared/preview.ts).
+ * page posts to it, still and silent (src/shared/preview.ts). The corpus picker, a
+ * file on the host's laptop, shows its questions the same way, so any page may be
+ * the one above: there is nothing here to take, only what it posts to draw as text.
  *
  * Safety, the covers: Bad light while the host calls it; the
  * Third umpire, put up by the page itself for an undo (the state number going
@@ -156,9 +158,9 @@ startSoundscape(view, underCovers);
 const previewing = location.hash === PREVIEW_HASH;
 if (previewing) {
   addEventListener('message', (e) => {
-    if (e.origin === location.origin && e.source === parent && e.data?.type === PREVIEW) view.value = e.data.view as GameView;
+    if (e.source === parent && e.data?.type === PREVIEW) view.value = e.data.view as GameView;
   });
-  parent.postMessage(PREVIEW, location.origin);
+  parent.postMessage(PREVIEW, '*');
 }
 
 const link: Link = previewing ? { send: () => false, close: () => {} } : connect('game', {

@@ -26,13 +26,22 @@ function timings(log: EventLog): { minutes: number | null; calls: Record<string,
   const out: ReturnType<typeof timings> = [];
   let opened = 0;
   let turn = 0;
+  let superBall = false;
   for (const { at, event } of log.entries) {
     const over = out.at(-1);
+    if (event.type === 'callCorrected') {
+      // Put right later: the place on the list is the new answer's, the time taken is still the first one's.
+      const calls = out[event.over - 1]?.calls;
+      if (calls) calls[event.unit] = { ...(calls[event.unit]?.secs === undefined ? {} : { secs: calls[event.unit]!.secs }), ...(event.rank !== null && event.rank > XI ? { near: event.rank } : {}) };
+      continue;
+    }
+    // The Super Ball's answers are no over's; a correction may still come after it.
+    if (event.type === 'superBallStarted') superBall = true;
+    if (superBall) continue;
     if (event.type === 'overOpened') {
       out.push({ minutes: null, calls: {} });
       opened = at;
-    } else if (event.type === 'superBallStarted') break;
-    else if (!over) continue;
+    } else if (!over) continue;
     else if (event.type === 'overClosed') over.minutes = Math.max(1, Math.round((at - opened) / 60_000));
     else if (event.type === 'timeoutEnded') turn = at;
     else if (event.type === 'answerLocked' || event.type === 'timedOut' || event.type === 'lockFixed') {

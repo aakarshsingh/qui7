@@ -103,7 +103,7 @@ export interface EntryProps {
   drsAllowed: boolean | null;
   press: Press;
   /** Fixing a lock-in: the call as it stands, and how to back out. */
-  fix?: { text: string; rank: number | null; drs: boolean; cancel: () => void };
+  fix?: { text: string; rank: number | null; drs: boolean; cancel: () => void; /** The over is closed and on review: a correction, not a Fix. */ closed?: boolean };
   /** Which commands the server allows now. */
   allowed: readonly CommandType[];
   /** The last key row clicked or tapped; a new one fills the entry, one from before it opened doesn't. */
@@ -149,7 +149,7 @@ export function AnswerEntry({ unit, units, list, powerplay, drsAllowed, press, f
   // Nothing is chosen by itself from an empty box or one letter, unless it matches exactly.
   const at = highlight ?? (q.length >= PICK_FROM || (q !== '' && exact) ? 0 : null);
   const selected = chosen ?? (at === null || holder ? null : options[Math.min(at, options.length - 1)]!);
-  const command: CommandType = fix ? 'fixLock' : 'lockAnswer';
+  const command: CommandType = fix?.closed ? 'correctCall' : fix ? 'fixLock' : 'lockAnswer';
   const canLock = selected !== null && text.trim() !== '' && allowed.includes(command);
   const out = signed(runsFor({ result: { kind: 'timedOut' }, drs: false }, { powerplay }));
 

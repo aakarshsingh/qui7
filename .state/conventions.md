@@ -212,6 +212,10 @@
   message is refused to them until it is added to `ALLOWED`, and anything new in `adminView` or `StoreView` must be safe for them: `tests/integration/guest.test.ts`
   marks the host's data HOSTONLY and looks for it. Whose a set or team is shows in its name (`guest-<pass>-…`, `g-<pass>-…`). Who hosted a Test is in the
   store's `hosts`, beside the strict history. The host's admin is covered (`covered` in `src/admin/main.tsx`) while a guest has the quiz.
+- A closed over put right (v3): `correctCall`, on review only and never after Close of play; `resettled` in the reducer holds the host's rulings (a Powerplay already
+  picked stands; a Super Ball counts only while the Test is level). Anything that reads a log's events by hand (`archive.ts`) must know `callCorrected`.
+- `/game/#preview` draws a `GameView` its parent page posts and never connects: keep it free of anything from the server. quiz-creator's picker uses it too, with
+  `previewView`, `quizForm` and the schema bundled from here: don't rename them.
 - Admin extras (v3): Discard at the result asks instead of arming (`finished` in `DiscardTest`). `QUESTION_FITS` and `SMALL_PRINT_FITS` in `vocab.ts` are the lengths
   the screens were checked with, for admin's editor and /write alike. `package.json` overrides `css-what` (a build tool's dependency) for a security fix: drop it once
   `@preact/preset-vite` brings 8.1 or later itself.

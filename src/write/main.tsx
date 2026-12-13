@@ -33,11 +33,13 @@ const kept = (): FormQuestion[] => {
     return blankQuiz();
   }
 };
-const keep = (quiz: FormQuestion[]) => {
+/** Whether it was kept: a private window, or one with no room, says no, and the page says so. */
+const keep = (quiz: FormQuestion[]): boolean => {
   try {
     localStorage.setItem(DRAFT, JSON.stringify(quiz));
+    return true;
   } catch {
-    // No storage: the draft lasts as long as the page.
+    return false;
   }
 };
 
@@ -300,7 +302,9 @@ function WritePage() {
   /** Where the boxes came from: an AI's lists want checking. */
   const [fromAi, setFromAi] = useState(false);
   const [previewing, setPreviewing] = useState(false);
-  useEffect(() => keep(quiz), [quiz]);
+  const [stored, setStored] = useState(true);
+  const opener = useRef<HTMLInputElement>(null);
+  useEffect(() => setStored(keep(quiz)), [quiz]);
   useEffect(() => {
     if (!sure) return;
     const t = setTimeout(() => setSure(false), ARM_MS);
@@ -396,6 +400,31 @@ function WritePage() {
         <div class="lead">
           <h1>Write a quiz</h1>
           <p>Seven questions, 11 ranked answers each. The trick is the line under 7: that answer pays most, and the next one costs.</p>
+          <div class="draft" role="group" aria-label="Your draft">
+            <span>{!stored ? 'This browser keeps no drafts: save a copy before you leave.' : quiz.every(untouched) ? 'Your draft saves in this browser as you type.' : 'Draft saved in this browser.'}</span>
+            <button type="button" class="link" disabled={quiz.every(untouched)} onClick={() => saveFile(new Blob([draftFile(quiz)], { type: 'application/json' }), 'qui7-draft.json')}>
+              Save a copy
+            </button>
+            <button type="button" class="link" onClick={() => opener.current?.click()}>
+              Open a copy
+            </button>
+            <input
+              ref={opener}
+              type="file"
+              accept=".json,application/json"
+              aria-label="A saved draft"
+              hidden
+              onChange={async (e) => {
+                const picked = e.currentTarget;
+                const file = picked.files?.[0];
+                if (file && !bringIn(await file.text())) setCame('That file has no quiz in it.');
+                picked.value = '';
+              }}
+            />
+            <button type="button" class="link" disabled={quiz.every(untouched)} onClick={again}>
+              {sure ? 'Press again to clear it all' : 'Start again'}
+            </button>
+          </div>
         </div>
         <section class="ways" aria-label="How to start">
           <div class="row" role="group" aria-label="Ways to start">
@@ -509,16 +538,7 @@ function WritePage() {
             </div>
           </details>
         </section>
-        <p class="dim foot">
-          Your draft stays in this browser and is sent nowhere.{' '}
-          <button type="button" class="link" disabled={quiz.every(untouched)} onClick={() => saveFile(new Blob([draftFile(quiz)], { type: 'application/json' }), 'qui7-draft.json')}>
-            Save it as a file
-          </button>{' '}
-          to carry on elsewhere or let a friend check it: they open it under Paste what I have.{' '}
-          <button type="button" class="link" onClick={again}>
-            {sure ? 'Press again to clear it all' : 'Start again'}
-          </button>
-        </p>
+        <p class="dim foot">Nothing you write leaves this browser. A copy is for another device, or a friend to check.</p>
       </main>
       {previewing ? <Preview theme={nameOf(at)} question={questionOf(q, today().slice(0, 7))} close={() => setPreviewing(false)} /> : null}
     </div>

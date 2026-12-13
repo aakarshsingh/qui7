@@ -105,6 +105,8 @@ Each Railway environment has its own volume, so upload sets in each one you use.
 
 **Counting a past Test towards a series.** Decided later? Press **Count towards a series** under any past Test, and name it. The next Test of that series adds it up with the rest. **Change** renames it or takes it out.
 
+**A wrong ruling found later.** Under Review an over, put the over up and press **Correct** beside the team. Give the right answer, and DRS if it applies: the runs change at once, and so does the result if it was already up. A Powerplay already picked stands, and a Super Ball played for a level that never was no longer counts. Undo takes a correction back. After Close of play, press Undo first.
+
 **The result card.** At Close of play, **Make the result card** turns the Test into one tall picture for the group chat; **Card** beside any past Test does the same later. The app works out the facts by fixed rules: the runs over by over, the Thalas, each team's style, one award each, and the moment of the night. The lines are cricket puns that fit what happened, and they change from Test to Test. Reword anything, then **Download card**. It shows real answers, so don't send it to anyone who may still play that set. The picture is made in your browser; nothing is sent anywhere.
 
 ## A quiz by someone else

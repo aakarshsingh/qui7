@@ -737,3 +737,137 @@ describe('the strategic timeout', () => {
     expect(d.try({ type: 'timeoutPlay' }).ok).toBe(false);
   });
 });
+
+describe('a closed over put right (v3)', () => {
+  const correct = (d: Driver, over: number, unit: string, rank: number | 'W', drs = false) => {
+    if (d.state.review !== over) d.send({ type: 'showReview', over });
+    const q = d.state.set!.questions[d.state.overs[over - 1]!.theme]!;
+    return d.try({ type: 'correctCall', unit, text: rank === 'W' ? 'Nowhere Nagar' : q.ranks[rank - 1]!.answer, rank: rank === 'W' ? null : rank, drs });
+  };
+  const runs = (d: Driver) => Object.fromEntries(tallies(d.state).map((t) => [t.name, t.runs]));
+  const overs = (d: Driver, n: number, specs: Record<string, Spec>) => {
+    for (let i = 0; i < n; i += 1) d.answer(specs).reveal();
+    return d;
+  };
+  /** Tea's steps to the Powerplay, then overs 5 to 7 of the same. */
+  const afterTea = (d: Driver, specs: Record<string, Spec>) => {
+    if (d.state.powerplay!.leader === null) d.send({ type: 'teaToss' });
+    if (d.state.powerplay!.pick === null) d.send({ type: 'pickPowerplay', over: 5 });
+    d.send({ type: 'confirmPowerplay' });
+    return overs(d, 3, specs);
+  };
+
+  it('changes the runs, the Thalas and the Wides line, names itself for Undo, and comes back with it', () => {
+    const d = new Driver().setup(['ASH', 'BEE']).answer({ ASH: 2, BEE: 3 }).reveal();
+    expect(correct(d, 1, 'ASH', 7).ok).toBe(true);
+    expect(tallies(d.state).find((t) => t.name === 'ASH')).toEqual({ name: 'ASH', runs: 10, thalas: 1 });
+    expect(undoLabel(d.state)).toBe("The correction to ASH's answer in over 1");
+    expect(d.state.review, 'still on review').toBe(1);
+    correct(d, 1, 'BEE', 'W');
+    expect(d.state.overs[0]).toMatchObject({ wides: true, closed: true });
+    expect(runs(d)).toEqual({ ASH: 10, BEE: -2 });
+    correct(d, 1, 'BEE', 9, true);
+    expect(d.state.overs[0]!.wides).toBe(false);
+    expect(runs(d).BEE, 'DRS with it').toBe(0);
+    expect(replay(d.events)).toEqual(d.state);
+    expect(runs({ state: replay(d.events.slice(0, -2)) } as Driver)).toEqual({ ASH: 10, BEE: 3 });
+  });
+
+  it('is refused off review, for another team\'s answer, a second DRS, no such team, and once play is closed', () => {
+    const d = new Driver().setup(['ASH', 'BEE']).answer({ ASH: 2, BEE: { rank: 9, drs: true } }).reveal().answer({ ASH: 2, BEE: 3 }).reveal();
+    const now = { type: 'correctCall', unit: 'ASH', text: 'x', rank: null, drs: false } as const;
+    expect(d.try(now).ok).toBe(false);
+    d.send({ type: 'showReview', over: 2 });
+    expect(correct(d, 2, 'ASH', 3)).toMatchObject({ ok: false, reason: expect.stringContaining('that answer') });
+    expect(correct(d, 2, 'BEE', 10, true)).toMatchObject({ ok: false, reason: expect.stringContaining('DRS in another over') });
+    expect(correct(d, 1, 'BEE', 10, true).ok, 'the over it was called in').toBe(true);
+    expect(d.try({ ...now, unit: 'CAT' }).ok).toBe(false);
+    expect(d.try({ ...now, text: ' ' }).ok).toBe(false);
+    d.send({ type: 'closeReview' });
+    overs(d, 2, { ASH: 2, BEE: 3 });
+    afterTea(d, { ASH: 1, BEE: 2 }).send({ type: 'closePlay' });
+    expect(correct(d, 1, 'ASH', 7)).toMatchObject({ ok: false });
+  });
+
+  it('at Tea: before the pick the right team leads; a pick already made stands', () => {
+    const tea = () => overs(new Driver().setup(['ASH', 'BEE']), 4, { ASH: 2, BEE: 3 });
+    const before = tea();
+    expect(before.state.powerplay!.leader).toBe('BEE');
+    correct(before, 1, 'ASH', 7);
+    expect(before.state.powerplay).toMatchObject({ leader: 'ASH', pick: null });
+
+    const after = tea().send({ type: 'pickPowerplay', over: 6 });
+    correct(after, 1, 'ASH', 7);
+    expect(after.state.powerplay).toMatchObject({ leader: 'BEE', pick: 6 });
+    after.send({ type: 'closeReview' }).send({ type: 'confirmPowerplay' });
+    expect(after.state.powerplay).toMatchObject({ pick: 6, confirmed: true });
+  });
+
+  it('at Tea: a toss stands while the same teams are level, and is held again when others are', () => {
+    const d = overs(new Driver().setup(['ASH', 'BEE', 'CAT']), 1, { ASH: 2, BEE: 3, CAT: 4 });
+    overs(d, 1, { ASH: 3, BEE: 2, CAT: 'T' });
+    overs(d, 2, { ASH: 'T', BEE: 'T', CAT: 'T' });
+    expect(d.state.powerplay).toMatchObject({ leader: null, settledBy: 'toss', contenders: ['ASH', 'BEE'] });
+    d.send({ type: 'teaToss' });
+    const { leader } = d.state.powerplay!;
+    correct(d, 2, 'CAT', 8);
+    expect(d.state.powerplay, 'CAT is no nearer').toMatchObject({ leader, settledBy: 'toss' });
+    correct(d, 1, 'ASH', 1);
+    expect(d.state.powerplay).toMatchObject({ leader: 'BEE', settledBy: 'runs' });
+  });
+
+  it('at the result: the winner follows the runs, and a level it makes calls for the Super Ball', () => {
+    const d = overs(new Driver().setup(['ASH', 'BEE']), 4, { ASH: 2, BEE: 3 });
+    afterTea(d, { ASH: 2, BEE: 3 });
+    expect(d.state.result).toMatchObject({ kind: 'win', winner: 'BEE', by: 'runs' });
+    // BEE led by 8: 24 to 16. Over 1 from 2 to 10 makes it level on runs, and the Thala decides it.
+    correct(d, 1, 'ASH', 7);
+    expect(runs(d)).toEqual({ ASH: 24, BEE: 24 });
+    expect(d.state.result).toMatchObject({ kind: 'win', winner: 'ASH', by: 'thalas' });
+    // Level with no Thala either way (two overs from 2 to 6): the Super Ball is called for.
+    correct(d, 1, 'ASH', 5);
+    correct(d, 2, 'ASH', 5);
+    expect(runs(d)).toEqual({ ASH: 24, BEE: 24 });
+    expect(d.state.result).toEqual({ kind: 'superBall', contenders: ['ASH', 'BEE'] });
+    d.send({ type: 'closeReview' });
+    expect(nextAction(d.state)).toMatchObject({ command: 'startSuperBall' });
+    expect(replay(d.events)).toEqual(d.state);
+  });
+
+  /** Level at the end, the Super Ball played and won by BEE. */
+  const decided = (names = ['ASH', 'BEE']) => {
+    const d = new Driver().setup(names);
+    const rest = Object.fromEntries(names.slice(2).map((n) => [n, 'T' as Spec]));
+    const turn = (i: number): Record<string, Spec> => (i % 2 ? { ASH: 2, BEE: 3, ...rest } : { ASH: 3, BEE: 2, ...rest });
+    for (let i = 0; i < 4; i += 1) d.answer(turn(i)).reveal();
+    d.send({ type: 'teaToss' }).send({ type: 'pickPowerplay', over: 7 }).send({ type: 'confirmPowerplay' });
+    d.answer(turn(0)).reveal().answer(turn(1)).reveal();
+    d.answer({ ASH: 'T', BEE: 'T', ...rest }).reveal();
+    expect(d.state.result).toMatchObject({ kind: 'superBall', contenders: ['ASH', 'BEE'] });
+    d.send({ type: 'startSuperBall' });
+    const ranks = d.state.set!.superBall!.ranks;
+    for (const unit of d.state.superBall!.order) d.send({ type: 'lockAnswer', unit, text: ranks[unit === 'BEE' ? 6 : 0]!.answer, rank: unit === 'BEE' ? 7 : 1, drs: false });
+    return d.send({ type: 'revealSuperBall' });
+  };
+
+  it('a Super Ball for a level that never was no longer counts; one still level does', () => {
+    const d = decided();
+    expect(d.state.result).toMatchObject({ kind: 'win', winner: 'BEE', by: 'superBall' });
+    correct(d, 1, 'ASH', 6);
+    expect(d.state.result).toMatchObject({ kind: 'win', winner: 'ASH', by: 'runs', margin: 5 });
+    // Put back as it was, the Super Ball decides it again.
+    correct(d, 1, 'ASH', 3);
+    expect(d.state.result).toMatchObject({ kind: 'win', winner: 'BEE', by: 'superBall' });
+    d.send({ type: 'closeReview' });
+    expect(allowedCommands(d.state)).toContain('closePlay');
+  });
+
+  it('level teams who did not all play the Super Ball are tied: its list has been seen', () => {
+    const d = decided(['ASH', 'BEE', 'CAT']);
+    expect(runs(d)).toMatchObject({ ASH: 11, BEE: 11 });
+    // CAT, Timed out all night (−4 in the Powerplay), is brought to 15 − 4 by plain answers.
+    for (const [over, rank] of [[1, 5], [2, 4], [3, 1], [4, 1], [5, 1], [6, 1]] as const) expect(correct(d, over, 'CAT', rank).ok).toBe(true);
+    expect(runs(d).CAT).toBe(11);
+    expect(d.state.result).toEqual({ kind: 'tied' });
+  });
+});
