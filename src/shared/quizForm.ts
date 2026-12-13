@@ -418,7 +418,7 @@ export function missing(q: FormQuestion, spare = false): string[] {
 }
 
 /** QUI7's family and shape, worked out from the question; only admin shows them. */
-function kindOf(text: string): { family: Family; shape: string } {
+export function kindOf(text: string): { family: Family; shape: string } {
   if (/alphabet|\ba\s*(?:to|→|-)\s*z\b|\bz\s*(?:to|→|-)\s*a\b/i.test(text)) return { family: 'Alphabet', shape: 'L1' };
   if (/\b(earliest|latest|oldest|newest|first|most recent)\b/i.test(text)) return { family: 'Clock', shape: 'K1' };
   return { family: 'Measure', shape: 'M1' };
