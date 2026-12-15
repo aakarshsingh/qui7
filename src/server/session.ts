@@ -23,7 +23,7 @@ import { batchBusyMs, CARD_BUSY_MS, DRS_MOMENT_MS, FLIP_MS, LAMP_WARM_MS, superB
 import type { QuestionSet } from '../shared/schema';
 import type { SeriesRow } from '../shared/scoring';
 import type { Popup, StoreView } from '../shared/views';
-import { GUEST_NAME_MAX, NOTE_MAX, SERIES_NAME_MAX, VOLUME_DEFAULT, XI } from '../shared/vocab';
+import { GUEST_NAME_MAX, noteLine, SERIES_NAME_MAX, VOLUME_DEFAULT, XI } from '../shared/vocab';
 import type { PastDetail, PastTest } from '../shared/past';
 import { newAdminKey } from './access';
 import { Archive } from './archive';
@@ -706,7 +706,7 @@ function popupOf(raw: unknown): Popup | undefined {
   const { kind, text } = (raw ?? {}) as { kind?: unknown; text?: unknown };
   if (kind === 'letters' || kind === 'ladder' || kind === 'alphabet') return { kind };
   if (kind !== 'note' || typeof text !== 'string') return undefined;
-  const line = text.trim().replace(/\s+/g, ' ').slice(0, NOTE_MAX);
+  const line = noteLine(text);
   return line ? { kind, text: line } : undefined;
 }
 
