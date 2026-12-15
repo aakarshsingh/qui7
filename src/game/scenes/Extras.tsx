@@ -11,7 +11,7 @@ import type { CallView, Popup } from '../../shared/views';
 import { COMMON_LETTERS, POWERPLAY_FACTOR, RARE_LETTERS, RUNS_TAIL, RUNS_TOP, THALA_RANK, WIDE_RUNS } from '../../shared/vocab';
 import { JerseyIcon } from '../../ui/icons';
 import { Fit } from '../../ui/Scorecard';
-import { crowd } from '../sound';
+import { review } from '../sound';
 
 const ALPHABET = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 
@@ -24,7 +24,7 @@ export function useDrsMoment(calls: Record<string, CallView>, live: boolean): st
     known.current = new Set(Object.keys(calls));
     if (live && fresh) {
       setUnit(fresh);
-      crowd('gasp');
+      review();
     }
   }, [calls, live]);
   useEffect(() => {

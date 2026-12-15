@@ -558,6 +558,36 @@ test('a team that has used its DRS sees "DRS used" in words', async ({ page }) =
   await expect(entry.getByLabel('DRS')).toHaveCount(0);
 });
 
+test('the host\'s note: shown, replaced, and hidden even after the box is cleared', async ({ page, context }) => {
+  const { server } = await serve((send) => {
+    setUp(send, TWO);
+    send({ type: 'openOver' });
+  });
+  await openAdmin(page, server.url);
+  const game = await context.newPage();
+  await game.goto(`${server.url}/game/`);
+  const popups = page.getByRole('group', { name: 'Pop-ups' });
+  const box = popups.getByLabel('Your note');
+  const note = () => server.session.popupUp();
+
+  await box.fill('Acting  mayors count');
+  await popups.getByRole('button', { name: 'Show note' }).click();
+  await expect.poll(note).toEqual({ kind: 'note', text: 'Acting mayors count' });
+  await expect(game.locator('.popup-note')).toHaveText('Acting mayors count');
+  await expect(popups.getByRole('button', { name: 'Show note' }), 'the box holds the note up, double space and all').toHaveCount(0);
+
+  await box.fill('Spelling counts');
+  await popups.getByRole('button', { name: 'Show note' }).click();
+  await expect.poll(note).toEqual({ kind: 'note', text: 'Spelling counts' });
+
+  await box.fill('');
+  await expect(popups.getByRole('button', { name: 'Show note' })).toHaveCount(0);
+  await popups.getByRole('button', { name: 'Hide note' }).click();
+  await expect.poll(note).toBeNull();
+  await expect(game.locator('.popup')).toHaveCount(0);
+  await expect(popups.getByRole('button', { name: 'Show note' })).toBeVisible();
+});
+
 test('Tea: the leaders, the toss, the pick and the confirm; the Powerplay doubles its over', async ({ page }) => {
   const { server, state } = await serve((send, state) => {
     setUp(send, TWO);

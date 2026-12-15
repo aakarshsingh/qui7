@@ -16,7 +16,7 @@ import { SetLibrary } from '../../src/server/sets';
 import type { Command } from '../../src/shared/game/commands';
 import { currentOver, tallies, type GameState } from '../../src/shared/game/reducer';
 import { nextAction, RULE_SLIDES } from '../../src/shared/game/scenes';
-import { CLANK_S, FLIP_S, KNOCK_S, LOCK_S, TICK_S } from '../../src/game/sound';
+import { CLANK_S, DRS_S, FLIP_S, KNOCK_S, LOCK_S, TICK_S } from '../../src/game/sound';
 import { PP_HOLD_MS } from '../../src/game/scenes/Powerplay';
 import { SAMPLE_QUESTION } from '../../src/shared/sample';
 import { batchBusyMs, CARD_BEAT_MS, CARD_BUSY_MS, DRS_MOMENT_MS, FLAP_SETTLE_MS, FLIP_MS, MARK_PAUSE_MS, ROW_INTERVAL_MS, SCORE_MS, SCORE_PAUSE_MS, SORT_STEP_MS, superBallMs } from '../../src/shared/motion';
@@ -249,7 +249,7 @@ test('the reveal: the card lights up by itself, batches to each call, runs, the 
 });
 
 /** Each sound's burst, by which the stand-in tells them apart. */
-const LENGTHS = { clank: CLANK_S, knock: KNOCK_S, tap: LOCK_S, flip: FLIP_S, tick: TICK_S };
+const LENGTHS = { clank: CLANK_S, knock: KNOCK_S, tap: LOCK_S, flip: FLIP_S, tick: TICK_S, drs: DRS_S };
 
 /**
  * Stands in for the browser's audio: counts every sound by kind (16F1), and
@@ -1186,7 +1186,7 @@ test('who still has DRS is said at Tea and before over 7 (first-game feedback 6)
   await expect(page.locator('.last-drs')).toContainText('Last chance for DRS');
 });
 
-test('the crowd: a tap a lock, a gasp for DRS, a drum roll before a called row, then a roar, applause or a groan; oohs for the Wides; the murmur once, under it all (first-game feedback 2)', async ({ page }) => {
+test('the crowd: a tap a lock, a sting for DRS, a drum roll before a called row, then a roar, applause or a groan; oohs for the Wides; no murmur once the 77 is over (first-game feedback 2)', async ({ page }) => {
   test.setTimeout(120_000);
   const { server, send, state } = await serve((send) => {
     setUp(send);
@@ -1197,7 +1197,9 @@ test('the crowd: a tap a lock, a gasp for DRS, a drum roll before a called row, 
   await page.goto(`${server.url}/game/`);
   await expect(page.locator('[data-stage="answers"]')).toBeVisible();
   await wakeAudio(page);
-  await expect.poll(() => extras(page)).toEqual(['murmur']);
+  // The recordings load in a moment; the murmur stays silent once the 77 is over.
+  await page.waitForTimeout(1_000);
+  expect(await extras(page)).toEqual([]);
   const since = async (n: number) => (await extras(page)).slice(n);
 
   const [a, b, c, d] = currentOver(state())!.order as [string, string, string, string];
@@ -1208,17 +1210,17 @@ test('the crowd: a tap a lock, a gasp for DRS, a drum roll before a called row, 
   await page.waitForTimeout(300);
   await pressWhenStill(server, page, { type: 'lockAnswer', unit: d, text: 'Off it', rank: null, drs: false });
   await page.waitForTimeout(300);
-  expect(await since(1)).toEqual(['tap', 'gasp', 'tap', 'tap']);
+  expect(await since(0)).toEqual(['tap', 'drs', 'tap', 'tap']);
 
   await pressWhenStill(server, page, { type: 'revealBatch' }); // 1 to 2
   await pressWhenStill(server, page, { type: 'revealBatch' }); // 3 to 7
   await pressWhenStill(server, page, { type: 'revealBatch' }); // 8, saved by DRS
   while (server.session.busy()) await page.waitForTimeout(100);
-  expect(await since(5)).toEqual(['flip', 'drum', 'applause', 'flip', 'flip', 'flip', 'flip', 'drum', 'roar', 'drum', 'applause']);
+  expect(await since(4)).toEqual(['flip', 'drum', 'applause', 'flip', 'flip', 'flip', 'flip', 'drum', 'roar', 'drum', 'applause']);
   await pressWhenStill(server, page, { type: 'revealBatch' }); // 9 to 11
   await pressWhenStill(server, page, { type: 'showWides' });
   await page.waitForTimeout(300);
-  expect(await since(16)).toEqual(['flip', 'flip', 'flip', 'ooh']);
+  expect(await since(15)).toEqual(['flip', 'flip', 'flip', 'ooh']);
 });
 
 test('the sample over on the game: Next steps through the question, the 77, the answers, DRS, the reveal and the runs; a Next mid-reveal draws the rest (first-game feedback 7)', async ({ page }) => {

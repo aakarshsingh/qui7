@@ -85,6 +85,8 @@ export const GUEST_NAME_MAX = 30;
 
 /** The host's own note on the game: a line or two. */
 export const NOTE_MAX = 100;
+/** A note as the game shows it: one space between words, cut to NOTE_MAX. Admin compares its box with this too. */
+export const noteLine = (text: string): string => text.trim().replace(/\s+/g, ' ').slice(0, NOTE_MAX);
 
 /**
  * The Scrabble letters admin can put up (first-game feedback 4): rare ones

@@ -316,7 +316,7 @@ export function Over({ view, live, review = false, beatMs }: { view: GameView; l
   useEffect(() => {
     if (widesLive) crowd('ooh');
   }, [widesLive]);
-  // A tap for each answer locked in view; a DRS call has its gasp instead.
+  // A tap for each answer locked in view; a DRS call has its sting instead.
   const locked = useRef(Object.keys(over.calls).length);
   useEffect(() => {
     const calls = Object.values(over.calls);

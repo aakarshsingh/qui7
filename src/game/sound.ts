@@ -3,9 +3,10 @@
  * thin metal tin landing on its peg when totals change; the dry clatter of
  * flaps while a split-flap board settles; one soft wooden knock on each scene
  * change the room sees (16F1, T1); a tap for a lock, a flip for a row nobody
- * called, and the 77's last ticks. The crowd is seven CC0 recordings the host
- * picked by ear (src/public/sounds/CREDITS.md), served by this server: the
- * murmur under everything (`bed`), and one for each moment (`crowd`). A
+ * called, the 77's last ticks, and a sting for a DRS call (`review`). The crowd
+ * is six CC0 recordings the host picked by ear (src/public/sounds/CREDITS.md),
+ * served by this server: the murmur while the 77 runs (`bed`, src/game/soundscape.ts),
+ * and one for each moment (`crowd`). A
  * recording not loaded yet, or not at all, is simply silent. Admin switches them: the page
  * follows the game view's `sound`, after a reload too (T23, T24). Chrome lets
  * no audio out until a click or key in this window, so `wakeSound` runs on
@@ -112,7 +113,7 @@ export const FLIP_S = 0.02;
 export const TICK_S = 0.015;
 
 /** The crowd's recordings, and how loud each plays. */
-const CROWD = { murmur: 1, applause: 0.9, roar: 1.2, groan: 1, ooh: 1, gasp: 1.1, drum: 0.65 } as const;
+const CROWD = { murmur: 1, applause: 0.9, roar: 1.2, groan: 1, ooh: 1, drum: 0.65 } as const;
 export type Crowd = Exclude<keyof typeof CROWD, 'murmur'>;
 const recordings: Partial<Record<keyof typeof CROWD, AudioBuffer>> = {};
 
@@ -374,6 +375,61 @@ export const tap = (): void => play((ac) => short(ac, LOCK_S, 0.22, 300, 0.07, '
 export const flip = (): void => play((ac) => short(ac, FLIP_S, 0.14, 1_900, 0.03));
 /** One of the 77's last seconds; the very last is higher. */
 export const tick = (last: boolean): void => play((ac) => short(ac, TICK_S, 0.42, last ? 2_300 : 1_700, 0.06));
+
+/** The DRS sting's whoosh, in seconds; the tests know it by this. */
+export const DRS_S = 0.35;
+/** The chime's two notes, a fifth apart, rising: pitch (Hz) and when it sounds after the whoosh starts (s). */
+const CHIME = [
+  [880, 0.3],
+  [1_318.5, 0.45],
+] as const;
+
+/**
+ * A DRS call: the review going up to the third umpire. Air rising through a
+ * filter, then a soft two-note chime as the DRS screen lands. Our own sound,
+ * not any broadcaster's; it replaces the crowd's gasp, which read as a moan.
+ */
+export const review = (): void => play(sting);
+
+function sting(ac: AudioContext): void {
+  const t = ac.currentTime;
+  const out = output(ac, 0.35);
+  // The whoosh: noise that swells late and drops away, its band sweeping up.
+  const buffer = ac.createBuffer(1, Math.ceil(ac.sampleRate * DRS_S), ac.sampleRate);
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i += 1) {
+    const x = i / samples.length;
+    samples[i] = (Math.random() * 2 - 1) * 3.5 * x ** 1.5 * (1 - x) ** 0.6;
+  }
+  const air = ac.createBufferSource();
+  const band = ac.createBiquadFilter();
+  air.buffer = buffer;
+  band.type = 'bandpass';
+  band.Q.value = 1.4;
+  band.frequency.setValueAtTime(400, t);
+  band.frequency.exponentialRampToValueAtTime(2_600, t + DRS_S);
+  air.connect(band).connect(out);
+  air.start(t);
+  // The chime: each note with a soft octave above it, ringing out.
+  for (const [pitch, at] of CHIME) {
+    for (const [mult, loud] of [
+      [1, 0.5],
+      [2, 0.12],
+    ] as const) {
+      const tone = ac.createOscillator();
+      const fade = ac.createGain();
+      tone.type = 'sine';
+      tone.frequency.value = pitch * mult;
+      fade.gain.setValueAtTime(0, t);
+      fade.gain.setValueAtTime(0, t + at);
+      fade.gain.linearRampToValueAtTime(loud, t + at + 0.012);
+      fade.gain.exponentialRampToValueAtTime(0.0005, t + at + 0.6);
+      tone.connect(fade).connect(out);
+      tone.start(t + at);
+      tone.stop(t + at + 0.62);
+    }
+  }
+}
 
 /** Admin's Test sound: a knock, then two clanks, so it can't be taken for the show. */
 export function testSound(): void {
