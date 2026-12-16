@@ -123,6 +123,34 @@ async function announce(s: RunningServer, config: Config, dev: boolean): Promise
   return lines;
 }
 
+/** Longest wait for the session and store to close before exiting anyway. */
+export const STOP_GRACE_MS = 3_000;
+
+/**
+ * Railway stops the old deployment with SIGTERM whenever a new one goes live.
+ * Left to the default, the process dies by the signal (exit 143) and Railway
+ * reports the old deployment as crashed. Close the session and store instead,
+ * so the event log is flushed, and exit 0. Ctrl+C (SIGINT) does the same.
+ */
+function closeOnStop(s: RunningServer): void {
+  let stopping = false;
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+    process.on(signal, () => {
+      if (stopping) return;
+      stopping = true;
+      console.log(`Stopping (${signal}).`);
+      setTimeout(() => process.exit(0), STOP_GRACE_MS).unref();
+      s.close().then(
+        () => process.exit(0),
+        (err: unknown) => {
+          console.error(`Could not close cleanly: ${err instanceof Error ? err.message : String(err)}`);
+          process.exit(1);
+        },
+      );
+    });
+  }
+}
+
 // Run directly: start in the mode the command line and environment ask for.
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const dev = process.argv.includes('--dev');
@@ -137,6 +165,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
         extraOrigins: dev ? DEV_ORIGINS : [],
       });
       for (const line of await announce(s, config, dev)) console.log(line);
+      closeOnStop(s);
     })
     .catch((err: unknown) => {
       console.error(`Could not start: ${err instanceof Error ? err.message : String(err)}`);
