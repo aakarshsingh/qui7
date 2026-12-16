@@ -17,7 +17,7 @@
     "serve": "tsx src/server/index.ts",
     "serve:dev": "tsx src/server/index.ts --dev",
     "serve:lan": "tsx src/server/index.ts --lan",
-    "start": "tsx src/server/index.ts",
+    "start": "node --import tsx src/server/index.ts",
     "dev": "vite",
     "build": "vite build",
     "show": "npm run build && tsx scripts/run.ts",

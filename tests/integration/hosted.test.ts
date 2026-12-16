@@ -31,7 +31,7 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-/** Starts the server as `npm start` does on Railway: everything from the environment. */
+/** Starts the server as Railway does: everything from the environment. */
 async function startHosted(): Promise<RunningServer> {
   const config = loadConfig([], { QUI7_MODE: 'hosted', PORT: '0', QUI7_DATA_DIR: dir, QUI7_ADMIN_KEY: KEY });
   const server = await startServer({

@@ -164,8 +164,10 @@
   through `saveSet` to the data folder's `tests/`. A page opened as a file
   (origin `null`, the corpus picker) may upload only to a keyed server, with the
   key; it gets CORS headers, nothing else does. `tsx` is a runtime
-  dependency (`npm start`). Edit TypeScript with backslashes (regex, `\n`)
-  through the Edit tool, not Python heredocs, which mangle the escapes.
+  dependency (Railway starts `node --import tsx src/server/index.ts`, not npm,
+  so a redeploy's SIGTERM exits 0 and is not reported as a crash). Edit
+  TypeScript with backslashes (regex, `\n`) through the Edit tool, not Python
+  heredocs, which mangle the escapes.
 - Phase 12B: Railway is code in `.railway/railway.ts` (`railway/iac`; `railway.json` is
   not read): volume `qui7-volume` (5000 MB) at `/data`, key `preserve()`d, `checkSuites: true`
   so Railway waits for CI (`npm ci` + `npm run check`). The agent never runs `railway config
