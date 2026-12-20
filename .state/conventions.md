@@ -137,7 +137,7 @@
   again (one command per double click); Enter presses Next unless typing.
 - Phase 9 (13F): admin presses through `press`; buttons whose command isn't in
   `view.allowed` are disabled. The entry locks the pick's spelling (typed words for
-  a Wide); a pick folds the list, one letter picks nothing; a key row drags as
+  a Wide); a pick folds the list, one letter picks nothing, and words that start no answer stay as said, a Wide (`completes` in `match.ts`; Test 4: Bat was taken for Cat); a key row drags as
   `application/x-qui7-rank`. Turn times live only in the log: `Session.turnSince()`.
 - Phase 10: the server has three modes from `src/server/config.ts`: `local`
   (default, 127.0.0.1, no key), `lan` (`npm run serve:lan`, 0.0.0.0, a new key
@@ -229,6 +229,8 @@
 - Deleting a set (fast path, 2026-12-12): admin's `removeSet` socket message, setup only, never the
   loaded set; `SetLibrary` deletes only from its `uploadDir` (sets listed `removable`) and moves the
   file to `data/backups/sets/`. Delete, then Confirm delete, on a `.set` row (not `.team`: tests count those).
+- Theme names are free text, the keys of a set's `questions` (freeform quizzes, 2026-12-20). `THEME_FITS` (20) is what stands at full size; admin and /write
+  stop there, and the boards set an older file's longer name smaller. Never assume the host's seven: they are suggestions only.
 - Repeated families (2026-12-12): one family per Test stays the rule; `allowRepeats: true` in the set file is the
   host's override, and it lives there because a set is checked again whenever it is read, edited or loaded.
   `POST /api/sets` answers 409 `{ ok: false, repeat: true, problems }` when `onlyRepeats` holds; admin asks, then
@@ -236,7 +238,7 @@
 - Reveal (first-game feedback, 2026-12-12): rows turn `ROW_INTERVAL_MS` apart and a called one waits `MARK_PAUSE_MS`
   more; the Super Ball turns row by row (`superBallMs`). A DRS lock holds presses for `DRS_MOMENT_MS`, so a test that
   locks straight after one is refused as `held`: wait it out. `cardBeatMs` moves the card and its knock together.
-  `.drs-hand` is DRS in hand, `.drs` the call. The pop-ups (`setPopup`, one at a time) live in memory, outside the log.
+  `.drs-hand` is DRS in hand, `.drs` the call. In hand is green (`--g-ready`, used for nothing else): in white the room took it for a call (Test 4). The pop-ups (`setPopup`, one at a time) live in memory, outside the log.
 - Colour meanings (Release 6, 2026-12-12): a white tin is only ever a total, a filled yellow only runs won, filled white only live
   now. Pop-up tiles are claret (`styles/marks.css`); exceptions the architect approved: the stripe on the result card, and the score
   tins in Past Tests. Nothing on the game is seen under 15px, the scaled sample over included. A solo player "wins", a team
@@ -259,7 +261,7 @@
 - Preview (fast path, 2026-12-12): every valid set row has Preview, which opens
   `screens/Preview` without loading the set: the seven overs and the Super Ball in the
   game's words, with the XI. Admin socket messages `previewSet` and `editSet` (setup only)
-  are answered with `setPreview` to that socket alone. `editSet` changes only `text` and
-  `smallPrint` of an uploaded set's file (`SetLibrary.edit`; samples are read-only), copies
+  are answered with `setPreview` to that socket alone. `editSet` changes only `text`, `smallPrint`
+  and the theme's name (`theme`, optional) of an uploaded set's file (`SetLibrary.edit`; samples are read-only), copies
   the old file to `data/backups/sets/` first, and loads the set again if it is loaded.
   Outside the log: Undo never reverts an edit. Enter never presses Next while the preview is open.

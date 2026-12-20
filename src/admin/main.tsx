@@ -268,9 +268,9 @@ function setTestSeries(id: string, name: string | null) {
   if (!link?.send({ type: 'setTestSeries', id, name })) say('Not connected to the server.');
 }
 
-/** New words for one over (or the Super Ball) of an uploaded set; the server writes the file and answers with the set. */
-function saveWords(setId: string, part: string, text: string, smallPrint: string) {
-  if (!link?.send({ type: 'editSet', setId, part, text, smallPrint })) say('Not connected to the server.');
+/** New words, and a theme's name, for one over (or the Super Ball) of an uploaded set; the server writes the file and answers with the set. */
+function saveWords(setId: string, part: string, words: { theme: string; text: string; smallPrint: string }) {
+  if (!link?.send({ type: 'editSet', setId, part, ...words })) say('Not connected to the server.');
 }
 
 /** The next Test, or this one discarded (T25): outside the log, but answered like a press, at this seq. */

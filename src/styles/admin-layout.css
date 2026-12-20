@@ -194,8 +194,8 @@ button, .control-bar, .strip, .steps, .batting, .key-list, .key-wides, .suggesti
 .sp-edit label { display: flex; flex-direction: column; gap: 4px; }
 .sp-edit .k { font: 400 13px var(--board-font); letter-spacing: .03em; text-transform: uppercase; color: var(--g-yellow); }
 .sp-edit .long { color: var(--g-minus); }
-.admin .sp-edit textarea { font: 17px/1.35 var(--text-font); color: var(--cream); background: var(--plate); border: 1px solid var(--edge); padding: 8px 10px; resize: vertical; }
-.admin .sp-edit textarea:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.admin .sp-edit :is(textarea, input) { font: 17px/1.35 var(--text-font); color: var(--cream); background: var(--plate); border: 1px solid var(--edge); padding: 8px 10px; resize: vertical; }
+.admin .sp-edit :is(textarea, input):focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .sp-xi-list { border-collapse: collapse; font-size: 15px; }
 .sp-xi-list th { text-align: left; font: 400 13px var(--board-font); letter-spacing: .03em; text-transform: uppercase; color: var(--gold); padding: 4px 8px; border-bottom: 2px solid var(--line); }
 .sp-xi-list td { padding: 5px 8px; border-top: 1px solid var(--line); }

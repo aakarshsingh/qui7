@@ -404,18 +404,18 @@ export class Session {
   }
 
   /**
-   * An edit from admin's preview: one over's (or the Super Ball's) question text
-   * and small print, written to the uploaded set's file, while setting up. The
+   * An edit from admin's preview: one over's (or the Super Ball's) question text,
+   * small print and theme name, written to the uploaded set's file, while setting up. The
    * old file is copied into `data/backups/sets/`. Outside the event log, so Undo
    * never reaches it; when the set is the one loaded, it is loaded again so
    * this Test plays the new words. Answers with the set as it now stands.
    */
-  editSet(message: { setId?: unknown; part?: unknown; text?: unknown; smallPrint?: unknown }, role: Role): PreviewOutcome {
+  editSet(message: { setId?: unknown; part?: unknown; text?: unknown; smallPrint?: unknown; theme?: unknown }, role: Role): PreviewOutcome {
     if (role !== 'admin') return { ok: false, reason: 'only admin edits question sets' };
-    const { setId, part, text, smallPrint } = message;
+    const { setId, part, text, smallPrint, theme } = message;
     if (typeof setId !== 'string' || typeof part !== 'string') return { ok: false, reason: 'bad message' };
     if (this.state.scene !== 'setup') return { ok: false, reason: 'question sets are edited only while setting up' };
-    const outcome = this.options.sets.edit(setId, part, text, smallPrint, this.setBackups(), localStamp(this.now()));
+    const outcome = this.options.sets.edit(setId, part, { text, smallPrint, theme }, this.setBackups(), localStamp(this.now()));
     if (!outcome.ok) return outcome;
     if (setId === this.state.setId) {
       const reloaded = this.command({ type: 'loadSet', setId, seq: this.state.seq }, 'admin');

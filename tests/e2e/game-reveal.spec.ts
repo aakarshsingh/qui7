@@ -1328,6 +1328,14 @@ test('who is in: the batting order and DRS stand over the question, In now and N
   await expect(page.locator('.bat-strip .first')).toContainText('First in');
   await expect(page.locator('.bat-tag')).toHaveCount(1);
   await expect(page.locator('.bat-strip .drs-hand')).toHaveCount(order.length);
+  // In hand is green, and reads on the claret; nobody has called it yet (Test 4).
+  const ink = await page.locator('.bat-strip .drs-hand').first().evaluate((el) => {
+    const light = (rgb: string) => rgb.match(/[\d.]+/g)!.slice(0, 3).map((v) => Number(v) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+    const own = getComputedStyle(el);
+    return { color: own.color, edge: own.borderTopColor, ratio: (light(own.color) + 0.05) / (light(getComputedStyle(el.closest('.bat-slot')!).backgroundColor) + 0.05) };
+  });
+  expect(ink).toMatchObject({ color: 'rgb(143, 227, 165)', edge: 'rgb(143, 227, 165)' });
+  expect(ink.ratio).toBeGreaterThan(4.5);
   // A pop-up takes its place, and gives it back.
   server.session.setPopup({ kind: 'alphabet' }, 'admin');
   await expect(page.locator('.bat-strip')).toHaveCount(0);

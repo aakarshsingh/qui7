@@ -45,7 +45,7 @@ const paste = (page: Page, text: string) =>
 
 /** Fills the question that is open, with the least it needs. */
 async function write(page: Page, n: number, category = 'Sports') {
-  await page.getByRole('combobox', { name: 'Category' }).selectOption(category);
+  await page.getByRole('combobox', { name: 'Category' }).fill(category);
   await page.getByRole('textbox', { name: 'Question' }).fill(`SAMPLE things ${n}, ranked by size (most → least)`);
   await page.getByRole('textbox', { name: 'Subtitle' }).fill('Made up for a test.');
   await paste(page, LIST);
@@ -64,7 +64,7 @@ test('the quiz page: a question at a time, as the room will see it, on a laptop 
   const save = page.getByRole('button', { name: 'Download the quiz' });
   // One empty question to begin with; the others come as they are written.
   await expect(questions(page)).toHaveText(['Question 1']);
-  await expect(page.getByRole('combobox', { name: 'Category' }).locator('optgroup'), 'nothing is used yet').toHaveCount(0);
+  await expect(page.locator('.pick option'), 'the seven, as suggestions only').toHaveCount(7);
   await expect(page.getByText('Still needs a category, the question, a subtitle, its 11 answers.')).toBeVisible();
   await expect(save).toBeDisabled();
   await shot(page, 'form-empty');
@@ -99,14 +99,17 @@ test('the quiz page: a question at a time, as the room will see it, on a laptop 
   await answer(2).fill('SAMPLE B');
   await page.getByRole('button', { name: 'Lock it in' }).click();
   await expect(questions(page)).toHaveText([/Sports\s*Locked/, 'Question 2']);
-  await expect(page.getByRole('combobox', { name: 'Category' }).locator('optgroup option')).toHaveText(['Sports']);
-  await page.getByRole('combobox', { name: 'Category' }).selectOption('Sports');
+  const category = page.getByRole('combobox', { name: 'Category' });
+  await category.fill('Sports');
   await expect(questions(page).nth(1)).toHaveText('Sports 2');
-  await page.getByRole('combobox', { name: 'Category' }).selectOption('Something else…');
-  await page.getByRole('textbox', { name: 'Your own category' }).fill('Cats');
+  await expect(page.getByText('the game will call this one “Sports 2”')).toBeVisible();
+  await category.fill('Cats');
+  await expect(page.getByText('the game will call this one')).toHaveCount(0);
   await page.getByRole('textbox', { name: 'Question' }).fill('SAMPLE');
   await questions(page).first().click();
   await expect(questions(page).nth(1)).toHaveText(/Cats\s*Started/);
+  // A name of their own is offered for the next ones, after the host's.
+  expect(await page.locator('.pick option').evaluateAll((all) => all.map((o) => (o as HTMLOptionElement).value)).then((all) => all.at(-1))).toBe('Cats');
   await shot(page, 'form-two');
 
   await page.reload();
@@ -141,7 +144,7 @@ test('the quiz page: a question at a time, as the room will see it, on a laptop 
   await page.getByRole('button', { name: 'Ask an AI' }).click();
   await expect(page.getByRole('heading', { name: 'Question 2 of 7' }), 'the one already written is left alone').toBeVisible();
   await expect(page.getByText('Then we go again.')).toBeVisible();
-  await page.getByRole('combobox', { name: 'Category' }).selectOption('Pop Culture');
+  await page.getByRole('combobox', { name: 'Category' }).fill('Pop Culture');
   await page.getByRole('textbox', { name: 'Topic' }).fill('Cats in films');
   const [brief] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download it' }).click()]);
   await brief.saveAs(join(data, 'brief.txt'));
@@ -159,7 +162,7 @@ test('the quiz page: a question at a time, as the room will see it, on a laptop 
   await page.getByRole('button', { name: 'Lock it in' }).click();
   await expect(page.getByRole('heading', { name: 'Question 3 of 7' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Topic' })).toHaveValue('');
-  await expect(page.getByRole('combobox', { name: 'Category' }).locator('optgroup option')).toHaveText(['Sports', 'Pop Culture']);
+  expect(await page.locator('.pick option').evaluateAll((all) => all.map((o) => (o as HTMLOptionElement).value)).then((all) => all.slice(-2)), 'used ones last').toEqual(['Sports', 'Pop Culture']);
   await page.getByRole('button', { name: 'Write it myself' }).click();
   await questions(page).first().click();
 
@@ -231,7 +234,7 @@ test('the host hands over; the guest writes, uploads and sets up a quiz of their
 
   const guest = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true })).newPage();
   await guest.goto(`${server.url}/write/`);
-  // Seven on one theme, with the least each needs; and a name of their own for the file.
+  // Seven on one theme, as a Christmas quiz is, with the least each needs; and a name of their own for the file.
   for (let n = 1; n <= 7; n += 1) {
     await write(guest, n);
     await guest.getByRole('button', { name: 'Lock it in' }).click();

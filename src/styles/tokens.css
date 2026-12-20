@@ -47,6 +47,7 @@
   --g-tail-ink: #1a0605; /* on a tail hit */
   --g-minus: #ffb3a1; /* a minus, the tail's numbers */
   --g-lamp: #ffffff;
+  --g-ready: #8fe3a5; /* a DRS still in hand, and nothing else */
   --g-steel: #b9b1aa; /* rails and pegs */
   --g-slat: #6b6564;
   --g-slat2: #474241;

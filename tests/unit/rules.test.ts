@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { battingOrder, tossOrder } from '../../src/shared/game/batting';
 import { isLocked, setOrderOfPlay, stillToPlay } from '../../src/shared/game/order';
-import { fold, suggest } from '../../src/shared/match';
+import { completes, fold, suggest } from '../../src/shared/match';
 import { QuestionSetSchema } from '../../src/shared/schema';
 
 const set = QuestionSetSchema.parse(JSON.parse(readFileSync('data/sample/test-sample.json', 'utf8')));
@@ -37,6 +37,16 @@ describe('answer matching', () => {
 
   it('matches a later word of the answer', () => {
     expect(top('placeholder', sports)).toMatchObject({ kind: 'rank', rank: 3 });
+  });
+
+  it('tells an answer begun from one that is only close (Test 4: "Bat" was taken for Cat)', () => {
+    const is = (answer: string, ...aliases: string[]) => ({ answer, aliases });
+    for (const [said, entry] of [['Manmohan', is('Manmohan Singh')], ['singh', is('Manmohan Singh')], ['Cat', is('Cat')], ['MSD', is('Dhoni', 'MSD')]] as const) {
+      expect(completes(said, entry), said).toBe(true);
+    }
+    for (const [said, entry] of [['Bat', is('Cat')], ['Ant', is('Elephant')], ['Therasa May', is('Theresa May')], ['', is('Cat')]] as const) {
+      expect(completes(said, entry), said).toBe(false);
+    }
   });
 
   it('flags a near miss as a Wide', () => {

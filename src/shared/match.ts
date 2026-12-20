@@ -71,6 +71,17 @@ function closeness(query: string, name: string): number | undefined {
 }
 
 /**
+ * Whether the words typed are this answer as far as they go: all of it, its
+ * start, or the start of a word in it, by answer or alias. A name that is only
+ * close ("Bat" to Cat) or has the letters inside a word ("Ant" in Elephant) is
+ * worth offering, but it isn't what was said, so it is never picked by itself.
+ */
+export function completes(query: string, entry: Pick<ListEntry, 'answer' | 'aliases'>): boolean {
+  const q = fold(query);
+  return q !== '' && [entry.answer, ...entry.aliases].some((name) => (closeness(q, fold(name)) ?? Infinity) <= 2);
+}
+
+/**
  * Up to `limit` suggestions, best first (ties in rank order), always
  * followed by the "Not on the list (Wide)" option. An exact match leads;
  * after it, ranks 1–11 come before near misses, so a near miss never sits

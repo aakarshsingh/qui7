@@ -61,8 +61,8 @@ export type ClientMessage =
   | { type: 'pastTest'; id: string }
   /** Counts a played Test towards a series, or with null takes it out (admin). */
   | { type: 'setTestSeries'; id: string; name: string | null }
-  /** New question text and small print for one over, by theme, or `superBall` (admin, setup only; uploaded sets). */
-  | { type: 'editSet'; setId: string; part: string; text: string; smallPrint: string }
+  /** New question text and small print for one over, by theme, or `superBall`, and a new name for its theme (admin, setup only; uploaded sets). */
+  | { type: 'editSet'; setId: string; part: string; text: string; smallPrint: string; theme?: string }
   /** Any page may ping; the server answers `pong` at once. */
   | { type: 'ping' }
   /** The game window's sound, for admin to show (T13); never in the event log. */

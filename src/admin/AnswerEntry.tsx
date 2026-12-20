@@ -4,7 +4,9 @@
  * or alias), or click, tap or drag a row from the key. Once picked, the
  * suggestions fold away (the note says the rank and runs); typing opens them
  * again. Nothing is chosen from fewer than two letters unless it matches
- * exactly. DRS is ticked in the same entry, or "DRS used" says it's spent, and
+ * exactly. Words that start no answer stay as they were said: the Wide leads
+ * and is picked, and the note asks after the closest answer (Test 4: "Bat"
+ * was taken for Cat). DRS is ticked in the same entry, or "DRS used" says it's spent, and
  * a private note says what the call will score. Enter (the phone keyboard's
  * Go) locks it; nothing reaches the game before then. Timed out (−2) needs a
  * second press, so it can't be hit by accident. Beside the unit in, admin's
@@ -20,7 +22,7 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { serverNow } from '../client/socket';
 import { rowOf, type CommandType } from '../shared/game/commands';
 import { resultOf } from '../shared/game/reducer';
-import { fold, suggest, WIDE_OPTION, type Suggestion } from '../shared/match';
+import { completes, fold, suggest, WIDE_OPTION, type Suggestion } from '../shared/match';
 import { runsFor } from '../shared/scoring';
 import { THALA_RANK, TOP_ORDER, XI } from '../shared/vocab';
 import { RANK_TYPE, signed, TOUCH, type KeyList } from './AnswerKey';
@@ -141,14 +143,20 @@ export function AnswerEntry({ unit, units, list, powerplay, drsAllowed, press, f
   }, [armed]);
 
   const q = fold(text);
-  const options = chosen ? [] : suggest(text, list).filter((s) => s.kind === 'wide' || !held?.has(s.rank));
+  const found = chosen ? [] : suggest(text, list).filter((s) => s.kind === 'wide' || !held?.has(s.rank));
+  // The answer these words begin, if any; one that is only close is offered, never picked for the host.
+  const begun = found.findIndex((s) => s.kind !== 'wide' && [...list.ranks, ...list.nearMisses].some((e) => e.rank === s.rank && completes(text, e)));
+  const asSaid = q.length >= PICK_FROM && begun < 0;
+  const options = asSaid && !chosen ? [WIDE_OPTION, ...found.filter((s) => s.kind !== 'wide')] : found;
   // Typed in full, another team's answer: refused, with nothing picked in its place (T22).
   const row = chosen ? null : rowOf({ text, rank: null }, list);
   const holder = row === null ? undefined : held?.get(row);
   const exact = [...list.ranks, ...list.nearMisses].some((e) => [e.answer, ...e.aliases].some((name) => fold(name) === q));
   // Nothing is chosen by itself from an empty box or one letter, unless it matches exactly.
-  const at = highlight ?? (q.length >= PICK_FROM || (q !== '' && exact) ? 0 : null);
+  const at = highlight ?? (q.length >= PICK_FROM || (q !== '' && exact) ? Math.max(0, begun) : null);
   const selected = chosen ?? (at === null || holder ? null : options[Math.min(at, options.length - 1)]!);
+  /** Left as said, with an answer close by: the note asks, in case it was only misspelt. */
+  const close = asSaid && highlight === null && !holder ? options[1] : undefined;
   const command: CommandType = fix?.closed ? 'correctCall' : fix ? 'fixLock' : 'lockAnswer';
   const canLock = selected !== null && text.trim() !== '' && allowed.includes(command);
   const out = signed(runsFor({ result: { kind: 'timedOut' }, drs: false }, { powerplay }));
@@ -281,6 +289,7 @@ export function AnswerEntry({ unit, units, list, powerplay, drsAllowed, press, f
         ) : null}
         <span class="will-score" title="Only you see this">
           {holder ? `${holder} ${verb('have', holder, units)} that answer` : text.trim() && selected ? worth(selected, drsAllowed === true && drs, powerplay) : ''}
+          {close && close.kind !== 'wide' ? <span class="ws-where"> · or did they mean {close.answer}?</span> : null}
         </span>
       </div>
       <div class="entry-actions">

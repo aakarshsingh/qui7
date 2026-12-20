@@ -13,7 +13,7 @@
  */
 import '../styles/tokens.css';
 import { render } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { saveFile } from '../client/saveFile';
 import { addReply, blankQuiz, briefFor, CATEGORIES, draftFile, EXAMPLE, fileNameOf, fillFrom, LIMITS, missing, moveAnswer, readDraft, readLine, questionOf, readReply, SUPER_BALL, themesOf, toSet, turnOver, untouched, worthALook, type FormQuestion } from '../shared/quizForm';
 import { runsText } from '../shared/runs';
@@ -24,7 +24,6 @@ import { Preview } from './Preview';
 const DRAFT = 'qui7-quiz';
 /** An armed Start again stands down after this long, as admin's Discard Test does. */
 const ARM_MS = 4_000;
-const OTHER = 'other';
 const RUNS = [...RUNS_TOP, ...RUNS_TAIL];
 
 const kept = (): FormQuestion[] => {
@@ -113,7 +112,7 @@ function Bring({ label, button = 'Fill in the quiz', example, take }: { label: s
 }
 
 /** Asking an AI for one question: its category and topic, the brief to copy, and the box for the reply. */
-function AskAi({ q, used, spare, name, set, take }: { q: FormQuestion; used: readonly string[]; spare: boolean; name: string; set: (q: FormQuestion) => void; take: (text: string) => boolean }) {
+function AskAi({ q, used, shown, spare, name, set, take }: { q: FormQuestion; used: readonly string[]; shown: string; spare: boolean; name: string; set: (q: FormQuestion) => void; take: (text: string) => boolean }) {
   const [topic, setTopic] = useState('');
   const [said, setSaid] = useState('');
   const brief = briefFor(topic, q.category);
@@ -123,7 +122,7 @@ function AskAi({ q, used, spare, name, set, take }: { q: FormQuestion; used: rea
       <ol class="steps">
         <li>
           <div class="two">
-            <CategoryPick q={q} spare={spare} used={used} set={set} />
+            <CategoryPick q={q} spare={spare} used={used} shown={shown} set={set} />
             <label>
               Topic
               <input type="text" maxLength={200} placeholder="Highest rated TV shows" value={topic} onInput={(e) => setTopic(e.currentTarget.value)} />
@@ -192,53 +191,47 @@ function Lines({ rows, set }: { rows: FormQuestion['near']; set: (rows: FormQues
   );
 }
 
-/** A question's category: the host's seven to choose from, those used already last, or one of their own. */
-function CategoryPick({ q, spare, used, set }: { q: FormQuestion; spare: boolean; used: readonly string[]; set: (q: FormQuestion) => void }) {
-  const [own, setOwn] = useState(q.category !== '' && !(CATEGORIES as readonly string[]).includes(q.category));
+/**
+ * A question's category: whatever they type. The host's seven and any names used already in this quiz are
+ * only suggestions. `shown` is what the game will call it: a name used again is numbered, and the page says so.
+ */
+function CategoryPick({ q, spare, used, shown, set }: { q: FormQuestion; spare: boolean; used: readonly string[]; shown: string; set: (q: FormQuestion) => void }) {
+  const names = useId();
+  const name = q.category.trim();
   return (
     <div class="pick">
       <label>
         Category
-        <select
-          value={own ? OTHER : q.category}
-          onChange={(e) => {
-            const v = e.currentTarget.value;
-            setOwn(v === OTHER);
-            set({ ...q, category: v === OTHER ? '' : v });
-          }}
-        >
-          <option value="">{spare ? 'Any' : 'Choose one'}</option>
-          {CATEGORIES.filter((c) => !used.includes(c)).map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-          <option value={OTHER}>Something else…</option>
-          {used.length ? (
-            <optgroup label="Used already">
-              {CATEGORIES.filter((c) => used.includes(c)).map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </optgroup>
-          ) : null}
-        </select>
+        <input
+          type="text"
+          list={names}
+          maxLength={LIMITS.category}
+          placeholder={spare ? 'Any, or leave it out' : 'Anything: Sports, Christmas films…'}
+          value={q.category}
+          onInput={(e) => set({ ...q, category: e.currentTarget.value })}
+        />
       </label>
-      {own ? (
-        <input type="text" aria-label="Your own category" placeholder="Your own category" maxLength={LIMITS.category} value={q.category} onInput={(e) => set({ ...q, category: e.currentTarget.value })} />
+      <datalist id={names}>
+        {[...new Set([...CATEGORIES.filter((c) => !used.includes(c)), ...used.map((c) => c.trim()).filter(Boolean)])].map((c) => (
+          <option key={c} value={c} />
+        ))}
+      </datalist>
+      {!spare && name && shown !== name ? (
+        <p class="dim">
+          Used already, so the game will call this one “{shown}”. A name of its own tells the room more.
+        </p>
       ) : null}
     </div>
   );
 }
 
 /** One question's boxes. */
-function Form({ q, spare, used, set, replace }: { q: FormQuestion; spare: boolean; /** Categories other questions have: still there to pick, but last. */ used: readonly string[]; set: (q: FormQuestion) => void; replace: (q: FormQuestion) => void }) {
+function Form({ q, spare, used, shown, set, replace }: { q: FormQuestion; spare: boolean; /** Categories other questions have: still there to pick, but last. */ used: readonly string[]; /** What the game will call it. */ shown: string; set: (q: FormQuestion) => void; replace: (q: FormQuestion) => void }) {
   const list = useRef<HTMLOListElement>(null);
   const answer = (i: number, part: 'answer' | 'figure', value: string) => set({ ...q, answers: q.answers.map((a, n) => (n === i ? { ...a, [part]: value } : a)) });
   return (
     <div class="form">
-      <CategoryPick q={q} spare={spare} used={used} set={set} />
+      <CategoryPick q={q} spare={spare} used={used} shown={shown} set={set} />
       <label>
         Question
         <small>Pick something your friends can mostly name, with 7 clearly ahead of 8.</small>
@@ -437,7 +430,7 @@ function WritePage() {
       <main>
         <div class="lead">
           <h1>Write a quiz</h1>
-          <p>Seven questions, 11 ranked answers each. The trick is the line under 7: that answer pays most, and the next one costs.</p>
+          <p>Seven questions on anything you like, 11 ranked answers each. The trick is the line under 7: that answer pays most, and the next one costs.</p>
           <div class="draft" role="group" aria-label="Your draft">
             <span>{!stored ? 'This browser keeps no drafts: save a copy before you leave.' : quiz.every(untouched) ? 'Your draft saves in this browser as you type.' : 'Draft saved in this browser.'}</span>
             <button type="button" class="link" disabled={quiz.every(untouched)} onClick={() => saveFile(new Blob([draftFile(quiz)], { type: 'application/json' }), 'qui7-draft.json')}>
@@ -522,10 +515,10 @@ function WritePage() {
           <section aria-label={nameOf(at)}>
             {at === SUPER_BALL ? <p class="dim">A spare question, only for a tie. Leave it out if you like.</p> : null}
             {way === 'ai' && untouched(q) ? (
-              <AskAi key={`${at}-${round}`} q={q} used={used} spare={at === SUPER_BALL} name={at === SUPER_BALL ? 'The Super Ball' : `Question ${ready + 1} of ${OVERS}`} set={set} take={bringIn} />
+              <AskAi key={`${at}-${round}`} q={q} used={used} shown={nameOf(at)} spare={at === SUPER_BALL} name={at === SUPER_BALL ? 'The Super Ball' : `Question ${ready + 1} of ${OVERS}`} set={set} take={bringIn} />
             ) : (
               <>
-                <Form key={`${at}-${round}`} q={q} spare={at === SUPER_BALL} used={used} set={set} replace={(to) => replace(to, to.answers[0]!.answer === q.answers.at(-1)!.answer ? 'Turned over.' : undefined)} />
+                <Form key={`${at}-${round}`} q={q} spare={at === SUPER_BALL} used={used} shown={nameOf(at)} set={set} replace={(to) => replace(to, to.answers[0]!.answer === q.answers.at(-1)!.answer ? 'Turned over.' : undefined)} />
                 {looks[at]!.length ? (
                   <ul class="looks" aria-label="Worth a look">
                     {looks[at]!.map((l) => (
