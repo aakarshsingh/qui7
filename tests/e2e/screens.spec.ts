@@ -5,9 +5,9 @@
  * every one the game page is scanned: it holds no answer that hasn't been
  * turned or called, and no player's name outside the series table.
  */
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { build } from 'vite';
 import { startServer, type RunningServer } from '../../src/server/index';
@@ -185,14 +185,14 @@ const SCENES: Record<string, (send: Send, state: () => GameState) => void> = {
 };
 
 /** `random` fixes the draws, so several servers share one order of play. */
-async function serve(script: (send: Send, state: () => GameState) => void, random?: () => number) {
+async function serve(script: (send: Send, state: () => GameState) => void, random?: () => number, setDir = SAMPLE_DIR) {
   const data = mkdtempSync(join(tmpdir(), 'qui7-data-'));
   dirs.push(data);
   const store = new Store(join(data, 'store'));
   for (const t of TEAMS) store.edit({ op: 'saveEntry', name: t.name, players: t.players });
   store.close();
   let t = Date.now() - 86_400_000;
-  const s = new Session({ logPath: join(data, 'runs', 'current.jsonl'), sets: new SetLibrary([SAMPLE_DIR]), now: () => (t += 60_000), random });
+  const s = new Session({ logPath: join(data, 'runs', 'current.jsonl'), sets: new SetLibrary([setDir]), now: () => (t += 60_000), random });
   script((body) => {
     const outcome = s.command({ ...body, seq: s.state.seq }, 'admin');
     if (!outcome.ok) throw new Error(`prepare ${body.type}: ${outcome.reason}`);
@@ -249,6 +249,32 @@ for (const [name, script] of Object.entries(SCENES)) {
     await shoot(browser, name, server);
   });
 }
+
+test('screens: theme names of any length stay on the boards (freeform quizzes)', async ({ browser }) => {
+  const names = ['Worldwide Christmas Movies WWW', 'Wonderful Christmas Markets WW', 'Famous Films Set At Christmas', 'Commemorative Christmas Meals', 'Wham Mariah and Merry Melodies', 'Snowmen Snowwomen & Snowstorms', 'Most Memorable Christmas Games'];
+  const dir = mkdtempSync(join(tmpdir(), 'qui7-sets-'));
+  dirs.push(dir);
+  writeFileSync(join(dir, 'long.json'), JSON.stringify({ ...sample, questions: Object.fromEntries(Object.values<any>(sample.questions).map((q, i) => [names[i]!, q])) }));
+  for (const scene of ['order', 'board'] as const) {
+    const server = await serve((send) => {
+      send({ type: 'loadSet', setId: `${basename(dir)}/long` } as Body);
+      send({ type: 'pickUnits', units: UNITS });
+      send({ type: 'setOrder' });
+      if (scene === 'board') send({ type: 'toss' });
+    }, undefined, dir);
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await page.goto(`${server.url}/game/`);
+    await expect(page.locator(`[data-scene="${scene}"]`)).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: join(SHOTS, `game-long-themes-${scene}.png`) });
+    const off = await page.locator('.flap, .flap-n, .tea-line, .slot .plate, .slot-theme, .slot .s').evaluateAll((els) =>
+      els.filter((e) => e.getBoundingClientRect().left < 0 || e.getBoundingClientRect().right > innerWidth || e.scrollWidth > e.clientWidth + 1).map((e) => `${e.className}: ${e.textContent}`),
+    );
+    expect(off, `${scene}: nothing runs off or is cut`).toEqual([]);
+    await page.close();
+  }
+});
 
 test('screens: /rules', async ({ browser }) => {
   const titles = [...RULE_SLIDES, 'A sample over'];

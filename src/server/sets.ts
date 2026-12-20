@@ -9,7 +9,9 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { fold } from '../shared/match';
 import { QuestionSetSchema, describeIssues, onlyRepeats, repeatedFamilies, type QuestionSet } from '../shared/schema';
+import { THEME_FITS } from '../shared/vocab';
 import { replaceFile } from './files';
 
 export interface SetListing {
@@ -107,13 +109,14 @@ export class SetLibrary {
   /**
    * Sets one part's question text and small print (an over, by theme, or the
    * Super Ball) in an uploaded set's file, leaving every other field as it was.
+   * `theme` renames it too; left out, the name stands. No two overs share a name.
    * The edited set must still be valid. The old file is copied into `backupDir`
    * as `<stamp>-<file>` before the new one is written. Refusals never hold an answer.
    */
-  edit(id: string, part: string, text: unknown, smallPrint: unknown, backupDir: string, stamp: string): EditOutcome {
+  edit(id: string, part: string, { text, smallPrint, theme }: { text: unknown; smallPrint: unknown; theme?: unknown }, backupDir: string, stamp: string): EditOutcome {
     const path = this.files().get(id);
     if (!path || !this.inUploads(path)) return { ok: false, reason: 'no such uploaded question set' };
-    if (typeof text !== 'string' || typeof smallPrint !== 'string') return { ok: false, reason: 'bad message' };
+    if (typeof text !== 'string' || typeof smallPrint !== 'string' || (theme !== undefined && typeof theme !== 'string')) return { ok: false, reason: 'bad message' };
     const words = { text: text.trim(), smallPrint: smallPrint.trim() };
     if (!words.text || !words.smallPrint) return { ok: false, reason: 'the question and the small print must not be empty' };
     let raw: { questions?: Record<string, Record<string, unknown>>; superBall?: Record<string, unknown> };
@@ -125,9 +128,20 @@ export class SetLibrary {
     const target =
       part === SUPER_BALL_PART ? raw.superBall : raw.questions && Object.hasOwn(raw.questions, part) ? raw.questions[part] : undefined;
     if (!target || typeof target !== 'object') return { ok: false, reason: 'no such over in that set' };
-    if (target.text === words.text && target.smallPrint === words.smallPrint) return { ok: false, reason: 'nothing changed' };
+    const was = part === SUPER_BALL_PART ? String(target.theme) : part;
+    const name = theme === undefined ? was : theme.trim();
+    if (name !== was) {
+      if (!name) return { ok: false, reason: 'the theme needs a name' };
+      if (name.length > THEME_FITS) return { ok: false, reason: `a theme's name is at most ${THEME_FITS} letters` };
+      const others = Object.keys(raw.questions ?? {}).filter((t) => t !== part);
+      if (part !== SUPER_BALL_PART && (name === SUPER_BALL_PART || others.some((t) => fold(t) === fold(name)))) return { ok: false, reason: 'another over has that name' };
+    }
+    if (target.text === words.text && target.smallPrint === words.smallPrint && name === was) return { ok: false, reason: 'nothing changed' };
     target.text = words.text;
     target.smallPrint = words.smallPrint;
+    if (part === SUPER_BALL_PART) target.theme = name;
+    // Renamed in its own place, so the preview keeps its order.
+    else if (name !== was) raw.questions = Object.fromEntries(Object.entries(raw.questions!).map(([t, q]) => [t === part ? name : t, q]));
     if (!QuestionSetSchema.safeParse(raw).success) return { ok: false, reason: 'the edit leaves the set not valid' };
     copyFileSync(path, backupPath(backupDir, stamp, path));
     replaceFile(path, `${JSON.stringify(raw, null, 2)}\n`);

@@ -55,7 +55,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #171415; }
 .slot.done .n { color: var(--g-done-ink); }
 .slot .plate, .slot .shutter { box-sizing: border-box; height: 100%; min-height: 0; }
 .slot .plate { font-size: var(--t-theme); text-transform: uppercase; }
-.slot .s { margin-left: auto; display: flex; align-items: center; gap: 16px; font-size: var(--t-row); }
+.slot-theme { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.slot .s { flex: none; margin-left: auto; display: flex; align-items: center; gap: 16px; font-size: var(--t-row); }
 .slot .x2 { font-weight: 400; font-size: var(--t-theme); line-height: 1; color: var(--g-yellow); }
 .slot.done .x2 { color: inherit; }
 /* S says what it did, for a moment, bottom right over everything (T13) */

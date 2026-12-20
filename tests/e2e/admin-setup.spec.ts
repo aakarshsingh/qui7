@@ -535,6 +535,23 @@ test('previews a set\'s overs and Super Ball as the game words them, with the XI
   expect(onDisk.superBall).toEqual({ ...sample.superBall, text: 'The longest rivers' });
   expect(readdirSync(join(data, 'backups', 'sets'))).toHaveLength(2);
   expect(state().set!.questions[THEMES[0]!]!.text, 'the loaded set, loaded again').toBe('The tallest towers, by height');
+
+  // A theme takes any name, in its own place (a Christmas quiz); the Super Ball's too.
+  await page.getByRole('tab', { name: THEMES[1]! }).click();
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByLabel('Theme', { exact: true }).fill('Christmas Films');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(card.locator('.sp-theme')).toHaveText('Christmas Films');
+  await expect(page.getByRole('tab').nth(1)).toHaveText('Christmas Films');
+  await page.getByRole('tab', { name: 'Super Ball' }).click();
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByLabel('Theme', { exact: true }).fill('Santa');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(card.locator('.sp-theme')).toHaveText('Santa');
+  const renamed = THEMES.map((t, i) => (i === 1 ? 'Christmas Films' : t));
+  expect(Object.keys(state().set!.questions), 'the loaded set has it, in the same place').toEqual(renamed);
+  expect(state().set!.questions['Christmas Films']!.text).toBe(second.text);
+  expect(JSON.parse(readFileSync(join(data, 'tests', 'night-1.json'), 'utf8')).superBall.theme).toBe('Santa');
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByRole('radiogroup', { name: 'Question set' })).toBeVisible();
 });

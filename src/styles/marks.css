@@ -2,8 +2,10 @@
    boards with white paint: a white tin is only ever a total. */
 @layer base {
 
-/* called on this answer: a filled white board, live; still in hand: an outline beside the name */
+/* called on this answer: a filled white board, live; still in hand: a green outline beside the name, so the room
+   never takes it for a call (Test 4) */
 .drs, .drs-hand { flex: none; padding: 1px 6px; border: 2px solid; font: 400 16px/1.2 var(--board-font); letter-spacing: .02em; }
+.drs-hand { color: var(--g-ready); }
 .drs { color: var(--g-ink); background: var(--g-lamp); border-color: var(--g-lamp); }
 /* spent: the same mark, faded, with a slash through it */
 .drs-spent { position: relative; flex: none; padding: 1px 6px; border: 2px solid; font: 400 16px/1.2 var(--board-font); letter-spacing: .02em; color: var(--g-done-ink); opacity: .75; }

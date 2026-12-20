@@ -12,13 +12,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { SetPreview } from '../../server/session';
 import type { ListEntry } from '../../shared/schema';
-import { QUESTION_FITS, SMALL_PRINT_FITS } from '../../shared/vocab';
+import { QUESTION_FITS, SMALL_PRINT_FITS, THEME_FITS } from '../../shared/vocab';
 
 /** The Super Ball's part name in an `editSet` (SUPER_BALL_PART in src/server/sets.ts; types only cross over). */
 const SUPER_BALL = 'superBall';
 
 /** Sends new words for one part of a set (src/admin/main.tsx). */
-export type SaveWords = (setId: string, part: string, text: string, smallPrint: string) => void;
+export type SaveWords = (setId: string, part: string, words: { theme: string; text: string; smallPrint: string }) => void;
 
 interface Part {
   /** The over's theme, or SUPER_BALL. */
@@ -51,7 +51,7 @@ export function PreviewScreen({ preview, onClose, onSave }: { preview: SetPrevie
   const parts = partsOf(preview);
   const [at, setAt] = useState(0);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState({ text: '', smallPrint: '' });
+  const [draft, setDraft] = useState({ theme: '', text: '', smallPrint: '' });
   const part = parts[Math.min(at, parts.length - 1)]!;
 
   const go = (i: number) => {
@@ -62,9 +62,11 @@ export function PreviewScreen({ preview, onClose, onSave }: { preview: SetPrevie
   // Another set: start at its first over.
   useEffect(() => go(0), [preview.setId]);
 
-  // The server's answer to Save: once the card holds the words sent, the editor closes.
+  // The server's answer to Save: once the set holds the words sent, the editor closes, on the part they are in.
   useEffect(() => {
-    if (editing && part.text === draft.text.trim() && part.smallPrint === draft.smallPrint.trim()) setEditing(false);
+    if (!editing) return;
+    const saved = parts.findIndex((p) => (p.key === SUPER_BALL) === (part.key === SUPER_BALL) && p.theme === draft.theme.trim() && p.text === draft.text.trim() && p.smallPrint === draft.smallPrint.trim());
+    if (saved >= 0) go(saved);
   }, [preview]);
 
   useEffect(() => {
@@ -81,10 +83,10 @@ export function PreviewScreen({ preview, onClose, onSave }: { preview: SetPrevie
   });
 
   const edit = () => {
-    setDraft({ text: part.text, smallPrint: part.smallPrint });
+    setDraft({ theme: part.theme, text: part.text, smallPrint: part.smallPrint });
     setEditing(true);
   };
-  const empty = !draft.text.trim() || !draft.smallPrint.trim();
+  const empty = !draft.theme.trim() || !draft.text.trim() || !draft.smallPrint.trim();
 
   return (
     <main class="admin-main">
@@ -110,6 +112,11 @@ export function PreviewScreen({ preview, onClose, onSave }: { preview: SetPrevie
           {editing ? (
             <div class="sp-edit">
               <label>
+                <span class="k">Theme, as the boards show it</span>
+                {/* An older file's longer name may stay; a new one stops at what fits. */}
+                <input type="text" aria-label="Theme" maxLength={Math.max(THEME_FITS, part.theme.length)} value={draft.theme} onInput={(e) => setDraft({ ...draft, theme: e.currentTarget.value })} />
+              </label>
+              <label>
                 <span class="k">Question, after "Pick the XI"</span>
                 <textarea aria-label="Question" rows={3} value={draft.text} onInput={(e) => setDraft({ ...draft, text: e.currentTarget.value })} />
                 <Length of={draft.text} fits={QUESTION_FITS} />
@@ -120,7 +127,7 @@ export function PreviewScreen({ preview, onClose, onSave }: { preview: SetPrevie
                 <Length of={draft.smallPrint} fits={SMALL_PRINT_FITS} />
               </label>
               <div class="row">
-                <button class="primary" disabled={empty} onClick={() => onSave(preview.setId, part.key, draft.text, draft.smallPrint)}>
+                <button class="primary" disabled={empty} onClick={() => onSave(preview.setId, part.key, draft)}>
                   Save
                 </button>
                 <button class="link" onClick={() => setEditing(false)}>
@@ -147,7 +154,7 @@ export function PreviewScreen({ preview, onClose, onSave }: { preview: SetPrevie
             <button class="secondary" onClick={edit}>
               Edit
             </button>
-            <span class="sub">The question and the small print.</span>
+            <span class="sub">The theme, the question and the small print.</span>
           </div>
         )}
 

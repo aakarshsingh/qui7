@@ -77,6 +77,8 @@ export interface Unit {
 /** The longest question and small print the game's screens were checked with. Longer is set smaller, down to a limit. */
 export const QUESTION_FITS = 100;
 export const SMALL_PRINT_FITS = 150;
+/** The longest theme name that stands at full size on every board. An older file's longer one is set smaller. */
+export const THEME_FITS = 20;
 
 /** A series' name, as admin takes it for a past Test. */
 export const SERIES_NAME_MAX = 40;

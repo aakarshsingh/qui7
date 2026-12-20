@@ -27,7 +27,7 @@ const ARRIVE_MS = 300;
 /** What a team said stays on one line down to this size, then wraps. */
 const SAID_LINE_PX = 17;
 
-/** DRS still in hand: outlined and quiet; `spent`, the same mark faded and struck through. The call itself is a filled white board (`.drs`). */
+/** DRS still in hand: outlined in green, there to use; `spent`, the same mark faded and struck through. The call itself is a filled white board (`.drs`). */
 export const DrsBadge = ({ spent = false }: { spent?: boolean }) => (
   <span class={spent ? 'drs-spent' : 'drs-hand'} role="img" aria-label={spent ? 'DRS used' : 'DRS still in hand'} title={spent ? 'DRS used' : 'DRS still in hand'}>
     DRS

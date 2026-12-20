@@ -784,6 +784,13 @@ describe('the server', () => {
     expect(await refused(admin, { type: 'editSet', setId: 'tests/night-1', part: 'No such theme', text: 'x', smallPrint: 'y' })).toBe('no such over in that set');
     expect(await refused(admin, { type: 'editSet', setId: 'tests/night-1', part: theme, text: '  ', smallPrint: 'y' })).toBe('the question and the small print must not be empty');
     const same = sample.questions[theme];
+    const other = Object.keys(sample.questions)[1]!;
+    const rename = (to: unknown) => ({ type: 'editSet', setId: 'tests/night-1', part: theme, text: same.text, smallPrint: same.smallPrint, theme: to });
+    expect(await refused(admin, rename('  '))).toBe('the theme needs a name');
+    expect(await refused(admin, rename('x'.repeat(21)))).toBe("a theme's name is at most 20 letters");
+    expect(await refused(admin, rename(` ${other.toLowerCase()}! `)), 'the same name to the eye').toBe('another over has that name');
+    expect(await refused(admin, rename(7))).toBe('bad message');
+    expect(await refused(admin, rename(theme))).toBe('nothing changed');
     expect(await refused(admin, { type: 'editSet', setId: 'tests/night-1', part: theme, text: same.text, smallPrint: same.smallPrint })).toBe('nothing changed');
     expect(existsSync(join(dir, 'backups')), 'no backup for a refusal').toBe(false);
 

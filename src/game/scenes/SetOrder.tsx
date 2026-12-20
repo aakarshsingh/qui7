@@ -8,7 +8,7 @@ import { Fragment } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import type { GameView } from '../../shared/views';
 import { FLAP_SETTLE_MS, FLAP_STILL_MS } from '../../shared/motion';
-import { TEA_AFTER } from '../../shared/vocab';
+import { TEA_AFTER, THEME_FITS } from '../../shared/vocab';
 import { prefersReducedMotion } from '../../ui/morph';
 import { SplitFlap } from '../../ui/SplitFlap';
 import { clatter } from '../sound';
@@ -17,6 +17,9 @@ import { clatter } from '../sound';
 const ROW_DELAY_MS = 180;
 /** The board is at least this many cells wide. */
 const MIN_CELLS = 16;
+/** The 1280px board without its margins and numbers, and a cell's gap: a theme past THEME_FITS gets narrower cells, so no letter leaves the screen. */
+const BOARD_PX = 1160;
+const GAP_PX = 4;
 
 /** `covered`: any covers are up (Bad light, the Third umpire, Rain stops play): the board makes no sound. */
 export function SetOrder({ view, live, covered }: { view: GameView; live: boolean; covered: boolean }) {
@@ -25,6 +28,8 @@ export function SetOrder({ view, live, covered }: { view: GameView; live: boolea
   const overs = view.order?.overs ?? [];
   // Width from the face-up themes only, so the board says nothing about the locked ones.
   const cells = Math.max(MIN_CELLS, ...overs.map((t) => t?.length ?? 0));
+  const w = Math.floor(BOARD_PX / cells) - GAP_PX;
+  const cellPx = cells > THEME_FITS ? { w, h: 2 * Math.round(w * 0.8) } : undefined;
   // One clatter for the whole board, from the first row ticking to the last cell settling. None from under the
   // covers: Bad light cuts it short, as does leaving the board early (the toss, an undo).
   const stopClatter = useRef(() => {});
@@ -44,7 +49,7 @@ export function SetOrder({ view, live, covered }: { view: GameView; live: boolea
             {i === TEA_AFTER ? <div class="tea-line">Tea</div> : null}
             <div class="flap-row" data-over={i + 1}>
               <span class="flap-n">{i + 1}</span>
-              <SplitFlap text={theme ?? ''} locked={theme === null} cells={cells} animate={animate} delayMs={i * ROW_DELAY_MS} />
+              <SplitFlap text={theme ?? ''} locked={theme === null} cells={cells} animate={animate} delayMs={i * ROW_DELAY_MS} cellPx={cellPx} />
             </div>
           </Fragment>
         ))}

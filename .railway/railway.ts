@@ -47,7 +47,9 @@ export default defineRailway((ctx) => {
   const qui7 = service('qui7', {
     source: github('aakarshsingh/qui7', { branch, checkSuites: true }),
     build: 'npm run build',
-    start: 'npm start',
+    // Node directly, not through npm: npm exits 143 on Railway's SIGTERM at each
+    // redeploy, which Railway reports as a crash. The server exits 0 on SIGTERM.
+    start: 'node --import tsx src/server/index.ts',
     healthcheck: '/rules/',
     // Restart on failure is Railway's default; this caps the retries.
     deploy: { restartPolicyMaxRetries: 5 },

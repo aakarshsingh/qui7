@@ -54,19 +54,6 @@ export function SplitFlap({ text, locked = false, cells, animate = false, delayM
   }, [animate, text, locked, cells, delayMs, settleMs]);
 
   const settled = shown === null;
-  if (locked && settled) {
-    return (
-      <span class="flap locked" style={{ position: 'relative' }}>
-        {Array.from({ length: cells }, (_, i) => (
-          <span key={i} class="cell space" />
-        ))}
-        <span class={`flap-shutter ${animate ? 'down' : ''}`} style={{ position: 'absolute', inset: 0, display: 'grid' }}>
-          <Shutter />
-        </span>
-      </span>
-    );
-  }
-  const chars = shown ?? [...target];
   // A smaller cell keeps the board's look: the split a hair above the middle, the letter about 3/4 of the height.
   const size = cellPx
     ? {
@@ -75,6 +62,19 @@ export function SplitFlap({ text, locked = false, cells, animate = false, delayM
         background: `linear-gradient(var(--g-claret) ${cellPx.h / 2 - 1}px, var(--g-board) ${cellPx.h / 2 - 1}px ${cellPx.h / 2 + 1}px, var(--g-claret) ${cellPx.h / 2 + 1}px)`,
       }
     : undefined;
+  if (locked && settled) {
+    return (
+      <span class="flap locked" style={{ position: 'relative' }}>
+        {Array.from({ length: cells }, (_, i) => (
+          <span key={i} class="cell space" style={size} />
+        ))}
+        <span class={`flap-shutter ${animate ? 'down' : ''}`} style={{ position: 'absolute', inset: 0, display: 'grid' }}>
+          <Shutter />
+        </span>
+      </span>
+    );
+  }
+  const chars = shown ?? [...target];
   return (
     <span class="flap" aria-label={locked ? 'Locked' : text} style={cellPx ? { gap: '4px', fontSize: `${Math.round(cellPx.h * 0.75)}px` } : undefined}>
       {chars.map((c, i) => (

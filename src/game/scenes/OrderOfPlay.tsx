@@ -58,7 +58,7 @@ export function OrderOfPlay({ view, toss = false, covered = false }: { view: Gam
                   <Shutter label="Locked until the Powerplay" />
                 ) : (
                   <span class={`plate ${status === 'done' ? 'done' : status === 'next' ? 'now' : ''}`}>
-                    {theme}
+                    <Fit class="slot-theme">{theme}</Fit>
                     <span class="s">
                       {n === double ? <b class="x2">×2</b> : null}
                       {status === 'next' ? <span class="next-tag">Next</span> : null}

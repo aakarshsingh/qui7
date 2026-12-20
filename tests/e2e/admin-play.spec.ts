@@ -984,6 +984,37 @@ test('a called near miss is marked on its own row in the key; only calls that ma
   await expect(rest).not.toContainText(a);
 });
 
+test('words that start no answer are locked as they were said; the close one is only offered (Test 4: Bat was taken for Cat)', async ({ page }) => {
+  const { server, state } = await serve((send) => {
+    setUp(send, THREE);
+    send({ type: 'openOver' });
+    send({ type: 'timeoutEnd' });
+  });
+  const over = currentOver(state())!;
+  const [a, b] = over.order as [string, string, string];
+  const meant = sample.questions[over.theme].ranks[2].answer as string;
+  const said = `Z${meant.slice(1)}`;
+  await openAdmin(page, server.url);
+  const entry = page.getByRole('form', { name: `Answer for ${a}` });
+  const box = entry.getByRole('combobox', { name: 'Answer' });
+  await box.fill(said);
+  const options = entry.getByRole('option');
+  await expect(options.first()).toHaveText('Not on the list (Wide)');
+  await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+  await expect(options.nth(1)).toContainText(meant);
+  await expect(entry.locator('.will-score')).toHaveText(`A Wide · −2 · or did they mean ${meant}?`);
+  await box.press('Enter');
+  await expect.poll(() => currentOver(state())!.calls[a]).toEqual({ text: said, result: { kind: 'wide' }, drs: false });
+
+  // Only misspelt: one press down takes the answer.
+  const second = page.getByRole('form', { name: `Answer for ${b}` });
+  await second.getByRole('combobox', { name: 'Answer' }).fill(said);
+  await second.getByRole('combobox', { name: 'Answer' }).press('ArrowDown');
+  await expect(second.locator('.will-score')).toHaveText('Rank 3 · +3');
+  await second.getByRole('combobox', { name: 'Answer' }).press('Enter');
+  await expect.poll(() => currentOver(state())!.calls[b]).toEqual({ text: meant, result: { kind: 'rank', rank: 3 }, drs: false });
+});
+
 test('one answer, one team: a held row can not be tapped, dragged, suggested or typed in, in a lock or a Fix (T22)', async ({ page }) => {
   const { server, state } = await serve((send, state) => {
     setUp(send, THREE);
