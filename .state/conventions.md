@@ -175,8 +175,10 @@
   CLI check), from the environment's own branch: `branch: 'main'` is stored as unset, and
   unset builds `main`. Don't declare Railway defaults (they plan as a change forever).
   `tsconfig.json` names `.railway/*.ts`, since TypeScript skips dot-folders.
-- This repo uses SHA-256 commit IDs: CI checks out with `git init --object-format=sha256`
-  and a depth-1 fetch of `$GITHUB_SHA`; expect tools that assume SHA-1 to fail.
+- This repo uses SHA-256 commit IDs: `actions/checkout` handles them from v6.0.3, Renovate from
+  2026-12-10. Expect tools that assume SHA-1 to fail.
+- Dependencies: Renovate (`renovate.json`) opens PRs on Tuesdays and never merges, since a merge to
+  `main` redeploys. CI and CodeQL run on pull requests and on `main`, not on other branch pushes.
 - Phase 13: e2e redaction scans compare the game page's text with the
   answers not yet turned or called, minus answers that also occur in the
   set's public text, which can't be told apart. Player names are allowed only
@@ -223,8 +225,8 @@
 - `/game/#preview` draws a `GameView` its parent page posts and never connects: keep it free of anything from the server. quiz-creator's picker uses it too, with
   `previewView`, `quizForm` and the schema bundled from here: don't rename them.
 - Admin extras (v3): Discard at the result asks instead of arming (`finished` in `DiscardTest`). `QUESTION_FITS` and `SMALL_PRINT_FITS` in `vocab.ts` are the lengths
-  the screens were checked with, for admin's editor and /write alike. `package.json` overrides `css-what` (a build tool's dependency) for a security fix: drop it once
-  `@preact/preset-vite` brings 8.1 or later itself.
+  the screens were checked with, for admin's editor and /write alike. `package.json` overrides `node-html-parser` (a build tool's dependency) for security fixes: drop it once
+  `@preact/preset-vite` brings 9.0.23 or later itself.
 - The log (v2.1): a last line cut short by a crash is dropped on opening and the file put right before the next event; opening never writes.
 - Deleting a set (fast path, 2026-12-12): admin's `removeSet` socket message, setup only, never the
   loaded set; `SetLibrary` deletes only from its `uploadDir` (sets listed `removable`) and moves the

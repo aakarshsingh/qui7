@@ -1,0 +1,23 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Merging to main redeploys the app, which interrupts a live Test. So nothing merges by itself, and PRs arrive on Tuesdays, away from the weekend's Tests.",
+  "extends": ["config:recommended", ":semanticCommitTypeAll(chore)"],
+  "timezone": "Asia/Kolkata",
+  "schedule": ["* 6-22 * * 2"],
+  "minimumReleaseAge": "7 days",
+  "automerge": false,
+  "osvVulnerabilityAlerts": true,
+  "packageRules": [
+    {
+      "description": "One PR a week for routine updates. Major versions get their own.",
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "routine updates"
+    },
+    {
+      "description": "Stay on Node 24, in CI and in the types. Move to a new major by hand.",
+      "matchPackageNames": ["node", "@types/node"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    }
+  ]
+}
