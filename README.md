@@ -1,6 +1,6 @@
 # QUI7 FOR A REASON
 
-The quiz driver for QUI7 FOR A REASON: a small server with two pages.
+The quiz driver for QUI7 FOR A REASON: a small server with a page for the host and one for the room. It is live at [qui7.aakarsh.app](https://qui7.aakarsh.app), and the [rules](https://qui7.aakarsh.app/rules/) are there to play through.
 
 - **Game** (`/game`) is the window you share on Zoom or Meet: the order of play, the question, the card, the reveal, the runs and the result.
 - **Admin** (`/admin`) is yours alone: the answer key, whose turn it is, and one Next button that always says what it will do. It opens locked, and it works on a phone.
@@ -145,5 +145,6 @@ Everything private lives in `data/`:
 - `npm run check`: typecheck, unit and integration tests (Vitest), and end-to-end tests (Playwright on the installed Chrome).
 - `npm run dev` plus `npm run serve:dev`: the pages from Vite with live reload, against the local server.
 - `npm run validate <file>`: check a question set.
-- GitHub Actions runs `npm run check` on every push and pull request (`.github/workflows/ci.yml`). This repo uses SHA-256 commit IDs, so the workflow checks out with plain git.
+- GitHub Actions runs `npm run check` on every pull request and on `main` (`.github/workflows/ci.yml`), and CodeQL scans the code for security problems (`codeql.yml`). This repo uses SHA-256 commit IDs, so tools that assume SHA-1 can fail.
+- Renovate opens dependency updates on Tuesdays (`renovate.json`): one pull request for the small ones, and one for each major version. Nothing merges by itself, because a merge to `main` redeploys the live site: merge when no Test is on.
 - The end-to-end tests write screenshots of every scene to `test-results/screens/` (sample data only, not committed).
