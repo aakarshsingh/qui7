@@ -10,7 +10,9 @@
   server plus two browser pages, **admin** (host only) and **game**
   (screen-shared on Zoom). Remote: `github.com/aakarshsingh/qui7`.
 - v1 built 2026-12-03 to 2026-12-10 (requirements v2.11, archived in
-  `.state/archive/2026-12-10-qui7-v1/`); PR #1 squash-merges it into `main`.
+  `.state/archive/2026-12-10-qui7-v1/`) and squash-merged to `main` as PR #1.
+  Later versions followed: v2 (#9), v2.1 (#10), v3 (#11), v3.1 (#12),
+  v3.2 (#13), then the Test 4 feedback (#15).
 - `data/` holds everything private: question sets with answers, the
   roster, saved game state and backups. It is gitignored except
   `data/sample/`, which holds plainly marked test data only.
@@ -19,9 +21,11 @@
   and arrive here as question-set JSON in `data/tests/`, validated
   with `npm run validate`. This repo never holds research notes.
   The rulebook there (`01-format.md` §0) is the source of game rules.
-- The corpus picker lives there too (`corpus/selector-v2.html`, built by
-  `build_selector_v2.py`): it runs `npm run check-corpus` here, so it never
-  copies the schema, and sends sets to a keyed server (below, Phase 12).
+- The corpus picker lives there too (`corpus/selector-v3.html`, built by
+  `build_selector_v3.py`). The build runs `scripts/check-corpus.ts` here and
+  bundles this repo's `src/shared/` code into the page, so rebuild it after
+  changing `quizForm.ts`, `preview.ts` or `schema.ts`. The page sends sets
+  to a keyed server (below, Phase 12).
 
 ## Naming Conventions
 
